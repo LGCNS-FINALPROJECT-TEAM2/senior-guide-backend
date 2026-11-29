@@ -1,0 +1,9 @@
+server:
+  port: 8082
+guide:
+  ai:
+    base-url: http://127.0.0.1:9100
+    timeout-ms: 8000
+    retries: 1
+    pool-max: 1000   # 0 = 전역 기본 풀(500 + 대기 1000), -1 = 이름 붙인 풀에 최대값 안 적음(24개) → 함정 재현
+logging.level.root: WARN

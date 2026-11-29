@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>효자손 백엔드 설계 그림</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 멘토 리뷰용 설계 문서. 차분하고 근거 위주
+   IDEA: 설계 도면 묶음 — 구성도 한 장, 시퀀스 세 장, 표 한 장
+   PICTURE: 서비스 아키텍처 그림이 첫 화면, 아래로 시퀀스 다이어그램과 ERD
+   COLOUR and TYPE: 지난 설명 페이지와 같은 흰 바탕 · 검정, 빨강 = 미정/버림, 초록 = AI 안 거치는 빠른 길 / Noto Sans KR
+   LAYOUT: 제목 → 그림 → 그림 설명 → 다음 그림, 끝에 멘토께 볼 점 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1012);--ink:light-dark(#111,#ececec);--mute:light-dark(#5b5b5b,#a3a3a3);--line:light-dark(#ddd,#2c2c2c);--tint:light-dark(#f3f3f3,#191a1d);--card:light-dark(#fff,#141518);--red:light-dark(#d9002a,#ff5872);--ok:light-dark(#0a7d3c,#4cd98a);--okt:light-dark(#e6f4ec,#10281b);--rt:light-dark(#fde8ec,#2a1217)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1200px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:6px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.1;font-weight:800;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(21px,2.4vw,26px);line-height:1.2;font-weight:800;margin:0 0 6px}
+p{margin:8px 0}.meta{color:var(--mute);font-size:14px;margin-top:8px}
+.lead{margin-top:12px;max-width:66em;border-left:4px solid var(--red);padding-left:14px}
+.nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:14px}.nav a{color:var(--ink)}
+.scroll{overflow-x:auto}
+svg.d{width:100%;height:auto;display:block;color:var(--ink)}
+@media(max-width:900px){svg.d{min-width:900px}}
+svg.d text{font-family:"Noto Sans KR",sans-serif;fill:currentColor}
+.d .lane{fill:var(--tint)}.d .lt{font-size:13px;font-weight:800}
+.d .box{fill:var(--card);stroke:currentColor;stroke-width:1.3}
+.d .hot{fill:var(--card);stroke:currentColor;stroke-width:3}
+.d .t{font-size:14px;font-weight:800}.d .s{font-size:12px;fill:var(--mute)}.d .m{font-size:12.5px}
+.d .g{font-size:12.5px;font-weight:700;fill:var(--ok)}.d .r{font-size:12.5px;font-weight:700;fill:var(--red)}
+.d .ln{stroke:currentColor;stroke-width:1.5;fill:none}.d .lg{stroke:var(--ok);stroke-width:2.2;fill:none}
+.d .lr{stroke:var(--red);stroke-width:2;fill:none;stroke-dasharray:6 4}.d .ld{stroke:currentColor;stroke-width:1.3;fill:none;stroke-dasharray:5 4}
+.d .ah{fill:currentColor}.d .ag{fill:var(--ok)}.d .arf{fill:var(--red)}
+.d .life{stroke:var(--line);stroke-width:1.5;stroke-dasharray:4 4}
+.d .act{fill:var(--tint);stroke:currentColor;stroke-width:1}.d .actg{fill:var(--okt);stroke:var(--ok);stroke-width:1.5}.d .actr{fill:var(--rt);stroke:var(--red);stroke-width:1.5}
+.d .sep{stroke:var(--red);stroke-width:1}.d .sepb{fill:var(--red)}.d .sept{font-size:12.5px;font-weight:700;fill:#fff}
+.d .tagb{fill:var(--red)}.d .tagt{font-size:11px;font-weight:800;fill:#fff}
+.cap{font-size:15px;margin-top:10px;max-width:72em}
+.cap li{margin-bottom:4px}
+.tint{background:var(--tint)}
+.erd{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:12px}
+.ent{background:var(--card);border:1.5px solid var(--ink);border-radius:8px;overflow:hidden}
+.ent h3{margin:0;font-size:15px;padding:8px 12px;background:var(--ink);color:var(--bg)}
+.ent h3 small{font-weight:400;opacity:.8;margin-left:6px}
+.ent ul{list-style:none;margin:0;padding:8px 12px;font-size:13.5px}
+.ent li{padding:2px 0;border-bottom:1px solid var(--line)}.ent li:last-child{border:0}
+.pk{font-weight:800}.fk{color:var(--mute)}.new{color:var(--ok);font-weight:700}.q{color:var(--red);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:13px;color:var(--mute);font-weight:500;border-bottom:2px solid var(--ink)}
+td.k{font-weight:700;white-space:nowrap}
+footer{font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>효자손 백엔드 설계 그림: 서비스 구조 · 요청 흐름 3개 · DB 표</h1>
+<p class="meta">플랫폼 파트(백엔드) 김우석 · 11/28 2회차 멘토링 반영 · <b>제안 단계, 팀 합의 전</b> · 인프라(AWS 배치) 그림은 우진님이 따로 그려 합쳐요</p>
+<p class="lead">어르신이 화면을 볼 때마다 AI에게 물어 <b>3.6 ~ 5.5초</b>가 걸리던 구조를, <b>전에 검증한 길이 있으면 AI 없이 바로 짚고, 없을 때만 AI를 부르는</b> 구조로 바꾸려고 해요. 멘토님 말씀대로 캐시는 Redis 대신 <b>폰과 서버 메모리(로컬 캐시)</b>에 두고, AI는 큐 없이 <b>가상 스레드로 직접</b> 불러요. <span style="color:var(--ok);font-weight:700">초록</span> = AI를 안 거치는 빠른 길, <span style="color:var(--red);font-weight:700">빨강</span> = 버리기 · 미정이에요.</p>
+<nav class="nav scroll"><a href="#arch">① 서비스 구조</a><a href="#hit">② 길이 있을 때</a><a href="#miss">③ 길이 없을 때</a><a href="#late">④ 늦은 답</a><a href="#erd">⑤ DB 표</a><a href="#ask">멘토께 볼 점</a></nav>
+</div></header>
+
+<section class="band" id="arch" style="padding-top:8px"><div class="wrap">
+<h2>① 서비스 아키텍처: 누가 무엇을 맡나</h2>
+<div class="scroll"><svg class="d" viewBox="0 0 1180 660" role="img" aria-label="효자손 서비스 아키텍처">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ag"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="arf"/></marker>
+</defs>
+<rect class="lane" x="20" y="20" width="1140" height="128" rx="12"/><text class="lt" x="36" y="44">폰 · 효자손 앱 (Kotlin, 앱 파트)</text>
+<rect class="box" x="36" y="58" width="260" height="76" rx="8"/>
+<text class="t" x="48" y="80">화면 읽기 · 민감 화면 거르기</text>
+<text class="s" x="48" y="99">접근성 → 버튼 글자 · 역할 목록</text>
+<text class="s" x="48" y="115">좌표 · 사진은 폰 밖으로 안 나감</text>
+<rect class="box" x="316" y="58" width="260" height="76" rx="8"/>
+<text class="t" x="328" y="80">세션 보관</text>
+<text class="s" x="328" y="99">목표 · 단계 · 최신 snapshotId</text>
+<text class="s" x="328" y="115">요청마다 같이 보냄</text>
+<rect class="tagb" x="498" y="48" width="72" height="20" rx="10"/><text class="tagt" x="534" y="62" text-anchor="middle">바뀜</text>
+<rect class="box" x="596" y="58" width="260" height="76" rx="8"/>
+<text class="t" x="608" y="80">길 사본 (로컬 캐시)</text>
+<text class="s" x="608" y="99">앱 · 버전별 공용 길 내려받기</text>
+<text class="s" x="608" y="115">맞으면 서버 안 가고 바로 짚기</text>
+<rect class="tagb" x="778" y="48" width="72" height="20" rx="10"/><text class="tagt" x="814" y="62" text-anchor="middle">바뀜</text>
+<rect class="box" x="876" y="58" width="268" height="76" rx="8"/>
+<text class="t" x="888" y="80">확인 · 짚기</text>
+<text class="s" x="888" y="99">받은 「어떤 버튼」을 지금 화면에서</text>
+<text class="s" x="888" y="115">다시 찾아 테두리 · 소리</text>
+<line class="ln" x1="590" y1="148" x2="590" y2="186" marker-end="url(#a)"/><text class="s" x="600" y="172">HTTPS · 화면 요약 + 세션</text>
+<rect class="box" x="470" y="188" width="240" height="48" rx="8"/>
+<text class="t" x="482" y="210">API Gateway</text>
+<text class="s" x="722" y="208">인증 · 요청 제한 · traceId</text>
+<rect class="lane" x="20" y="256" width="1140" height="230" rx="12"/><text class="lt" x="80" y="476">서버 · Spring (플랫폼 파트)</text>
+<rect class="box" x="36" y="296" width="250" height="92" rx="8"/>
+<text class="t" x="48" y="318">Account</text>
+<text class="s" x="48" y="337">계정 · 인증 · 동의</text>
+<rect class="hot" x="330" y="296" width="420" height="170" rx="8"/>
+<text class="t" x="342" y="318">Guide Server (안내 흐름 책임)</text>
+<text class="s" x="342" y="337">① 규칙: 결제 · 로그인 화면이면 멈춤</text>
+<text class="s" x="342" y="353">② 메모리 캐시: 앱 · 버전 · 화면 지문 · 단계 → 버튼</text>
+<text class="s" x="342" y="369">③ 없으면 AI 서비스 직접 호출 (가상 스레드)</text>
+<text class="s" x="342" y="385">④ 공통 검사: 후보 있음 · 금지 버튼 · 최신 snapshotId</text>
+<text class="s" x="342" y="401">⑤ 새 화면 오면 옛 AI 호출 취소</text>
+<text class="r" x="342" y="417">Redis · 작업 큐 없음 (제안)</text>
+<rect class="box" x="794" y="296" width="350" height="92" rx="8"/>
+<text class="t" x="806" y="318">Record</text>
+<text class="s" x="806" y="337">사용 기록 · 앱 정보</text>
+<text class="g" x="806" y="353">공용 길 원본 · 성공/실패 점수</text>
+<text class="g" x="806" y="369">→ Guide에 길 사본</text>
+<path class="ln" d="M470 212 H161 V294" marker-end="url(#a)"/>
+<line class="ln" x1="590" y1="236" x2="590" y2="294" marker-end="url(#a)"/>
+<path class="ln" d="M710 212 H969 V294" marker-end="url(#a)"/>
+<path class="lg" d="M794 350 H752" marker-end="url(#ag)"/>
+<path class="ln" d="M752 420 H880 V390" marker-end="url(#a)"/><text class="s" x="760" y="440">성공 · 실패 이벤트(비동기)</text>
+<rect class="lane" x="20" y="500" width="1140" height="124" rx="12"/><text class="lt" x="80" y="524">AI · 저장소</text>
+<rect class="box" x="330" y="536" width="300" height="76" rx="8"/>
+<text class="t" x="342" y="558">AI 서비스 (Python, AI 파트)</text>
+<text class="s" x="342" y="577">모델 어댑터 · 작은/큰 모델 고르기</text>
+<text class="s" x="342" y="593">JSON 강제 · 형식 검사</text>
+<rect class="box" x="660" y="536" width="220" height="76" rx="8"/>
+<text class="t" x="672" y="558">외부 LLM (Claude)</text>
+<text class="s" x="672" y="577">Haiku 등 · 키는 서버만</text>
+<text class="r" x="672" y="593">가운데 3.6초 · 90% 5.5초</text>
+<rect class="box" x="900" y="536" width="244" height="76" rx="8"/>
+<text class="t" x="912" y="558">PostgreSQL</text>
+<text class="s" x="912" y="577">스키마: account · record · path</text>
+<text class="r" x="912" y="593">DB 나누기 범위 미정</text>
+<line class="ln" x1="480" y1="466" x2="480" y2="534" marker-end="url(#a)"/><text class="s" x="490" y="500">캐시 없을 때만</text>
+<line class="ln" x1="630" y1="574" x2="658" y2="574" marker-end="url(#a)"/>
+<line class="ln" x1="969" y1="388" x2="969" y2="534" marker-end="url(#a)"/>
+<path class="ln" d="M56 388 V640 H1022 V614" marker-end="url(#a)"/>
+</svg></div>
+<ul class="cap">
+<li><b>폰</b>이 세션(목표 · 단계)과 길 사본을 들고 있어서, 서버는 요청마다 받은 세션으로 처리해요(상태 없는 서버). 전화로 나갔다 와도 폰이 이어 가요.</li>
+<li><b>Guide Server</b>가 안내 흐름을 책임져요. 규칙 → 메모리 캐시 → 없을 때만 AI → 공통 검사 순서예요. 캐시에서 나온 답도 AI 답도 같은 검사를 거쳐요.</li>
+<li><b>Record</b>가 공용 길의 원본과 성공 · 실패 점수를 가져요. Guide는 사본을 메모리에, 폰은 앱별 사본을 내려받아요.</li>
+<li>바뀐 점: 석주님 구성도(11/28)의 Redis 세션 · 캐시 · 작업 큐 · 결과 큐와 Light/Heavy Worker 풀을 <b>빼는 제안</b>이에요. AI가 외부 API라 Worker를 늘려도 계산이 아니라 「부르는 손」만 늘어서요. 서버가 여러 대가 되면 다시 검토해요.</li>
+</ul>
+</div></section>
+
+<section class="band tint" id="hit"><div class="wrap">
+<h2>② 요청 흐름 1: 검증된 길이 있을 때 (AI 안 부름)</h2>
+<div class="scroll"><svg class="d" viewBox="0 0 1180 490" role="img" aria-labelledby="s1t">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ag"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="arf"/></marker>
+</defs>
+<rect class="box" x="-8.0" y="14" width="156" height="50" rx="8"/><text class="t" x="70.0" y="36" text-anchor="middle">폰</text><text class="s" x="70.0" y="54" text-anchor="middle">효자손 앱</text>
+<line class="life" x1="70.0" y1="64" x2="70.0" y2="480"/>
+<rect class="box" x="206.0" y="14" width="156" height="50" rx="8"/><text class="t" x="284.0" y="36" text-anchor="middle">Gateway</text><text class="s" x="284.0" y="54" text-anchor="middle">입구</text>
+<line class="life" x1="284.0" y1="64" x2="284.0" y2="480"/>
+<rect class="box" x="420.0" y="14" width="156" height="50" rx="8"/><text class="t" x="498.0" y="36" text-anchor="middle">Guide Server</text><text class="s" x="498.0" y="54" text-anchor="middle">Spring</text>
+<line class="life" x1="498.0" y1="64" x2="498.0" y2="480"/>
+<rect class="box" x="634.0" y="14" width="156" height="50" rx="8"/><text class="t" x="712.0" y="36" text-anchor="middle">AI 서비스</text><text class="s" x="712.0" y="54" text-anchor="middle">Python</text>
+<line class="life" x1="712.0" y1="64" x2="712.0" y2="480"/>
+<rect class="box" x="848.0" y="14" width="156" height="50" rx="8"/><text class="t" x="926.0" y="36" text-anchor="middle">Claude</text><text class="s" x="926.0" y="54" text-anchor="middle">외부 LLM</text>
+<line class="life" x1="926.0" y1="64" x2="926.0" y2="480"/>
+<rect class="box" x="1062.0" y="14" width="156" height="50" rx="8"/><text class="t" x="1140.0" y="36" text-anchor="middle">Record</text><text class="s" x="1140.0" y="54" text-anchor="middle">+ PostgreSQL</text>
+<line class="life" x1="1140.0" y1="64" x2="1140.0" y2="480"/>
+<rect class="act" x="8" y="74" width="324.0" height="30" rx="6"/><text class="m" x="170.0" y="94" text-anchor="middle">화면 바뀜 → 0.4초 기다림 → 화면 읽기</text>
+<rect class="actg" x="8" y="118" width="399.0" height="30" rx="6"/><text class="g" x="207.5" y="138" text-anchor="middle">폰 길 사본에 있으면 여기서 바로 짚기 (서버 안 감)</text>
+<line class="ln" x1="75.0" y1="178" x2="279.0" y2="178" marker-end="url(#a)"/>
+<text class="m" x="177.0" y="171" text-anchor="middle">POST /guide/next {세션, snapshotId, 앱·버전·지문, 후보}</text>
+<line class="ln" x1="289.0" y1="218" x2="493.0" y2="218" marker-end="url(#a)"/>
+<text class="m" x="391.0" y="211" text-anchor="middle">인증 통과 · traceId</text>
+<rect class="actg" x="348.5" y="242" width="299.0" height="30" rx="6"/><text class="g" x="498.0" y="262" text-anchor="middle">규칙 → 메모리 캐시 맞음 → 공통 검사</text>
+<line class="lg" x1="493.0" y1="302" x2="75.0" y2="302" marker-end="url(#ag)"/>
+<text class="g" x="284.0" y="295" text-anchor="middle">{버튼 정체(글자·id·영역 순서), 안내 문장, 다음 힌트}</text>
+<rect class="actg" x="8" y="326" width="386.5" height="30" rx="6"/><text class="g" x="201.25" y="346" text-anchor="middle">지금 화면에서 그 버튼 다시 찾기 → 테두리 · 소리</text>
+<rect class="act" x="8" y="370" width="249.0" height="30" rx="6"/><text class="m" x="132.5" y="390" text-anchor="middle">어르신이 직접 누름 → 다음 화면</text>
+<line class="ld" x1="75.0" y1="430" x2="1135.0" y2="430" marker-end="url(#a)"/>
+<text class="m" x="605.0" y="423" text-anchor="middle">성공 이벤트 (짚은 버튼 = 누른 버튼 + 다음 화면)</text>
+</svg></div>
+<ul class="cap">
+<li>캐시 열쇠는 <b>앱 · 앱 버전 · 화면 지문 · 목표 단계</b>, 값은 좌표가 아니라 <b>「어떤 버튼」</b>(글자 · resource-id · 영역 순서)이에요. 날짜 · 인원 같은 값은 저장하지 않고 매번 새로 채워요.</li>
+<li>폰 사본에서 맞으면 서버 왕복도 없어요. 서버 캐시에서 맞으면 AI 시간(약 4초)이 빠져요. 예상 화면당 약 1 ~ 2초(<b>아직 안 잼</b>).</li>
+<li>응답에 <b>다음 화면에서 찾을 것(다음 힌트)</b>을 같이 실어, 다음 화면은 폰이 바로 대조할 수 있어요.</li>
+</ul>
+</div></section>
+
+<section class="band" id="miss"><div class="wrap">
+<h2>③ 요청 흐름 2: 길이 없을 때 (AI 직접 호출)</h2>
+<div class="scroll"><svg class="d" viewBox="0 0 1180 690" role="img" aria-labelledby="s2t">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ag"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="arf"/></marker>
+</defs>
+<rect class="box" x="-8.0" y="14" width="156" height="50" rx="8"/><text class="t" x="70.0" y="36" text-anchor="middle">폰</text><text class="s" x="70.0" y="54" text-anchor="middle">효자손 앱</text>
+<line class="life" x1="70.0" y1="64" x2="70.0" y2="680"/>
+<rect class="box" x="206.0" y="14" width="156" height="50" rx="8"/><text class="t" x="284.0" y="36" text-anchor="middle">Gateway</text><text class="s" x="284.0" y="54" text-anchor="middle">입구</text>
+<line class="life" x1="284.0" y1="64" x2="284.0" y2="680"/>
+<rect class="box" x="420.0" y="14" width="156" height="50" rx="8"/><text class="t" x="498.0" y="36" text-anchor="middle">Guide Server</text><text class="s" x="498.0" y="54" text-anchor="middle">Spring</text>
+<line class="life" x1="498.0" y1="64" x2="498.0" y2="680"/>
+<rect class="box" x="634.0" y="14" width="156" height="50" rx="8"/><text class="t" x="712.0" y="36" text-anchor="middle">AI 서비스</text><text class="s" x="712.0" y="54" text-anchor="middle">Python</text>
+<line class="life" x1="712.0" y1="64" x2="712.0" y2="680"/>
+<rect class="box" x="848.0" y="14" width="156" height="50" rx="8"/><text class="t" x="926.0" y="36" text-anchor="middle">Claude</text><text class="s" x="926.0" y="54" text-anchor="middle">외부 LLM</text>
+<line class="life" x1="926.0" y1="64" x2="926.0" y2="680"/>
+<rect class="box" x="1062.0" y="14" width="156" height="50" rx="8"/><text class="t" x="1140.0" y="36" text-anchor="middle">Record</text><text class="s" x="1140.0" y="54" text-anchor="middle">+ PostgreSQL</text>
+<line class="life" x1="1140.0" y1="64" x2="1140.0" y2="680"/>
+<line class="ln" x1="75.0" y1="90" x2="279.0" y2="90" marker-end="url(#a)"/>
+<text class="m" x="177.0" y="83" text-anchor="middle">POST /guide/next {세션, snapshotId, 후보}</text>
+<line class="ln" x1="289.0" y1="130" x2="493.0" y2="130" marker-end="url(#a)"/>
+<text class="m" x="391.0" y="123" text-anchor="middle"></text>
+<rect class="act" x="379.75" y="154" width="236.5" height="30" rx="6"/><text class="m" x="498.0" y="174" text-anchor="middle">규칙 통과 → 메모리 캐시 없음</text>
+<line class="ld" x1="493.0" y1="214" x2="75.0" y2="214" marker-end="url(#a)"/>
+<text class="m" x="284.0" y="207" text-anchor="middle">(선택) 「생각 중」 표시 신호</text>
+<line class="ln" x1="503.0" y1="254" x2="707.0" y2="254" marker-end="url(#a)"/>
+<text class="m" x="605.0" y="247" text-anchor="middle">판단 요청 (가상 스레드, 시간 제한)</text>
+<rect class="act" x="568.75" y="278" width="286.5" height="30" rx="6"/><text class="m" x="712.0" y="298" text-anchor="middle">모델 고르기: 쉬운 화면 → 작은 모델</text>
+<line class="ln" x1="717.0" y1="338" x2="921.0" y2="338" marker-end="url(#a)"/>
+<text class="m" x="819.0" y="331" text-anchor="middle">프롬프트 (시스템 부분은 프롬프트 캐시)</text>
+<line class="ln" x1="921.0" y1="378" x2="717.0" y2="378" marker-end="url(#a)"/>
+<text class="m" x="819.0" y="371" text-anchor="middle">JSON: 버튼 번호 먼저 → 안내 문장</text>
+<rect class="act" x="637.0" y="402" width="150" height="30" rx="6"/><text class="m" x="712.0" y="422" text-anchor="middle">형식 검사</text>
+<line class="ln" x1="707.0" y1="462" x2="503.0" y2="462" marker-end="url(#a)"/>
+<text class="m" x="605.0" y="455" text-anchor="middle">{pick, 문장, 확신도, 다음 힌트}</text>
+<rect class="act" x="261.0" y="486" width="474.0" height="30" rx="6"/><text class="m" x="498.0" y="506" text-anchor="middle">공통 검사: 후보 있나 · 금지 버튼 · 최신 snapshotId</text>
+<line class="ln" x1="493.0" y1="546" x2="75.0" y2="546" marker-end="url(#a)"/>
+<text class="m" x="284.0" y="539" text-anchor="middle">{버튼 정체, 문장, 다음 힌트}</text>
+<rect class="act" x="8" y="570" width="261.5" height="30" rx="6"/><text class="m" x="138.75" y="590" text-anchor="middle">다시 찾기 → 짚기 → 어르신 누름</text>
+<line class="ld" x1="75.0" y1="630" x2="1135.0" y2="630" marker-end="url(#a)"/>
+<text class="m" x="605.0" y="623" text-anchor="middle">성공 이벤트 → 검증되면 공용 길로 (Guide 캐시 · 폰 사본 갱신)</text>
+</svg></div>
+<ul class="cap">
+<li>Guide가 <b>가상 스레드</b>로 AI 서비스를 기다려요. 기다리는 동안 서버 스레드가 막히지 않아요(가짜 AI 실험: 동시 500명 MVC 7.5초 → 가상 스레드 2.6초).</li>
+<li>AI 답은 <b>버튼 번호를 먼저</b> 쓰게 해서, 번호가 오는 대로 검사하고 짚을 수 있게 하려고 해요(스트리밍, 시험 전).</li>
+<li>성공하면 Record로 이벤트를 보내고, 여러 번 검증되면 공용 길이 돼요. 이 이벤트는 사용자를 기다리게 하지 않는 비동기예요.</li>
+</ul>
+</div></section>
+
+<section class="band tint" id="late"><div class="wrap">
+<h2>④ 요청 흐름 3: 늦은 답 막기 (비동기에서 생긴 문제)</h2>
+<div class="scroll"><svg class="d" viewBox="0 0 1180 642" role="img" aria-labelledby="s3t">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ag"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="arf"/></marker>
+</defs>
+<rect class="box" x="-8.0" y="14" width="156" height="50" rx="8"/><text class="t" x="70.0" y="36" text-anchor="middle">폰</text><text class="s" x="70.0" y="54" text-anchor="middle">효자손 앱</text>
+<line class="life" x1="70.0" y1="64" x2="70.0" y2="632"/>
+<rect class="box" x="259.5" y="14" width="156" height="50" rx="8"/><text class="t" x="337.5" y="36" text-anchor="middle">Gateway</text><text class="s" x="337.5" y="54" text-anchor="middle">입구</text>
+<line class="life" x1="337.5" y1="64" x2="337.5" y2="632"/>
+<rect class="box" x="527.0" y="14" width="156" height="50" rx="8"/><text class="t" x="605.0" y="36" text-anchor="middle">Guide Server</text><text class="s" x="605.0" y="54" text-anchor="middle">Spring</text>
+<line class="life" x1="605.0" y1="64" x2="605.0" y2="632"/>
+<rect class="box" x="794.5" y="14" width="156" height="50" rx="8"/><text class="t" x="872.5" y="36" text-anchor="middle">AI 서비스</text><text class="s" x="872.5" y="54" text-anchor="middle">Python</text>
+<line class="life" x1="872.5" y1="64" x2="872.5" y2="632"/>
+<rect class="box" x="1062.0" y="14" width="156" height="50" rx="8"/><text class="t" x="1140.0" y="36" text-anchor="middle">Claude</text><text class="s" x="1140.0" y="54" text-anchor="middle">외부 LLM</text>
+<line class="life" x1="1140.0" y1="64" x2="1140.0" y2="632"/>
+<line class="ln" x1="75.0" y1="90" x2="600.0" y2="90" marker-end="url(#a)"/>
+<text class="m" x="337.5" y="83" text-anchor="middle">요청 s1 (화면 A)</text>
+<line class="ln" x1="610.0" y1="130" x2="867.5" y2="130" marker-end="url(#a)"/>
+<text class="m" x="738.75" y="123" text-anchor="middle">s1 판단 요청</text>
+<rect class="actr" x="8" y="154" width="324.0" height="30" rx="6"/><text class="r" x="170.0" y="174" text-anchor="middle">AI 기다리는 사이 어르신이 화면 B로 이동</text>
+<line class="ln" x1="75.0" y1="214" x2="600.0" y2="214" marker-end="url(#a)"/>
+<text class="m" x="337.5" y="207" text-anchor="middle">요청 s2 (화면 B)</text>
+<rect class="actg" x="355.5" y="238" width="499.0" height="30" rx="6"/><text class="g" x="605.0" y="258" text-anchor="middle">같은 세션 새 요청 → s1 호출 취소 (AI 일 −37 ~ 49%)</text>
+<line class="lr" x1="610.0" y1="298" x2="867.5" y2="298" marker-end="url(#ar)"/>
+<text class="r" x="738.75" y="291" text-anchor="middle">s1 취소</text>
+<line class="ln" x1="610.0" y1="338" x2="867.5" y2="338" marker-end="url(#a)"/>
+<text class="m" x="738.75" y="331" text-anchor="middle">s2 판단 요청</text>
+<line class="lr" x1="867.5" y1="378" x2="610.0" y2="378" marker-end="url(#ar)"/>
+<text class="r" x="738.75" y="371" text-anchor="middle">s1 답이 그래도 도착하면</text>
+<rect class="actr" x="330.5" y="402" width="549.0" height="30" rx="6"/><text class="r" x="605.0" y="422" text-anchor="middle">snapshotId가 최신 아님 → 409 STALE_SNAPSHOT, 버림</text>
+<line class="ln" x1="867.5" y1="462" x2="610.0" y2="462" marker-end="url(#a)"/>
+<text class="m" x="738.75" y="455" text-anchor="middle">s2 답</text>
+<line class="ln" x1="600.0" y1="502" x2="75.0" y2="502" marker-end="url(#a)"/>
+<text class="m" x="337.5" y="495" text-anchor="middle">s2 답 (가는 길에 화면이 또 바뀔 수 있음)</text>
+<rect class="actr" x="8" y="526" width="386.5" height="30" rx="6"/><text class="r" x="201.25" y="546" text-anchor="middle">폰: 답의 snapshotId ≠ 지금 화면이면 버림</text>
+<line class="sep" x1="16" y1="586" x2="1164" y2="586"/><rect class="sepb" x="16" y="574" width="656" height="24" rx="12"/><text class="sept" x="26" y="591">서버 검사만이면 망 지연 때 옛 안내 약 1/3 남음 → 폰까지 비교해야 0 (가짜 AI 실험)</text>
+</svg></div>
+<ul class="cap">
+<li>AI를 기다리는 사이 화면이 바뀌면 옛 안내가 새 화면에 떨어져요. 세 겹으로 막아요: <b>옛 호출 취소</b>(AI 일 −37 ~ 49%) · <b>서버의 snapshotId 비교</b>(409) · <b>폰의 마지막 비교</b>.</li>
+<li>가짜 AI 실험에서 망 지연(50 ~ 300ms)을 넣으면 서버 검사만으론 옛 안내가 약 1/3 남았고, 폰까지 비교해야 0이 됐어요. 노트북 한 대 기준이라 실제 서버에선 다시 재야 해요.</li>
+<li>세션을 폰이 들면 서버는 「진행 중인 호출 목록」만 메모리에 둬요. 서버가 여러 대가 되면 같은 세션을 같은 서버로 보내야(세션 고정) 취소가 돼요.</li>
+</ul>
+</div></section>
+
+<section class="band" id="erd"><div class="wrap">
+<h2>⑤ DB 표 초안 (ERD): 길 저장과 기록</h2>
+<p>PostgreSQL 하나에 서비스별 스키마로 나누는 안이에요(DB를 완전히 나눌지는 미정). <span class="pk">굵은 글씨</span> = 기본 키, <span class="fk">회색</span> = 다른 표를 가리키는 키, <span class="new">초록</span> = 이번에 새로 생긴 「길」 관련.</p>
+<div class="erd">
+<div class="ent"><h3>account<small>Account 스키마</small></h3><ul><li class="pk">account_id</li><li>로그인 방식 · 만든 시각</li><li>보호자 연결(선택)</li></ul></div>
+<div class="ent"><h3>consent<small>Account</small></h3><ul><li class="pk">consent_id</li><li class="fk">account_id</li><li>동의 종류 · 버전 · 시각</li></ul></div>
+<div class="ent"><h3>app<small>Record · 팀이 등록한 앱</small></h3><ul><li class="pk">app_id</li><li>package_name (예: 배민)</li><li>등록 상태</li></ul></div>
+<div class="ent"><h3>app_version<small>Record</small></h3><ul><li class="pk">app_version_id</li><li class="fk">app_id</li><li>version_code · 처음 본 날</li></ul></div>
+<div class="ent"><h3>app_feature<small>Record · 지원 기능</small></h3><ul><li class="pk">feature_id</li><li class="fk">app_id</li><li>기능 (예: 음식 주문 · 열차 예매)</li><li>검증된 버전까지</li></ul></div>
+<div class="ent"><h3 class="new">screen<small>Record · 화면</small></h3><ul><li class="pk">screen_id</li><li class="fk">app_version_id</li><li>화면 지문(fingerprint)</li><li>영역 정보(헤더 · 메인 · 푸터) <span class="q">시험 전</span></li></ul></div>
+<div class="ent"><h3 class="new">path_step<small>Record · 저장된 길 한 단계</small></h3><ul><li class="pk">step_id</li><li class="fk">screen_id · feature_id</li><li>목표 단계 (예: 「예매하러 가는 중」)</li><li>버튼 정체: 글자 · resource_id · 영역 순서</li><li>빈칸 종류 (날짜 · 인원 …), 값은 저장 안 함</li><li>상태: 추천 / 바로 사용 / 지움</li><li>성공 수 · 실패 수 · 마지막 확인</li><li>다음 화면 지문 (다음 힌트용)</li></ul></div>
+<div class="ent"><h3>guide_record<small>Record · 안내 한 번</small></h3><ul><li class="pk">record_id</li><li class="fk">account_id · feature_id</li><li>결과: 완료 · 중단 · 실패</li><li>시작 · 끝 시각</li></ul></div>
+<div class="ent"><h3 class="new">step_event<small>Record · 단계 결과</small></h3><ul><li class="pk">event_id</li><li class="fk">record_id · step_id(캐시였으면)</li><li>종류: 성공 · 다른 버튼 · 되돌아감 · 나감</li><li>출처: 캐시 · AI · 폰 힌트</li><li>걸린 시간 · 시각</li></ul></div>
+</div>
+<ul class="cap">
+<li>관계: app 1 → N app_version 1 → N screen 1 → N path_step · app 1 → N app_feature · account 1 → N guide_record 1 → N step_event.</li>
+<li><b>개인정보</b>: 화면 글자 · 대화 · 가게 이름은 저장하지 않아요. path_step은 <b>구조만</b>(버튼 정체), step_event는 결과 종류와 시간만 남겨요.</li>
+<li><span class="q">미정</span>: 설치 앱 전체 목록을 서버에 둘지(우진님 문서 11/28), 보관 기간, 영역 정보를 실제로 쓸지.</li>
+</ul>
+</div></section>
+
+<section class="band tint" id="ask"><div class="wrap">
+<h2>멘토님께 같이 보고 싶은 점</h2>
+<table><thead><tr><th>그림</th><th>우리가 고른 것</th><th>포기한 것 · 바꿀 조건</th></tr></thead><tbody>
+<tr><td class="k">① 구조</td><td>Redis · 작업 큐 빼고 폰 + 서버 메모리 캐시, AI 직접 호출</td><td>서버가 여러 대면 캐시가 서버마다 따로 → 그때 Redis나 세션 고정을 다시 검토</td></tr>
+<tr><td class="k">②③ 흐름</td><td>캐시 · AI 답 모두 같은 검사, 폰이 마지막 확인</td><td>폰 쪽 일이 늘어남(앱 파트와 양 조절)</td></tr>
+<tr><td class="k">④ 늦은 답</td><td>취소 + 서버 비교 + 폰 비교 세 겹</td><td>서버 여러 대면 취소 신호를 나눠야 함</td></tr>
+<tr><td class="k">⑤ DB</td><td>PostgreSQL 하나, 서비스별 스키마</td><td>DB를 완전히 나누면 동기화(outbox 등)를 새로 만들어야 함</td></tr>
+</tbody></table>
+<p class="meta">질문: ① Redis · 큐를 빼고 이 단계에서 시작해도 되는지 ② DB를 하나에 스키마만 나누는 중간 단계도 MSA로 인정되는지 ③ 길 캐시의 「틀린 짚기」는 어느 정도까지 허용해야 하는지.</p>
+</div></section>
+
+<footer class="band"><div class="wrap">숫자 출처: 응답 시간 3.6 · 5.5초 = 시제품 기록 779번 · 스레드 · 늦은 답 숫자 = 가짜 AI(2.6초) 부하 실험, 노트북 한 대(<code>lab/async-bench/결과.md</code>) · 「1 ~ 2초」 · 스트리밍 효과는 아직 안 잰 예상. 인프라 그림(망 · 이중화 · 모니터링)은 우진님 담당으로 따로 합쳐요.</div></footer>
+</body>
+</html>

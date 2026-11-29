@@ -1,0 +1,5 @@
+# (b) 가상 스레드 모드: 이 한 줄이 전부. 톰캣이 요청마다 가상 스레드를 하나씩 씀(200 제한 없음)
+spring:
+  threads:
+    virtual:
+      enabled: true

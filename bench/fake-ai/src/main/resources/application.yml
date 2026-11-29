@@ -1,0 +1,7 @@
+server:
+  port: 9100
+fake:
+  base-ms: 2600     # 시제품 AI 응답 가운데값
+  slow-ms: 5000     # 느린 꼬리
+  slow-ratio: 0.10  # 10%
+logging.level.root: WARN

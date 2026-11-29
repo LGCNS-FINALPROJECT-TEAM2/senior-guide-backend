@@ -1,0 +1,14 @@
+server:
+  port: 8081
+  tomcat:
+    threads:
+      max: 200          # 톰캣 기본값 그대로(적어 두기만). 동시에 「일하는」 요청은 최대 200개
+      min-spare: 10
+    accept-count: 100   # 기본값
+    max-connections: 8192  # 기본값. 200개 넘는 요청은 끊기지 않고 줄 서서 기다림
+guide:
+  ai:
+    base-url: http://127.0.0.1:9100
+    timeout-ms: 8000
+    retries: 1
+logging.level.root: WARN

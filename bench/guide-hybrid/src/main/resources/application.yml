@@ -1,0 +1,16 @@
+server:
+  port: 8083
+  tomcat:
+    threads:
+      max: 200   # MVC 와 같은 톰캣 기본값
+spring:
+  mvc:
+    async:
+      request-timeout: 30000   # 비동기 요청 최대 대기(기본은 톰캣 30초)
+guide:
+  ai:
+    base-url: http://127.0.0.1:9100
+    timeout-ms: 8000
+    retries: 1
+    pool-max: 1000
+logging.level.root: WARN

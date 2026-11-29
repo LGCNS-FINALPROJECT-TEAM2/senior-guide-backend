@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>준우님 백엔드 인수인계</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 새로 합류한 팀원에게 주는 친절한 안내서. 결론 먼저, 쉬운 말
+   IDEA: 데이터가 지나가는 길 지도 — 화살표마다 번호, 번호마다 「무엇이 실려 가나」
+   PICTURE: 폰 · 서버 · AI/저장소 세 칸 위의 데이터 흐름 그림
+   COLOUR and TYPE: 지난 설명 페이지와 같은 흰 바탕 · 검정, 초록 = AI 안 거치는 빠른 길, 빨강 = 폰 밖으로 안 나감 · 미정 / Noto Sans KR
+   LAYOUT: 제목 → 그림 → 번호별 데이터 표 → 상황 3개 → 정해진 것 · 미정 → 부탁 → 자료 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1012);--ink:light-dark(#111,#ececec);--mute:light-dark(#5b5b5b,#a3a3a3);--line:light-dark(#ddd,#2c2c2c);--tint:light-dark(#f3f3f3,#191a1d);--card:light-dark(#fff,#141518);--red:light-dark(#d9002a,#ff5872);--ok:light-dark(#0a7d3c,#4cd98a);--okt:light-dark(#e6f4ec,#10281b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1200px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:6px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.1;font-weight:800;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(21px,2.4vw,26px);line-height:1.2;font-weight:800;margin:0 0 8px}
+p{margin:8px 0}.meta{color:var(--mute);font-size:14px;margin-top:8px}
+.lead{margin-top:12px;max-width:66em;border-left:4px solid var(--red);padding-left:14px}
+.nav{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:14px}.nav a{color:var(--ink)}
+.scroll{overflow-x:auto}
+svg.d{width:100%;height:auto;display:block;color:var(--ink)}
+@media(max-width:900px){svg.d{min-width:900px}}
+svg.d text{font-family:"Noto Sans KR",sans-serif;fill:currentColor}
+.d .lane{fill:var(--tint)}.d .lt{font-size:13px;font-weight:800}
+.d .box{fill:var(--card);stroke:currentColor;stroke-width:1.3}
+.d .hot{fill:var(--card);stroke:currentColor;stroke-width:3}
+.d .fast{fill:var(--okt);stroke:var(--ok);stroke-width:1.8}
+.d .t{font-size:14px;font-weight:800}.d .s{font-size:12px;fill:var(--mute)}
+.d .g{font-size:12px;font-weight:700;fill:var(--ok)}.d .r{font-size:12px;font-weight:700;fill:var(--red)}
+.d .ln{stroke:currentColor;stroke-width:1.6;fill:none}.d .lg{stroke:var(--ok);stroke-width:2.2;fill:none}
+.d .lgd{stroke:var(--ok);stroke-width:1.8;fill:none;stroke-dasharray:6 4}
+.d .ah{fill:currentColor}.d .ag{fill:var(--ok)}
+.d .nb{fill:var(--ink)}.d .nt{font-size:12px;font-weight:800;fill:var(--bg)}
+.d .nbg{fill:var(--ok)}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:8px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:13px;color:var(--mute);font-weight:500;border-bottom:2px solid var(--ink)}
+td.k{font-weight:700;white-space:nowrap}
+.num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:11px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:800}
+.num.g{background:var(--ok);color:#fff}
+.mi{color:var(--red);font-weight:700}.gk{color:var(--ok);font-weight:700}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+@media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1.5px solid var(--ink);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card ol{margin:6px 0 0;padding-left:1.3em;font-size:15px}.card li{margin-bottom:4px}
+.tint{background:var(--tint)}
+ul{margin:6px 0;padding-left:1.3em}li{margin-bottom:4px}
+footer{font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>준우님, 플랫폼(백엔드) 파트에 오신 걸 환영해요: 효자손 데이터 흐름 한 장</h1>
+<p class="meta">11/28 · 김우석 · 2회차 멘토링 반영 · <b>설계 초안, 팀 합의 전인 곳은 빨간 표시</b></p>
+<p class="lead">효자손은 <b>폰이 다른 앱 화면의 버튼 글자를 읽어 → 서버가 「어떤 버튼을 누를지」 하나 골라 → 폰이 그 버튼을 짚어 주면 어르신이 직접 누르는</b> 서비스예요. 지금은 화면마다 AI(Claude Haiku)에게 물어서 <b>가운데 3.6초 · 90% 5.5초</b>가 걸려요. 오늘 멘토링 뒤 방향은 <b>「전에 검증한 길이 있으면 AI 없이 바로 짚고, 없을 때만 AI」</b>예요. 아래 그림은 데이터가 어디서 어디로, 무엇이 실려 가는지예요.</p>
+<nav class="nav scroll"><a href="#flow">데이터 흐름 그림</a><a href="#data">화살표마다 실리는 것</a><a href="#cases">상황 3개</a><a href="#state">정해진 것 · 미정</a><a href="#ask">준우님께 부탁</a><a href="#docs">자료</a></nav>
+</div></header>
+
+<section class="band" id="flow" style="padding-top:8px"><div class="wrap">
+<h2>데이터 흐름 그림</h2>
+<div class="scroll">
+<svg class="d" viewBox="0 0 1180 600" role="img" aria-label="효자손 데이터 흐름: 폰, 서버, AI와 저장소">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ah"/></marker>
+<marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ag"/></marker>
+</defs>
+<rect class="lane" x="10" y="10" width="304" height="580" rx="10"/><text class="lt" x="26" y="34">폰 · 효자손 앱 (앱 파트)</text>
+<rect class="lane" x="330" y="10" width="512" height="580" rx="10"/><text class="lt" x="346" y="34">서버 · Spring (플랫폼 파트 = 우리)</text>
+<rect class="lane" x="858" y="10" width="312" height="580" rx="10"/><text class="lt" x="874" y="34">AI · 저장소</text>
+
+<rect class="box" x="24" y="50" width="272" height="56" rx="8"/><text class="t" x="36" y="72">말하기 → 글자</text><text class="s" x="36" y="92">「치킨 시켜 줘」 · 받아쓰기는 폰 안에서</text>
+<rect class="box" x="24" y="126" width="272" height="56" rx="8"/><text class="t" x="36" y="148">화면 읽기 (접근성)</text><text class="s" x="36" y="168">다른 앱 버튼 글자 · 역할 · 위치</text>
+<rect class="box" x="24" y="202" width="272" height="56" rx="8"/><text class="t" x="36" y="224">민감 화면 거르기</text><text class="s" x="36" y="244">결제 · 비밀번호 화면이면 여기서 멈춤</text>
+<rect class="fast" x="24" y="278" width="272" height="56" rx="8"/><text class="t" x="36" y="300">로컬 캐시 (Room)</text><text class="g" x="36" y="320">저장된 길 맞으면 서버 안 감</text>
+<rect class="box" x="24" y="354" width="272" height="56" rx="8"/><text class="t" x="36" y="376">짚기 · 소리</text><text class="s" x="36" y="396">지금 화면에서 버튼 다시 찾아 테두리</text>
+<rect class="box" x="24" y="430" width="272" height="56" rx="8"/><text class="t" x="36" y="452">이벤트 보관 (Outbox)</text><text class="s" x="36" y="472">「짚은 = 누른 버튼 + 다음 화면」 기록</text>
+<text class="r" x="26" y="520">폰 밖으로 안 나감:</text><text class="r" x="26" y="538">실제 좌표 · 화면 사진 · 대화 본문 · 음성 원본</text>
+
+<line class="ln" x1="160" y1="106" x2="160" y2="124" marker-end="url(#a)"/>
+<line class="ln" x1="160" y1="182" x2="160" y2="200" marker-end="url(#a)"/>
+<line class="ln" x1="160" y1="258" x2="160" y2="276" marker-end="url(#a)"/>
+<line class="lg" x1="160" y1="334" x2="160" y2="352" marker-end="url(#ag)"/>
+<line class="ln" x1="160" y1="410" x2="160" y2="428" marker-end="url(#a)"/>
+
+<rect class="box" x="350" y="126" width="180" height="56" rx="8"/><text class="t" x="362" y="148">API Gateway</text><text class="s" x="362" y="168">인증 · traceId 붙이기</text>
+<rect class="hot" x="560" y="60" width="262" height="330" rx="10"/>
+<text class="t" x="574" y="84">Guide Server (안내 흐름 책임)</text>
+<text class="s" x="574" y="112">1. 규칙: 결제 · 로그인 화면이면 멈춤</text>
+<text class="s" x="574" y="138">2. 메모리 캐시: 앱 · 버전 · 화면 지문</text>
+<text class="s" x="588" y="156">· 목표 단계 → 어떤 버튼</text>
+<text class="s" x="574" y="182">3. 없으면 AI 서비스 호출</text>
+<text class="s" x="588" y="200">(가상 스레드라 기다려도 안 막힘)</text>
+<text class="s" x="574" y="226">4. 공통 검사(하네스): 후보에 있나 ·</text>
+<text class="s" x="588" y="244">금지 버튼인가 · 최신 화면인가</text>
+<text class="s" x="574" y="270">5. 늦은 답 버리기 · 옛 호출 취소</text>
+<text class="r" x="574" y="304">미정: Redis · 작업 큐 쓸지</text>
+<text class="r" x="574" y="322">(내 안 = 빼기 / 석주님 안 = 남기기)</text>
+<rect class="box" x="560" y="430" width="262" height="70" rx="8"/><text class="t" x="574" y="452">Record (기록 · 공용 길)</text><text class="s" x="574" y="472">성공 · 실패 점수 → 검증되면 공용 길</text><text class="s" x="574" y="490">기기 바꿔도 최소 이력 복원</text>
+
+<rect class="box" x="880" y="90" width="270" height="70" rx="8"/><text class="t" x="892" y="112">AI 서비스 (Python)</text><text class="s" x="892" y="132">모델 고르기(가벼운 · 무거운)</text><text class="s" x="892" y="150">JSON 강제 · 형식 검사</text>
+<rect class="box" x="880" y="210" width="270" height="60" rx="8"/><text class="t" x="892" y="232">Claude API (외부)</text><text class="r" x="892" y="252">가운데 3.6초 · 90% 5.5초</text>
+<rect class="box" x="880" y="430" width="270" height="70" rx="8"/><text class="t" x="892" y="452">PostgreSQL</text><text class="s" x="892" y="472">계정 · 기록 · 공용 길(앱 · 화면 · 행동)</text><text class="r" x="892" y="490">DB 나누는 범위 미정</text>
+
+<path class="ln" d="M296 306 H318 V154 H348" marker-end="url(#a)"/>
+<circle class="nb" cx="318" cy="230" r="11"/><text class="nt" x="318" y="234" text-anchor="middle">1</text>
+<line class="ln" x1="530" y1="154" x2="558" y2="154" marker-end="url(#a)"/>
+<line class="ln" x1="822" y1="116" x2="878" y2="116" marker-end="url(#a)"/>
+<circle class="nb" cx="850" cy="104" r="11"/><text class="nt" x="850" y="108" text-anchor="middle">2</text>
+<line class="ln" x1="1000" y1="160" x2="1000" y2="208" marker-end="url(#a)"/>
+<line class="ln" x1="1030" y1="210" x2="1030" y2="162" marker-end="url(#a)"/>
+<text class="s" x="1042" y="182">프롬프트 ↓</text><text class="s" x="1042" y="198">JSON 답 ↑</text>
+<line class="ln" x1="878" y1="146" x2="824" y2="146" marker-end="url(#a)"/>
+<circle class="nb" cx="850" cy="160" r="11"/><text class="nt" x="850" y="164" text-anchor="middle">3</text>
+<line class="ln" x1="558" y1="382" x2="298" y2="382" marker-end="url(#a)"/>
+<circle class="nb" cx="430" cy="382" r="11"/><text class="nt" x="430" y="386" text-anchor="middle">4</text>
+<line class="ln" x1="296" y1="458" x2="558" y2="458" marker-end="url(#a)"/>
+<circle class="nb" cx="430" cy="458" r="11"/><text class="nt" x="430" y="462" text-anchor="middle">5</text>
+<line class="ln" x1="822" y1="465" x2="878" y2="465" marker-end="url(#a)"/>
+<path class="lgd" d="M690 500 V566 H16 V306 H22" marker-end="url(#ag)"/>
+<circle class="nbg" cx="430" cy="566" r="11"/><text class="nt" x="430" y="570" text-anchor="middle" style="fill:#fff">6</text>
+</svg>
+</div>
+<p class="cap">검정 번호 = 요청 · 응답 순서, 초록 = AI를 안 거치는 빠른 길. 실제로는 ⑤ · ⑥도 Gateway를 거쳐요(그림을 단순하게 하려고 생략).</p>
+</div></section>
+
+<section class="band tint" id="data"><div class="wrap">
+<h2>화살표마다 실리는 데이터</h2>
+<table class="stack">
+<thead><tr><th>번호</th><th>어디서 → 어디로</th><th>실리는 것</th><th>언제</th></tr></thead>
+<tbody>
+<tr><td><span class="num">1</span></td><td>폰 → Gateway → Guide</td><td>세션(목표 · 단계 · 최신 snapshotId), 앱 · 앱 버전 · 화면 지문, <b>버튼 후보 목록(번호 · 글자 · 역할)</b>. 좌표는 안 보냄</td><td>폰 캐시에 길이 없을 때</td></tr>
+<tr><td><span class="num">2</span></td><td>Guide → AI 서비스</td><td>목표 + 후보 목록 + 지금까지 한 일. 「쉬운 화면인지」 힌트</td><td>서버 캐시에도 없을 때만</td></tr>
+<tr><td><span class="num">3</span></td><td>AI 서비스 → Guide</td><td><b>버튼 번호(pick)</b> · 안내 문장 · 확신도 · (다음 화면에서 찾을 것)</td><td>Claude 답을 형식 검사한 뒤</td></tr>
+<tr><td><span class="num">4</span></td><td>Guide → 폰</td><td>버튼 정체(글자 · 고유 이름 · 영역 순서) · 안내 문장 · 다음 힌트. 폰이 지금 화면에서 다시 찾아 짚음</td><td>공통 검사 통과 + 최신 화면일 때</td></tr>
+<tr><td><span class="num">5</span></td><td>폰 Outbox → Record</td><td>event_id · 종류(성공 · 다른 버튼 · 되돌아감 · 나감) · 출처(캐시 · AI) · 걸린 시간. <b>화면 글자는 없음</b></td><td>어르신이 누른 뒤, 비동기 묶음 전송</td></tr>
+<tr><td><span class="num g">6</span></td><td>Record → 폰 Room</td><td>앱 · 버전별 <b>검증된 공용 길</b> 사본</td><td>앱을 열 때 · 버전이 바뀔 때</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="cases"><div class="wrap">
+<h2>상황 3개로 보면</h2>
+<div class="grid3">
+<div class="card"><h3 class="gk">A. 검증된 길이 있을 때</h3><ol><li>폰이 화면을 읽고 Room 캐시를 봄</li><li>열쇠(앱 · 버전 · 지문 · 단계)가 맞으면 저장된 버튼을 지금 화면에서 다시 찾음</li><li>찾으면 <b>서버 · AI 없이</b> 바로 짚기</li><li>누른 결과만 ⑤로 기록</li></ol><p class="meta">예상 약 1초(아직 안 잼)</p></div>
+<div class="card"><h3>B. 길이 없을 때</h3><ol><li>① 서버로 화면 요약 전송</li><li>Guide 메모리 캐시도 없으면 ② AI 서비스</li><li>Claude가 JSON으로 번호 선택 → ③</li><li>공통 검사 → ④ 폰이 다시 찾아 짚기</li><li>성공하면 ⑤ → 여러 번 검증되면 공용 길 → ⑥</li></ol><p class="meta">지금 3.6 ~ 5.5초</p></div>
+<div class="card"><h3 class="mi">C. AI 기다리는 사이 화면이 바뀜</h3><ol><li>새 화면 요청이 오면 Guide가 <b>옛 AI 호출을 끊음</b>(AI 일 −37 ~ 49%)</li><li>옛 답이 와도 snapshotId가 옛것이면 서버가 버림(409)</li><li>폰도 답의 화면 번호가 지금과 다르면 버림</li></ol><p class="meta">서버만이면 망 지연 때 약 1/3 남음 → 폰까지 비교해 0 (노트북 · 가짜 AI 실험)</p></div>
+</div>
+</div></section>
+
+<section class="band tint" id="state"><div class="wrap">
+<h2>정해진 것 · 아직 미정인 것</h2>
+<table class="stack">
+<thead><tr><th>주제</th><th>상태</th><th>내용</th></tr></thead>
+<tbody>
+<tr><td class="k">서비스 나누기</td><td class="gk">정함</td><td>Gateway + Guide · Account · Record + Python AI 서비스(멘토 「괜찮다」)</td></tr>
+<tr><td class="k">스레드</td><td class="gk">방향 정함</td><td>가상 스레드(멘토 권고). 우진님 WebFlux 골격을 바꿀지는 확정 필요</td></tr>
+<tr><td class="k">캐시</td><td class="gk">방향 정함</td><td>폰 로컬 캐시(Room) 중심. 값은 좌표가 아니라 「어떤 버튼」, 날짜 · 인원은 저장 안 함, 결제 근처 금지, TTL · 앱 업데이트 때 무효화</td></tr>
+<tr><td class="k">Redis</td><td class="mi">미정</td><td>아예 빼기(내 안) vs 세션 · 작업 큐 · 이벤트 스트림으로 남기기(석주님 안)</td></tr>
+<tr><td class="k">AI 호출 방식</td><td class="mi">미정</td><td>Guide가 직접 호출(가상 스레드) vs 큐 + Light/Heavy Worker 따로 배포</td></tr>
+<tr><td class="k">가벼운 · 무거운 기준</td><td class="mi">미정</td><td>어떤 화면을 작은 모델로 보낼지(멘토 「기준이 있어야」)</td></tr>
+<tr><td class="k">폰 ↔ 서버 전달</td><td class="mi">미정</td><td>HTTP로 시작, 「번호 먼저 받아 바로 짚기」를 하면 SSE 검토</td></tr>
+<tr><td class="k">DB</td><td class="mi">미정</td><td>PostgreSQL 하나에 스키마 나누기 vs DB 따로</td></tr>
+<tr><td class="k">가이드 서버 장애</td><td class="mi">설계 필요</td><td>Guide가 죽어도 쓸 수 있게: 파드 여러 개 · 폰 단독 동작 · 서킷 브레이커</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="ask"><div class="wrap">
+<h2>준우님께 부탁드리고 싶은 것 (제안, 같이 정해요)</h2>
+<p>준우님은 AI 파트에서 오셔서 <b>Guide ↔ AI 서비스 경계</b>를 가장 잘 아세요. 그 경계부터 같이 맡아 주시면 좋겠어요.</p>
+<table class="stack">
+<thead><tr><th>일</th><th>왜</th><th>결과물</th></tr></thead>
+<tbody>
+<tr><td class="k">Guide ↔ AI 서비스 API 약속</td><td>②③ 모양이 정해져야 서버 · AI가 따로 만들어도 맞물려요</td><td>요청 · 응답 JSON 예시 · 오류 · 시간 제한(API 명세 v0.3에 포함)</td></tr>
+<tr><td class="k">가벼운 · 무거운 모델 기준</td><td>멘토 피드백 · 토큰 비용 효율화(준우님 필기)</td><td>「쉬운 화면」 조건 + 정답셋으로 잰 정확도 · 시간 · 비용</td></tr>
+<tr><td class="k">답 짧게 · 번호 먼저</td><td>시간 ≈ 1.5초 + 출력 1,000토큰당 4.6초라 출력 줄이기가 효과 큼</td><td>「생각 끔 + 번호 먼저」 정확도 · 시간 비교</td></tr>
+<tr><td class="k">Claude 장애 대비</td><td>Guide가 기다리다 같이 멈추지 않게</td><td>시간 제한 · 재시도 1번 · 다른 모델 · 「잠시 후」 안내 순서</td></tr>
+</tbody></table>
+<p class="meta">제(우석)는 Guide 흐름(캐시 · 검사 · 늦은 답) · API 명세 v0.3 · ERD를, 우진님은 Spring 골격 · Account/Record · 인프라를 맡는 안이에요. 이번 주 초에 석주님 · 우진님과 미정 표를 같이 정해요.</p>
+</div></section>
+
+<section class="band tint" id="docs"><div class="wrap">
+<h2>먼저 볼 자료 (순서대로)</h2>
+<ol>
+<li>백엔드 설계 그림(서비스 구조 · 시퀀스 3개 · ERD 초안): 이 저장소 <code>docs/design/backend-design-1128.html</code></li>
+<li>석주님 설계안 PDF(아키텍처 · ERD · Redis 명세 · AWS, #필기방 11/28)</li>
+<li>2회차 멘토링 일지(우석): <code>lab/mentor/멘토링일지_1128_김우석.md</code></li>
+<li>저장된 길 조사(쉽게 판): <code>lab/mentor/저장된길_조사_1128_쉽게.md</code></li>
+<li>비동기 실험 결과(가상 스레드 · 늦은 답): <code>bench/결과.md</code></li>
+<li>파트 사이 약속 v0.2: 백엔드 저장소 PR #6</li>
+</ol>
+</div></section>
+
+<footer class="band"><div class="wrap">숫자 출처: 3.6 · 5.5초 = 시제품 기록 779번 · 스레드 · 늦은 답 · 취소 숫자 = 노트북 한 대 · 가짜 AI(2.6초) 부하 실험 · 「약 1초」는 아직 안 잰 예상. 미정 항목은 팀 토의 뒤 고쳐요.</div></footer>
+</body>
+</html>
