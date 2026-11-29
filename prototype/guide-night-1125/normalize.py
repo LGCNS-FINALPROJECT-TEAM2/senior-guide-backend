@@ -17,6 +17,8 @@ def to_app(task, slots, pkg):
             d = datetime.date.fromisoformat(v)
             out["DATE"] = f"{d.month}월 {d.day}일 ({WEEK[d.weekday()]})"
             out["DATE_SHORT"] = f"{d.month}월 {d.day}일"
+        elif k == "TIME" and re.match(r"^\d{1,2}:\d{2}$", v):
+            out["TIME"] = f"{int(v.split(':')[0])}시"  # 11/27: 「13:00」 → 앱 표기 「13시」(코레일 시간대 칩 · 「13시 이후」). 분은 버림(13:30 → 13시 이후 열차에 들어 있음)
         elif k == "ITEM" and task == "ORDER_FOOD":
             # 메뉴 이름 → 카테고리 (03:11: 「불고기버거」를 카테고리로 써서 첫 화면에서 못 찾음)
             cat = next((c for kw, c in FOOD_CAT if kw in v), v)

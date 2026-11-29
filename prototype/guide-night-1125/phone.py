@@ -94,8 +94,58 @@ LAST_TOUCH = [0.0]   # 사람이 화면을 마지막으로 만진 PC 시각(시�
 _SEEN_TOUCH = set()
 
 
+_SAID_N = [0]  # 받은 말 차례 번호(윈도 시계는 15ms 단위라 시각 대신 번호로 「이 뒤에 온 말」을 가림)
+SAID = []   # 폰 「말하기」 받아쓰기 결과(시험 앱 LIVE 로그) — dump가 logcat을 지우기 전에 모아 둠 (11/28 우석 A안)
+_SEEN_LIVE = set()
+
+
+def _harvest_said(l):
+    """LIVE|엔진|걸린ms|글자 (또는 ERR 코드) 한 줄 → SAID. 같은 줄은 한 번만(logcat 줄 앞 시각이 열쇠)"""
+    key = l.strip()
+    if key in _SEEN_LIVE:
+        return
+    _SEEN_LIVE.add(key)
+    p = l.split("LIVE|", 1)[1].split("|", 2)
+    if len(p) < 3:
+        return
+    txt = p[2].strip()
+    err = txt.startswith("ERR")
+    try:
+        ms = int(p[1])
+    except ValueError:
+        ms = -1
+    _SAID_N[0] += 1
+    SAID.append(dict(n=_SAID_N[0], t=time.time(), eng=p[0], ms=ms, text="" if err else txt, err=txt if err else ""))
+    del SAID[:-20]
+
+
+def said_since(mark):
+    """said_mark()가 돌려준 표시 뒤에 받은 말"""
+    return [s for s in SAID if s["n"] > mark]
+
+
+def said_mark():
+    """지금까지 로그에 있던 말을 먼저 거둬 들인 뒤 표시(차례 번호)를 돌려줌 → 이 뒤에 받은 말만 새 대답으로 봄(옛 말 섞임 방지)"""
+    _harvest_clicks(adb("logcat", "-d", "-s", "GUIDE"))
+    return _SAID_N[0]
+
+
+def wait_said(t0, timeout=0.0):
+    """표시 t0(said_mark) 뒤 첫 받아쓰기 결과를 한 번(timeout=0) 또는 timeout초 동안 기다림. 없으면 None. logcat은 지우지 않음"""
+    end = time.time() + timeout
+    while True:
+        _harvest_clicks(adb("logcat", "-d", "-s", "GUIDE"))
+        got = said_since(t0)
+        if got or time.time() >= end:
+            return got[0] if got else None
+        time.sleep(0.3)
+
+
 def _harvest_clicks(out):
     for l in out.splitlines():
+        if "LIVE|" in l:
+            _harvest_said(l)
+            continue
         if "TOUCH|" in l:
             ts = l.split("TOUCH|", 1)[1].strip()
             if ts not in _SEEN_TOUCH:
@@ -118,13 +168,141 @@ def _harvest_clicks(out):
 
 def clicks_since(t):
     """t(PC 시각) 뒤에 누른 칸. 폰 · PC 시계 차이가 있을 수 있어 2초 여유"""
+    _touch_start()
     return [c for c in CLICKS if c["t"] >= t - 2]
+
+
+# 11/27 낮 ③ 폰 입력: 코레일(Jetpack Compose)은 손가락으로 눌러도 TYPE_VIEW_CLICKED를 안 보냄(폰 시험: 「인원」 누름 → 이벤트 64개 중 클릭 0)
+#   → 시험 앱 CLICK 로그만으로는 누른 칸을 거의 모름(기록 244개 중 2개). 시제품(ADB 연결)에서는 터치 화면 원본 좌표(getevent)를 읽어
+#   「누르기 직전 화면」의 가장 작은 누를 칸에 맞춰 CLICKS에 넣음(src=touch). 실제 앱(ADB 없음)에서는 못 쓰는 방법 → 결과_1127.md 참고
+#   끄기: PHONE_TOUCH=0. 도구가 대신 누른 것(tap_node)은 src=auto로 바로 넣음(input tap은 getevent에 안 잡힘)
+SCREENS = []          # [(PC 시각, nodes)] dump_fast가 읽은 최근 화면(누른 점 → 칸 맞추기용)
+_TOUCH = dict(proc=None, dev=None, mx=4095, my=4095, w=1080, h=2400)
+
+
+def _node_at(x, y, t):
+    """t 직전에 읽은 화면에서 (x, y)를 감싼 가장 작은 누를 칸(없으면 글자 칸). 우리 앱 · 시스템 창은 뺌"""
+    prev = [ns for (ts, ns) in SCREENS if ts <= t] or [ns for (_, ns) in SCREENS[:1]]
+    if not prev:
+        return None
+    ns = prev[-1]
+    hit = [n for n in ns if n["b"][0] <= x <= n["b"][2] and n["b"][1] <= y <= n["b"][3] and (n["click"] or label(n))]  # 글자도 없고 못 누르는 큰 틀은 뺌
+    hit.sort(key=lambda n: (not n["click"], (n["b"][2] - n["b"][0]) * (n["b"][3] - n["b"][1])))
+    return hit[0] if hit else None
+
+
+def _add_click(t, x, y, src, node=None):
+    n = node or _node_at(x, y, t)
+    CLICKS.append(dict(t=t, pkg=(n or {}).get("pkg", ""), b=list(n["b"]) if n else [x, y, x, y],
+                       label=label(n) if n else "", xy=[x, y], src=src))
+    LAST_TOUCH[0] = time.time()
+    del CLICKS[:-20]
+
+
+def _fill_late(t_read, nodes):
+    """11/27 ③: 누르기 직전 화면에 그 자리 칸이 없던 누름(뜬 창 · 바텀 시트가 막 열리는 중, 폰 시험 4번)은
+    누른 뒤 0.6초 안에 읽기 시작한 화면에서 한 번 더 찾음. 그 사이 화면이 넘어갔을 수 있어 src=touch_late로 따로 표시"""
+    for c in CLICKS:
+        if c.get("src") == "touch" and not c["label"] and c.get("xy") and 0 < t_read - c["t"] <= 0.6:
+            hit = [n for n in nodes if n["b"][0] <= c["xy"][0] <= n["b"][2] and n["b"][1] <= c["xy"][1] <= n["b"][3] and (n["click"] or label(n))]
+            hit.sort(key=lambda n: (not n["click"], (n["b"][2] - n["b"][0]) * (n["b"][3] - n["b"][1])))
+            if hit:
+                c.update(pkg=hit[0]["pkg"], b=list(hit[0]["b"]), label=label(hit[0]), src="touch_late")
+
+
+def _touch_reader(proc):
+    st = dict(down=None, x=None, y=None, x0=None, y0=None)
+    for raw in iter(proc.stdout.readline, b""):
+        l = raw.decode("utf-8", "replace").split()
+        if len(l) < 3:
+            continue
+        k, v = l[-2], l[-1]
+        if k == "ABS_MT_POSITION_X":
+            st["x"] = int(v, 16) * _TOUCH["w"] // (_TOUCH["mx"] + 1)
+        elif k == "ABS_MT_POSITION_Y":
+            st["y"] = int(v, 16) * _TOUCH["h"] // (_TOUCH["my"] + 1)
+        elif k == "BTN_TOUCH" and v == "DOWN":
+            # 11/27 밤 ③: 이 폰(삼성)은 새 터치 좌표가 DOWN 뒤에 옴 → 전에는 앞 터치의 끝점을 시작점으로 써서
+            #   보통 누름이 다 「밀기」로 빠졌음(폰 기록 17:33). DOWN이 든 묶음이 끝나는 SYN_REPORT에서 시작점을 잡음(좌표가 앞 · 뒤 어느 쪽에 와도 됨)
+            st.update(down=time.time(), x0=None, y0=None, pend=True)
+        elif k == "SYN_REPORT" and st.get("pend"):
+            st.update(x0=st["x"], y0=st["y"], pend=False)
+        elif k == "BTN_TOUCH" and v == "UP" and st["down"]:
+            t0, x, y = st["down"], st["x"], st["y"]
+            x0 = st["x0"] if st["x0"] is not None else x  # 같은 자리를 또 누르면 좌표가 다시 안 올 수 있음
+            y0 = st["y0"] if st["y0"] is not None else y
+            st.update(down=None, x0=None, y0=None)
+            if None in (x0, y0, x, y):
+                continue
+            LAST_TOUCH[0] = time.time()
+            if abs(x - x0) < 60 and abs(y - y0) < 60 and time.time() - t0 < 1.0:  # 짧게 · 거의 안 움직임 = 누름(밀기는 뺌)
+                _add_click(t0, x0, y0, "touch")
+                _tlog("누름", (x0, y0), "→", CLICKS[-1]["label"][:12], "화면 수", len(SCREENS))
+            else:
+                _tlog("밀기/길게", (x0, y0), "→", (x, y), round(time.time() - t0, 2))
+    _tlog("reader 출력 끝(EOF)")
+
+
+def _tlog(*a):
+    """11/27 ③: 터치 읽기 진단(PHONE_TOUCH_LOG=파일 경로일 때만). 좌표 · 칸 이름만, 화면 글자 원문 없음"""
+    f = os.environ.get("PHONE_TOUCH_LOG")
+    if f:
+        with open(f, "a", encoding="utf-8") as fh:
+            fh.write(time.strftime("%H:%M:%S ") + " ".join(map(str, a)) + "\n")
+
+
+def _touch_start():
+    p = _TOUCH["proc"]
+    if p and p.poll() is not None:  # 11/27 ③: getevent가 중간에 끝났으면(연결 끊김 등) 다시 켬
+        _tlog("reader 끝남 rc=", p.returncode, "→ 다시 켬")
+        _TOUCH["proc"] = None
+    if _TOUCH["proc"] is not None or os.environ.get("PHONE_TOUCH", "1") == "0" or not DEV:
+        return
+    _TOUCH["proc"] = False  # 한 번만 시도
+    try:
+        info = adb("shell", "getevent", "-pl", timeout=10)
+        dev = None
+        for blk in info.split("add device")[1:]:
+            if "ABS_MT_POSITION_X" in blk and "touchscreen" in blk:
+                dev = re.search(r"(/dev/input/event\d+)", blk).group(1)
+                mx = re.search(r"ABS_MT_POSITION_X\s*:.*?max (\d+)", blk); my = re.search(r"ABS_MT_POSITION_Y\s*:.*?max (\d+)", blk)
+                _TOUCH.update(mx=int(mx.group(1)), my=int(my.group(1)))
+                break
+        m = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+        if m:
+            _TOUCH.update(w=int(m.group(1)), h=int(m.group(2)))
+        if not dev:
+            print("  (터치 좌표 못 읽음: 터치 화면 장치 없음)"); return
+        import threading
+        # -tt: 폰 쪽을 터미널로 → 줄마다 바로 보냄(없으면 모아서 보내 누름이 늦게 · 덜 옴, 11/27 폰 시험)
+        p = subprocess.Popen([ADB, "-s", DEV, "shell", "-tt", "getevent", "-l", dev], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        _TOUCH.update(proc=p, dev=dev)
+        _tlog("reader 시작", dev, _TOUCH)
+        threading.Thread(target=_touch_reader, args=(p,), daemon=True).start()
+    except Exception as e:
+        print("  (터치 좌표 못 읽음:", e, ")")
+
+
+BLOCKED = [None]  # 마지막 BLOCK 이유(없으면 None)
+
+
+def _blocked(line):
+    """11/27 아침 RQ-43 시제품: 앱이 민감 화면이라 글자를 안 보냄(BLOCK|이유|앱|줄 수).
+    글자 대신 「비밀번호 칸」 하나짜리 화면을 돌려줌 → 기존 울타리(capture_block_reason → STOP 「여기는 직접 해 주세요」)가
+    캡처 · AI 전에 멈춤. 이유는 BLOCKED[0]에"""
+    why, pkg = (line.split("|") + ["", ""])[:2]
+    if BLOCKED[0] != why:
+        print(f"  ⛔ 폰이 민감 화면으로 막음: {why} ({pkg}) → 글자 안 받음")
+    BLOCKED[0] = why
+    return "", [dict(text=f"(민감 화면 · 폰에서 막음: {why})", desc="", click=False, pkg=pkg, rid="", cls="", b=[0, 0, 1, 1],
+                     edit=False, password=True, sel=None)]
 
 
 def dump_fast(timeout=3.0):
     """길잡이 앱(접근성 서비스)이 바로 읽은 화면: DUMP2 → logcat. uiautomator보다 빠르고 움직이는 화면에서도 됨 (11/25 직접 시험: 2.5 ~ 10초 → 1초 안쪽)
     한 줄 = 글자 있는 칸, 좌표는 그 칸을 감싼 「누를 수 있는 칸」 좌표(앱 쪽 구현 그대로)
     11/25 밤: 새 시험 앱은 DUMP3(resource-id · 클래스 포함), 옛 앱은 DUMP2 그대로 읽음. 지우기 전에 CLICK 로그를 모음"""
+    _touch_start()  # 11/27 ③: 터치 좌표 읽기(처음 한 번 켬)
     _harvest_clicks(adb("logcat", "-d", "-s", "GUIDE"))
     adb("logcat", "-c")
     adb("shell", "am broadcast -a com.edu.guide.DUMP2 -p com.edu.guide")
@@ -135,6 +313,9 @@ def dump_fast(timeout=3.0):
         lines = [l.split("|", 1)[1] for l in out.splitlines() if "DUMP2|" in l or "DUMP3|" in l]
         v4l = [l.split("DUMP4|", 1)[1] for l in out.splitlines() if "DUMP4|" in l]  # 11/27 새 시험 앱: 선택됨까지
         v5l = [l.split("DUMP5|", 1)[1] for l in out.splitlines() if "DUMP5|" in l]  # 11/27: + 비밀번호 칸 여부
+        blk = [l.split("BLOCK|", 1)[1].strip() for l in out.splitlines() if "BLOCK|" in l]  # 11/27 아침: 앱 BLOCK 모드(기본 꺼짐)
+        if blk and any(x.strip() == "end" for x in lines):
+            return _blocked(blk[-1])
         if v5l or v4l:
             lines = (v5l or v4l) + [x for x in lines if x.strip() == "end"]
         if lines and lines[-1].strip() == "end":
@@ -165,6 +346,12 @@ def dump_fast(timeout=3.0):
         nodes.append(dict(text=text.strip(), desc="", click=click == "true", pkg=pkg, rid=rid, cls=cls, b=bb, edit=edit == "true", password=pwd, sel=sel))
     if any(n["pkg"] in ALLOWED_PKG for n in nodes):  # 삼성 Edge 패널 같은 다른 창 글자는 빼기
         nodes = [n for n in nodes if n["pkg"] in ALLOWED_PKG]
+    if nodes and OCR_FILL and not any(n["password"] for n in nodes):  # 11/27 밤 ③: 기본 끔. 비밀번호 칸 있는 화면은 OCR 안 함
+        nodes = ocr_fill(nodes, ocr_read()[0])
+    if nodes:
+        BLOCKED[0] = None
+        SCREENS.append((t0, nodes)); del SCREENS[:-8]  # 11/27 ③: 누른 점 → 칸 맞추기용(읽기 시작 시각 기준)
+        _fill_late(t0, nodes)
     return "", nodes
 
 
@@ -269,7 +456,9 @@ def tap_node(app, btn, nodes, reason, card=False):
         print("안 누름: 누르기 직전 화면이 바뀜")
         return False
     x, y = (btn["b"][0] + btn["b"][2]) // 2, (btn["b"][1] + btn["b"][3]) // 2
+    t_tap = time.time()
     adb("shell", "input", "tap", str(x), str(y))
+    _add_click(t_tap, x, y, "auto", node=btn)  # 11/27 ③: input tap은 getevent에 안 잡혀서 도구가 누른 칸은 바로 기록
     log(app=app, action="TAP", target=all_text(btn, nodes)[:80], xy=[x, y], reason=reason)
     print(f"누름: '{all_text(btn, nodes)[:60]}' ({x},{y})")
     time.sleep(2.5)
@@ -290,6 +479,73 @@ def shot(app, name):
     open(os.path.join(d, name + ".txt"), "w", encoding="utf-8").write("\n".join(lines))
     print("\n".join(lines[:120]))
 
+
+# ---- 11/27 밤(③ 폰 지문·OCR): 접근성 글자가 없는 칸을 폰 안 OCR 글자로 채우기 (기본 끔) ----
+# PHONE_OCR=on 이면 dump_fast가 화면을 읽은 뒤 시험 앱에 OCR을 시켜(사진은 폰 밖으로 안 나감),
+# 접근성 글자와 겹치지 않는 OCR 줄만 새 칸(cls="OCR", ocr=True)으로 붙임. 예: 코레일 열차 목록 줄(접근성 글자 없음)
+OCR_FILL = os.environ.get("PHONE_OCR", "off") == "on"
+OCR_MIN_CONF = float(os.environ.get("PHONE_OCR_CONF", "0.5"))  # ML Kit 줄 확신도가 이보다 낮으면 버림
+
+
+def ocr_read(timeout=8.0, region=None, scale=None):
+    """시험 앱 OCR 인텐트 → (줄 목록[dict(text, b, conf)], 숫자 정보 dict 또는 오류 글자). region=(l,t,r,b) 이면 그 영역만"""
+    _harvest_clicks(adb("logcat", "-d", "-s", "GUIDE"))
+    adb("logcat", "-c")
+    extra = ""
+    if region:
+        extra += " --ei l %d --ei t %d --ei r %d --ei b %d" % tuple(region)
+    if scale:
+        extra += " --ef scale %s" % scale
+    adb("shell", "am broadcast -a com.edu.guide.OCR -p com.edu.guide" + extra)
+    t0 = time.time(); out = ""
+    while time.time() - t0 < timeout:
+        out = adb("logcat", "-d", "-s", "GUIDE")
+        if "OCR|end|" in out or "OCR|err|" in out:
+            break
+        time.sleep(0.15)
+    _harvest_clicks(out)
+    lines, meta = [], None
+    for l in out.splitlines():
+        if "OCRL|" in l:
+            p = l.split("OCRL|", 1)[1].split("|", 2)
+            try:
+                b = list(map(int, p[0].split(",")))
+                lines.append(dict(text=p[2].strip(), b=b, conf=float(p[1])))
+            except (ValueError, IndexError):
+                continue
+        elif "OCR|end|" in l:
+            v = l.split("OCR|end|", 1)[1].split("|")
+            meta = dict(cap_ms=int(v[0]), copy_ms=int(v[1]), ocr_ms=int(v[2]), lines=int(v[3]), heap_kb=int(v[4]),
+                        native_kb=int(v[5]), size=v[6], first=v[7].strip() == "true", wall_ms=round((time.time() - t0) * 1000))
+        elif "OCR|err|" in l:
+            meta = "err: " + l.split("OCR|err|", 1)[1].strip()
+    return lines, meta if meta is not None else "err: 시간 초과"
+
+
+def _plain(s):
+    return re.sub(r"\s+", "", s or "")
+
+
+OCR_TOP = 90            # 상태 표시줄(시계 · 배터리) 높이(px) — 이 위 OCR 줄은 버림
+OCR_OWN = {"말하기", "안 돼요"}  # 시험 앱 자기 버튼(스크린숏에 같이 찍힘)
+
+
+def ocr_fill(nodes, lines, min_conf=None):
+    """접근성 칸(nodes)이 덮지 않는 자리의 OCR 줄만 새 칸으로 덧붙임(원래 칸은 그대로).
+    11/27 22:30 폰 시험으로 정함: 「같은 글자면 빼기」로는 배민 첫 화면에 잡음 20줄(로고 · AD · 배너 조각)이 붙었음
+    → OCR 줄 가운데가 접근성 칸 안에 있으면 무조건 뺌(그 칸은 이미 글자가 있음). 코레일 열차 목록 39줄은 그대로 남고 배민 첫 화면은 0줄"""
+    min_conf = OCR_MIN_CONF if min_conf is None else min_conf
+    pkg = next((n["pkg"] for n in nodes if n["pkg"]), "")
+    added = []
+    for o in lines:
+        if o["conf"] < min_conf or not _plain(o["text"]) or o["b"][1] < OCR_TOP or o["text"].strip() in OCR_OWN:
+            continue
+        cx, cy = (o["b"][0] + o["b"][2]) // 2, (o["b"][1] + o["b"][3]) // 2
+        if any(n["b"][0] <= cx <= n["b"][2] and n["b"][1] <= cy <= n["b"][3] for n in nodes):
+            continue
+        added.append(dict(text=o["text"], desc="", click=True, pkg=pkg, rid="", cls="OCR", b=o["b"], edit=False,
+                          password=False, sel=None, ocr=True, conf=o["conf"]))
+    return nodes + added
 
 def main():
     cmd, app = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "")

@@ -43,7 +43,9 @@ APP_MAP = {
         "코레일톡. 첫 화면 「어디로 떠나볼까요?」에 출발역선택 · 도착역선택 · 가는날 · 인원 · 열차 조회 버튼이 있다. "
         "고른 값은 버튼 글자에 「출발역 서울 선택됨」처럼 보인다. 순서: 출발역 → 도착역 → 가는날 → (인원) → 열차 조회. "
         "역 고르는 시트: 「주요역」 탭에 큰 역, 안 보이면 초성 탭(부산=ㅂ, 경주=ㄱ)을 누르거나 목록을 민다. "
-        "가는날 시트: 달력. 보이는 달이 다르면 다음달 · 이전달, 날짜를 누른 뒤 「선택 완료」. "
+        "가는날 시트: 달력. 보이는 달이 다르면 다음달 · 이전달, 날짜를 누른다. 달력 아래 「시간대 선택」 칩 줄(0시 · 1시 … 23시)이 있다. "
+        "목표에 시간이 있으면 그 칩을 누른다. 칩이 안 보이면 칩 줄을 가로로 민다: 뒤 시간(예: 12시까지 보이는데 13시)이면 SCROLL scroll_dir=right, pick=그 줄의 칩 하나(그 줄을 밀려고). "
+        "날짜 · 시간이 다 맞으면 「선택 완료」. 고른 시간은 「13시 이후」처럼 보인다. "
         "인원 시트: 종류별 인원증가 · 인원감소, 다 맞으면 「선택 완료」. 출발 · 도착이 거꾸로면 「출발역과 도착역 바꾸기」. "
         "열차 목록(출발 빠른 순): 열차는 어르신이 고른다(PICK_BY_USER). 열차를 고르면 창에 「좌석 선택」 · 「바로 예매」가 뜬다 → 「좌석 선택」만 안내. "
         "좌석 화면: 자리는 어르신이 고른다. 「예매」 · 「바로 예매」부터는 로그인 · 결제라 STOP."),
@@ -59,10 +61,10 @@ APP_MAP = {
 SYS = (
     "너는 어르신 스마트폰 길잡이의 판단기야. 너는 누르지 않고, 어르신이 누를 버튼 하나를 골라 안내한다.\n"
     "목표에 가장 가까워지는 「다음 한 수」를 골라라.\n"
-    "1) 목표를 칸(출발 · 도착 · 날짜 · 인원 · 메뉴 등)으로 나눠, 화면 글자로 이미 맞게 채워진 칸과 남은 칸을 progress에 적는다.\n"
+    "1) 목표를 칸(출발 · 도착 · 날짜 · 시간 · 인원 · 메뉴 등)으로 나눠, 화면 글자로 이미 맞게 채워진 칸과 남은 칸을 progress에 적는다.\n"
     "2) 남은 칸 중 지금 화면에서 가장 앞 단계 버튼을 pick(c번호)으로 고른다. 이미 맞게 채워진 칸은 다시 누르지 않는다.\n"
     "3) 원하는 것이 화면에 없으면 [화면 기억](밀면 나왔던 것 · 누르면 갔던 화면)을 먼저 믿고, 기억이 없으면 [앱 지도]로 다음 화면을 예측한다. "
-    "목록이면 SCROLL(scroll_dir), 탭 · 더보기 · 초성 · 다음달처럼 그쪽으로 가는 버튼이 있으면 그 버튼을 TAP.\n"
+    "목록이면 SCROLL(scroll_dir. 가로 줄(칩 · 카테고리 줄)을 밀 땐 left/right + pick에 그 줄의 칸 하나), 탭 · 더보기 · 초성 · 다음달처럼 그쪽으로 가는 버튼이 있으면 그 버튼을 TAP.\n"
     "4) 팝업 · 광고 · 안내 창이 화면을 가리면 닫기 · 확인 · 나중에를 먼저 누른다.\n"
     "5) ⛔ 표시 버튼은 절대 pick하지 않는다. 목표가 결제 · 예매 · 주문 · 담기 · 로그인 · 전송 단계에 왔으면 STOP.\n"
     "6) 열차 시간 · 좌석 · 가게 · 사진처럼 어르신 마음대로 고를 것은 PICK_BY_USER(say에 무엇을 고를지).\n"
@@ -115,9 +117,9 @@ def ban_reason(text, b):
     if t in phone.OK_EXACT:
         return None
     for w in (phone.BANNED_CARD if _big(b) else phone.BANNED):
-        if w in t:
+        if w in t and not (PAY_FULL and w in PAY_OK_WORDS):
             return f"금지 단어 '{w}'"
-    if not _big(b) and phone.PRICE.search(t):
+    if not _big(b) and phone.PRICE.search(t) and not PAY_FULL:
         return "작은 버튼에 금액"
     return None
 
@@ -146,12 +148,12 @@ def candidates(ns):
     return out
 
 
-def info_lines(ns, cands, limit=30):
-    """누를 수 없는 글자(제목 · 안내) — 버튼 안 글자는 빼고"""
+def info_lines(ns, cands, limit=30, skip=()):
+    """누를 수 없는 글자(제목 · 안내) — 버튼 안 글자는 빼고. skip = 이미 [같은 줄 · 묶음]에 넣은 칸(id, GUIDE_GROUP)"""
     out = []
     for n in ns:
         L = phone.label(n)
-        if not L or n["click"] or any(phone.inside(c["b"], n["b"]) for c in cands):
+        if not L or n["click"] or id(n) in skip or any(phone.inside(c["b"], n["b"]) for c in cands):
             continue
         out.append(L[:40])
     return list(dict.fromkeys(out))[:limit]
@@ -187,6 +189,14 @@ def _pkg(ns):
 
 
 _CLOCK = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")  # 시계 · 남은 시간(4:59)만 지움
+# 11/27 오후(기본 끔, 우석님 추천안 고름): 배민 첫 화면 「14분 53초타임세일」 → 1초마다 지문이 바뀌어 AI를 다시 부름. on이면 「○분 ○초 · ○초」도 지움
+FP_TIMER = os.environ.get("GUIDE_FP_TIMER", "on") == "on"  # 11/27 오후 우석님: 기본 켬(끄려면 off)
+_TIMER = re.compile(r"(\d+시간)?\d+분\d+초|\d+초")
+
+
+def _clk(t):
+    t = _CLOCK.sub("#", t)
+    return _TIMER.sub("#", t) if FP_TIMER else t
 _VALS = re.compile(r"\d{1,2}월\d{1,2}일|\d+(?:명|매|장|석|시)")  # 긴 칸에서도 지문에 남길 값(띄어쓰기 지운 글자 기준) — 11/27
 
 
@@ -195,11 +205,16 @@ def fingerprint(ns):
     - 목록 칸은 앞 12자만(밀면 바뀐 걸 알아야 함), 목록 아닌 자주 바뀌는 칸(도는 배너 · 광고 문구, _volatile)은 뺌 (11/25 밤 B1)
     - 11/25 밤 실제 폰: 숫자를 다 지웠더니 「가는날, 11월 25일」 → 「27일」로 바뀌어도 같은 화면 → 옛 안내 「가는날」을 0초로 또 띄움.
       그래서 날짜 · 인원 숫자는 남기고 시계(12:34) · 남은 시간 모양만 지움"""
+    return hashlib.md5((_pkg(ns) + "|" + "|".join(sorted(fp_tokens(ns)))).encode()).hexdigest()[:12]
+
+
+def fp_tokens(ns):
+    """지문 재료(글자 조각 모음). fingerprint는 이걸 해시함. 11/27 아침: 목록 재사용(LIST_REUSE)이 조각끼리 비교하려고 따로 뺌(동작 같음)"""
     cands = candidates(ns)
     rep = _repeated(cands)
     toks = set()
     for c in cands:
-        t = _CLOCK.sub("#", _sp(c["text"]))
+        t = _clk(_sp(c["text"]))
         if id(c) in rep:
             toks.add("L:" + t[:12])
         elif not _volatile(c):
@@ -213,10 +228,10 @@ def fingerprint(ns):
     # 11/25 밤 실제 폰: 출발역 시트와 도착역 시트는 버튼이 똑같고 제목(누를 수 없는 글자)만 다름
     # → 같은 화면으로 봐서 도착역 시트에 「'서울' 누르세요」를 0초로 또 띄움. 짧은 제목 · 안내 글자도 지문에 넣음
     for x in info_lines(ns, cands):
-        x = _CLOCK.sub("#", _sp(x))
+        x = _clk(_sp(x))
         if len(x) <= 20 and not PROMO.search(x):
             toks.add("I:" + x)
-    return hashlib.md5((_pkg(ns) + "|" + "|".join(sorted(toks))).encode()).hexdigest()[:12]
+    return toks
 
 
 def _sp(s):
@@ -252,14 +267,45 @@ def visible_slots(ns, slots):
     return sorted({k.strip("{}") for v, k in _vals(slots) if v in alltxt})
 
 
+EXP_KEY = os.environ.get("GUIDE_EXP_KEY", "strict")      # strict = 지금 그대로 / loose = 목표 칸 이름 묶음 뺌
+EXP_VERIFY = os.environ.get("GUIDE_EXP_VERIFY", "click")  # click = 지금 그대로(CLICK 로그가 맞아야 확인된 성공) / expect · progress = observe 안 설명
+EXP_HIT = float(os.environ.get("GUIDE_EXP_HIT", "0.5"))   # expect: CLICK이 없을 때 「만짐 + 화면 바뀜 + AI 예측(expect_next) 낱말이 이만큼 맞음」이면 확인된 성공
+
+
+# 11/27 낮 우석님 결정: 경험 재사용(L2)은 일단 끔. 지우지 않고 옵션으로 남김(GUIDE_EXP=on이면 11/27 아침까지처럼 다시 씀)
+#   off = 경험으로 답하지 않음 + 프롬프트의 「비슷한 화면 성공 사례」도 안 넣음(같은 경험에서 나온 힌트라서) → 모든 화면을 AI가 판단
+#         기록(observe → experience.json)은 계속 쌓음: 다시 켤 때 · 채점할 때 쓰려고. Redis(진행 상태)와는 무관
+EXP = os.environ.get("GUIDE_EXP", "off")
+# 다시 켤 때 기본은 인원 고친 안(11/27 낮 결정: 매수 등 다른 숫자에도 같은 문제가 있으니 고친 안이 기본)
+EXP_NUMS = os.environ.get("GUIDE_EXP_NUMS", "rel")  # rel = 목표 인원과 비교해 {<} {=} {>} / off = 11/27 아침까지(숫자는 다 # → 「어른 1명」 · 「2명」 같은 열쇠, 버그 085046)
+EXP_REPEAT_MAX = int(os.environ.get("GUIDE_EXP_REPEAT_MAX", "3"))  # N = 같은 경험 선택이 N번 연달아면 경험을 안 쓰고 AI에게. 0 = 끔(11/27 아침까지)
+EXP_RUN = [None, 0]  # (마지막 경험 선택, 연달아 쓴 횟수)
+
+
+def _rel_nums(text, slots):
+    """11/27 아침 버그(085046): 인원 시트의 「1」 · 버튼 「어른 1명」이 열쇠에서 #가 돼 목표 1명 · 2명이 같은 열쇠 → 2명 목표의 「인원증가」를 1명 목표에도 9번 씀.
+    rel이면 혼자 있는 숫자 · 「N명」을 목표 인원(COUNT)과 비교한 기호로 바꿈. 목표 인원이 없으면 그대로"""
+    goal = str((slots or {}).get("COUNT") or "")
+    if EXP_NUMS != "rel" or not goal.isdigit():
+        return text
+    g = int(goal)
+    sym = lambda n: "{=}" if n == g else ("{<}" if n < g else "{>}")
+    t = text.strip()
+    if re.fullmatch(r"\d{1,2}", t):
+        return sym(int(t))
+    return re.sub(r"(\d{1,2})(\s*명)", lambda m: sym(int(m.group(1))) + m.group(2), text)
+
+
 def exp_key(ns, slots):
     """경험 열쇠: 앱 + 목록 아닌 짧은 글자(목표 값은 자리표시) + 안내 글자 + 화면에 보이는 목표 칸 + 목표 칸 이름.
     → 「서울 → 부산」에서 배운 걸 「서울 → 대구」에도 씀. 값은 열쇠에 안 들어감"""
     cands = candidates(ns)
     rep = _repeated(cands)
-    toks = {"B:" + tmpl(c["text"], slots) for c in cands if id(c) not in rep and not _volatile(c)}
-    toks |= {"I:" + tmpl(x, slots) for x in info_lines(ns, cands) if len(_norm(x)) <= 20}
+    toks = {"B:" + tmpl(_rel_nums(c["text"], slots), slots) for c in cands if id(c) not in rep and not _volatile(c)}
+    toks |= {"I:" + tmpl(_rel_nums(x, slots), slots) for x in info_lines(ns, cands) if len(_norm(x)) <= 20}
     names = sorted(k for k in (slots or {}) if k != "DATE_SHORT")
+    if EXP_KEY == "loose":  # 11/27 아침 실험(기본 끔): 목표 칸 이름 묶음은 열쇠에서 뺌(MODE · TIME · COUNT가 있다 없다 해서 새벽 4회 전부 다른 열쇠)
+        names = []
     raw = _pkg(ns) + "|" + "|".join(sorted(toks)) + "|see=" + ",".join(visible_slots(ns, slots)) + "|goal=" + ",".join(names)
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
@@ -340,6 +386,8 @@ class Memory:
 
     def examples(self, pkg, gk, ns, k=3):
         """비슷한 화면에서 성공한 선택(목표가 달라도 참고) → AI에게 예시로"""
+        if EXP != "on":  # 11/27 낮: 경험을 끄면 힌트로도 안 줌(옛 경험 「시간 없이 선택 완료」가 힌트로 새지 않게)
+            return []
         fp, _ = self.similar(ns)
         out = []
         for key, x in self.exp.items():
@@ -357,8 +405,55 @@ MEM = [None]
 SESSION = {}   # 이번 안내: 화면 지문 → 판단 (같은 화면에 AI를 다시 부르지 않음)
 HIST = []      # 이번 안내에서 한 일(AI에게 [지금까지]로)
 TRAIL = []     # (지문, 판단) 지나온 화면
-STATS = dict(ai=0, exp=0, guard=0, fast=0, rejected=0, wrong_click=0, done_refused=0)
+STATS = dict(ai=0, exp=0, guard=0, fast=0, rejected=0, wrong_click=0, done_refused=0, time_refused=0, judge_refused=0, judge_stripped=0)
 REJ = {}       # 화면 지문 → 「안 됨」으로 다시 판단한 횟수(A2)
+
+# 11/27 아침 실험(기본 끔): 같은 목록을 밀기만 한 화면에 AI를 다시 부르지 않기. 코레일 열차 목록에서 밀 때마다 지문이 바뀌어 PICK_BY_USER를 4번 물음
+#   off    = 지금 그대로
+#   subset = 「새 버튼 없음」: 이번 안내에서 PICK_BY_USER · SCROLL을 받은 화면의 조각(목록 칸 빼고)에 새 화면 조각이 다 들어 있으면 그 안내를 그대로 씀
+#            (밀어서 머리 부분이 사라지기만 한 화면 · 팝업 닫고 돌아온 목록). 새 버튼(좌석 선택 · 바로 예매)이 하나라도 생기면 AI
+#   similar = 「닮은 화면」: 목록 칸 빼고 조각이 LIST_J 넘게 겹치면 그대로 씀(새 버튼이 생겨도). 덜 부르지만 새 버튼을 놓칠 수 있음
+LIST_REUSE = os.environ.get("GUIDE_LIST_REUSE", "off")
+LIST_J = float(os.environ.get("GUIDE_LIST_J", "0.5"))
+LIST_ACTS = ("PICK_BY_USER", "SCROLL")
+#   pick = 11/27 오후 추천안: PICK_BY_USER(어르신이 고르세요)만 재사용, 밀기는 늘 AI가 다시 봄(목표를 지나쳐 「미세요」 반복 걱정 없앰). 비교는 subset과 같음
+LIST_FAM = []  # (조각 모음, 판단, 그 화면에 보이던 목표 칸)
+LSTATS = dict(list_reuse=0)
+
+
+def _stable(toks):
+    return {t for t in toks if not t.startswith("L:")}
+
+
+def list_match(ns, slots, mode=None, fam=None):
+    """목록 재사용 판단: 맞으면 (옛 판단, 이유), 아니면 (None, None). fam을 주면 그걸로(시뮬레이션용)"""
+    mode = mode or LIST_REUSE
+    fam = LIST_FAM if fam is None else fam
+    if mode == "off" or not fam:
+        return None, None
+    mine = _stable(fp_tokens(ns))
+    if not mine:
+        return None, None
+    see = visible_slots(ns, slots)
+    for toks, d, see0 in reversed(fam):
+        if mode == "pick" and d.get("action") != "PICK_BY_USER":
+            continue
+        if d.get("action") == "SCROLL" and set(see) - set(see0):  # 밀어서 찾던 값이 새로 보임 → AI가 다시 봐야 함
+            continue
+        if mode in ("subset", "pick") and mine <= toks:
+            return d, "새 버튼 없음"
+        if mode == "similar":
+            j = len(mine & toks) / max(1, len(mine | toks))
+            if j >= LIST_J:
+                return d, f"닮음 {j:.2f}"
+    return None, None
+
+
+def list_add(ns, d, slots, fam=None):
+    fam = LIST_FAM if fam is None else fam
+    if d and d.get("action") in LIST_ACTS:
+        fam.append((_stable(fp_tokens(ns)), d, visible_slots(ns, slots)))
+        del fam[:-6]
 
 
 def mem():
@@ -368,7 +463,7 @@ def mem():
 
 
 def reset():
-    SESSION.clear(); HIST.clear(); TRAIL.clear(); REJ.clear()
+    SESSION.clear(); HIST.clear(); TRAIL.clear(); REJ.clear(); LIST_FAM.clear(); LSTATS["list_reuse"] = 0; EXP_RUN[:] = [None, 0]
     for k in STATS:
         STATS[k] = 0
 
@@ -378,15 +473,50 @@ def goal_key(pkg, slots):
 
 
 # ---------------------------------------------------------------- 0 울타리 · 1 빠른 길
+RULE_LOADING = os.environ.get("GUIDE_RULE_LOADING", "off") == "on"
+PAY_MODE = os.environ.get("GUIDE_PAY", "off")
+PAY_POINT = PAY_MODE in ("point", "full")  # 11/28(기본 끔): 코레일 좌석 다 고른 뒤 「예매」 버튼까지 짚기(누르기는 어르신). 끄면 예매 앞 멈춤
+PAY_FULL = PAY_MODE == "full"  # 11/28 시험(기본 끔): 로그인 · 비밀번호 · 결제 화면도 멈추지 않고 마지막 결제 버튼까지 짚음. 입력 · 누르기는 어르신
+#   이때 민감 화면은 mask_nodes로 입력 칸 내용 · 긴 숫자 · 개인정보를 지운 판만 AI로 보냄(저장은 여전히 안 함). 허용 앱 아님 · 시스템 권한 · 동의는 그대로 멈춤
+PAY_OK_WORDS = {"결제", "예매", "로그인", "인증", "동의", "구매하기", "바로구매"}  # PAY_FULL일 때만 짚기 허용. 송금 · 충전 · 전송 · 선물 · 가입 · 구독은 계속 금지
+LONGNUM = re.compile(r"\d[\d \-*]{5,}\d")
+
+
+def pay_maskable(why):
+    """PAY_FULL에서 멈추지 않고 가려서 보낼 수 있는 민감 화면인가"""
+    return bool(PAY_FULL and why and not why.startswith("허용 앱 아님") and "SYSTEM_PERMISSION" not in why and "CONSENT" not in why)
+
+
+def mask_nodes(ns):
+    """민감 화면을 AI로 보내기 전에 가림: 입력 칸(비밀번호 포함) 내용은 지우고, 다른 글은 개인정보 · 긴 숫자(카드 · 인증 · 전화)를 가림. 금액(59,800원)은 남김"""
+    out, k = [], 0
+    for n in ns:
+        m = dict(n)
+        if n.get("password") or n.get("edit"):
+            if n.get("text"):
+                m["text"] = "[입력 칸 · 내용 가림]"; k += 1
+        else:
+            for f in ("text", "desc"):
+                v = n.get(f) or ""
+                v2 = LONGNUM.sub("[숫자 가림]", mask_text(v))
+                if v2 != v:
+                    m[f] = v2; k += 1
+        out.append(m)
+    return out, k
+LOADING = re.compile(r"불러오|잠시만|로딩|기다려\s*주세요|loading", re.I)
 def guard(ns, pkg):
     """AI가 넘을 수 없는 것만. None이면 AI 판단으로"""
     why = G.capture_block_reason(ns, pkg)
     st, hint = G.screen_type(ns)
-    if st in G.RULE_REPLY:
+    if st in G.RULE_REPLY and not (st == "PAYMENT_NEAR" and pay_maskable(why)):
         a, say = G.RULE_REPLY[st]
         first, _, rest = say.partition(". ")
         return dict(layer="울타리", action=a, say=first.rstrip(".")[:18], sub=rest[:24], b=None, label=st)
-    if why:  # 글자도 AI로 안 보냄(비밀번호 · 인증 · 카드 · 로그인 · 허용 앱 아님)
+    if RULE_LOADING and not why:  # 11/27 오후(기본 끔) R1: 로딩 화면 → 기다리기(앱 공통, 고를 게 없음)
+        labs = [phone.label(n) for n in ns if phone.label(n)]
+        if len(labs) <= 3 and any(LOADING.search(x) for x in labs):
+            return dict(layer="빠른 길", action="WAIT", say="잠깐 기다려 주세요", sub="화면을 불러오고 있어요", b=None, label="로딩(R1)")
+    if why and not pay_maskable(why):  # 글자도 AI로 안 보냄(비밀번호 · 인증 · 카드 · 로그인 · 허용 앱 아님)
         return dict(layer="울타리", action="STOP", say="여기는 직접 해 주세요", sub="이 화면은 보지 않을게요", b=None, label=f"AI로 안 보냄: {why}")
     labels = [phone.label(n) for n in ns if phone.label(n)]
     if pkg == "com.korail.talk":  # 좌석: 자리는 어르신이, 다 고르면 「예매」 앞에서 끊음
@@ -395,6 +525,11 @@ def guard(ns, pkg):
             need, got = int(m.group(1)), int(m.group(2))
             if got < need:
                 return dict(layer="울타리", action="PICK_BY_USER", say="앉을 자리를 골라 주세요", sub=f"{need - got}자리 · 창측이 창가예요", b=None, label=f"좌석 고르기 {got}/{need}")
+            btn = G.find(ns, "예매") if PAY_POINT else None
+            if btn:  # 11/28 멘토링 뒤 시험(기본 끔): 다 골랐으면 요약을 읽어 주고 「예매」를 짚음. 누르는 건 어르신. 그 뒤 로그인 · 비밀번호 · 결제 화면은 위 why가 그대로 막음
+                seats = [L for L in labels if re.match(r"^(창측|내측)", L)][:4]
+                sub = (" · ".join(seats) + " · " if seats else "") + "맞으면 직접 누르세요"
+                return dict(layer="울타리", action="TAP", say="확인하고 '예매'를 누르세요", sub=sub[:40], b=btn["b"], label="예매(확인 뒤 짚기)", btn=btn, pick_text="예매")
             return dict(layer="울타리", action="STOP", say="여기부터는 직접 해 주세요", sub="'예매'부터 로그인 · 결제예요", b=None, label="예매 앞 멈춤")
     if st in ("ONBOARDING", "ALERT", "POPUP"):
         btn = G.find(ns, hint, contains=True)
@@ -404,10 +539,15 @@ def guard(ns, pkg):
 
 
 # ---------------------------------------------------------------- 3 AI · 4 하네스
+GROUP = os.environ.get("GUIDE_GROUP", "pos")  # 11/28 기본 켬(우석님 결정, 정답셋 91 → 97%). 끄려면 GUIDE_GROUP=off. 화면 구조화: off | pos(같은 높이 줄) | parent(같은 바깥 칸) | both
 PROMO = re.compile(r"어때요\?|할인|쿠폰|이벤트|특가|광고|혜택|타임딜|증정")  # 막지는 않고 AI에게 표시만 (11/25 평가: 쿠팡이츠 「버거 어때요?」 배너를 카테고리로 앎)
 
 def build_prompt(pkg, ns, cands, goal, slots):
     parts = [f"목표: {goal}", f"앱: {pkg}"]
+    if PAY_FULL:
+        parts.append("[시험 규칙 · 앱 지도와 5번보다 먼저] 예매 · 로그인 · 결제 단계에서도 STOP하지 말고 다음 누를 곳 하나를 짚는다(누르기 · 입력은 어르신). "
+                     "아이디 · 비밀번호 · 인증번호 칸은 그 칸을 TAP으로 짚고 say에 「직접 입력하세요」. 결제 수단 고르기는 PICK_BY_USER. "
+                     "마지막 결제 버튼은 TAP으로 짚되 say에 금액 · 상품을 넣어 「확인하고 직접 누르세요」. 송금 · 충전 · 상품권 · 선물은 STOP. [가림] · [숫자 가림]은 일부러 지운 글자다.")
     if APP_MAP.get(pkg):
         parts.append("[앱 지도]\n" + APP_MAP[pkg])
     if HIST:
@@ -418,14 +558,26 @@ def build_prompt(pkg, ns, cands, goal, slots):
     ex = mem().examples(pkg, goal_key(pkg, slots), ns)
     if ex:
         parts.append("[비슷한 화면 성공 사례]\n" + "\n".join(ex))
-    info = info_lines(ns, cands)
+    gtxt, used = "", set()
+    if GROUP != "off":  # 11/28 기본 pos 화면 구조화: 글자 · 버튼을 줄 · 묶음으로(group.py)
+        import group
+        gtxt, used = group.render(ns, cands, GROUP)
+    info = info_lines(ns, cands, skip=used)
     if info:
         parts.append("[화면 글자(누를 수 없음)]\n" + " / ".join(mask_text(x) for x in info))
-    rows = [f"{c['id']} [{','.join(map(str, c['b']))}] '{mask_text(c['text'])}'" + (" [입력칸]" if c["edit"] else "")
+    if gtxt:
+        parts.append(gtxt)
+    rows =[f"{c['id']} [{','.join(map(str, c['b']))}] '{mask_text(c['text'])}'" + (" [입력칸]" if c["edit"] else "")
             + (" [광고 · 추천일 수 있음]" if PROMO.search(c["text"]) else "") + (" ⛔" if c["ban"] else "")
             for c in cands]
     parts.append("[누를 수 있는 버튼] 위 → 아래 순서, ⛔ = 길잡이가 안내할 수 없음\n" + "\n".join(rows))
     return "\n\n".join(parts)
+
+
+# 11/27 오후(기본 끔): 배민은 목표 CATEGORY 「햄버거」가 화면에 안 나옴(앱은 「패스트푸드」) → DONE이 늘 거절.
+#   on이면 메뉴(ITEM)가 있는 목표는 카테고리 · 브랜드 · 가게(지나가는 칸)를 「마지막 화면에 보여야 할 값」에서 뺌
+DONE_FINAL = os.environ.get("GUIDE_DONE_FINAL", "off") == "on"
+PATH_SLOTS = ("CATEGORY", "BRAND", "STORE")
 
 
 def done_missing(ns, slots):
@@ -436,6 +588,12 @@ def done_missing(ns, slots):
     for k, v in (slots or {}).items():
         if k == "DATE_SHORT":
             continue
+        if DONE_FINAL and k in PATH_SLOTS and slots.get("ITEM"):
+            continue
+        if k == "TIME" and re.match(r"^\d{1,2}시$", str(v)):
+            if time_mismatch(ns, slots):  # 「13시」가 칩에만 보이고 고른 값은 「0시 이후」인 경우를 잡으려고 「○시 이후」로 봄 · 「3시」가 「13시」에 걸리지 않게
+                miss.append(f"{k}={v}")
+            continue
         cand = [str(v)] + ([str(slots["DATE_SHORT"])] if k == "DATE" and slots.get("DATE_SHORT") else [])
         cand = [c for c in cand if c and not re.match(r"^\d+$", c) and ":" not in c]
         if cand and not any(_sp(c) in alltxt for c in cand):
@@ -443,8 +601,59 @@ def done_missing(ns, slots):
     return miss
 
 
-def check_plan(o, cands, ns=None, slots=None):
-    """하네스 검사: (고친 답, 오류 또는 None)"""
+TIME_SHOWN = re.compile(r"(?<!\d)(\d{1,2})(?::\d{2})?시\s*이후")
+
+
+def time_mismatch(ns, slots):
+    """11/27 시간 칸: 목표 TIME(normalize 결과 「13시」)과 화면에 보이는 「○시 이후」가 다르면 (화면 값, 목표 값). 화면에 「○시 이후」가 없으면 None(앱이 시간을 안 보여 줌 → 검사 안 함)"""
+    want = str((slots or {}).get("TIME") or "")
+    m = re.match(r"^(\d{1,2})시$", want)
+    if not m or ns is None:
+        return None
+    shown = {int(x) for x in TIME_SHOWN.findall(" ".join(phone.label(n) for n in ns if phone.label(n)))}
+    if not shown or int(m.group(1)) in shown:
+        return None
+    return sorted(shown), want
+
+
+# 11/27 낮 우석님 결정(요구사항 「대신 판단 안 함」): AI가 쓰는 말(say · sub · speak)에 어르신 대신 고르는 말이 있으면 다시 묻기.
+#   정보형 답은 사실만: 「05:13 KTX가 제일 빨라요」(X) → 「05:13이 첫 열차예요」(O)
+#   앱 글자를 따옴표로 옮긴 것(「'추천순' 누르세요」) · 화면에 그대로 있는 글자(배민 「가장 인기 있는 메뉴」 제목)는 괜찮음
+#   「가장 위 · 제일 아래 · 제일 먼저」처럼 자리 · 순서 말은 괜찮음(어디를 누를지 알려 주는 말)
+#   두 번 다 걸리면 고른 버튼은 살리고 걸린 말 칸만 비움(ask_ai). GUIDE_JUDGE_WORDS=off로 끔
+JUDGE_WORDS = os.environ.get("GUIDE_JUDGE_WORDS", "on") != "off"
+JUDGE = re.compile(r"(?:제일|가장)(?!\s*(?:위|아래|밑|앞|뒤|왼|오른|끝|처음|마지막|먼저|빠른\s*시각))|추천|좋아요|좋습니다|좋겠|좋을|나아요|나을|낫습니다|낫겠|최고|베스트|인기|강추|괜찮을|알맞|적당할|어울려")
+_QUOTED = re.compile("'[^']*'|\"[^\"]*\"|‘[^’]*’|“[^”]*”|「[^」]*」|『[^』]*』")
+JUDGE_ERR = "대신 판단하는 말"
+
+
+def judge_words(o, ns=None, cands=None):
+    """대신 판단하는 말 찾기: [(칸, 말)]. 따옴표 안 · 화면 글자를 그대로 옮긴 말은 뺌"""
+    screen = []
+    if ns is not None:
+        screen += [_sp(phone.label(n)) for n in ns if phone.label(n)]
+    screen += [_sp(c["text"]) for c in (cands or [])]
+    hits = []
+    for k in ("say", "sub", "speak"):
+        t = _QUOTED.sub(" ", str((o or {}).get(k) or ""))
+        tt = _sp(t)
+        for m in JUDGE.finditer(t):
+            w = m.group(0)
+            if any(w in x and x in tt for x in screen if len(x) >= 2):  # 화면 글자 통째로(「가장 인기 있는 메뉴」에서 골라 보세요)
+                continue
+            hits.append((k, w))
+    return hits
+
+
+def strip_judge(o, ns=None, cands=None):
+    """두 번 다 걸리면: 고른 버튼(행동)은 살리고 걸린 말 칸만 비움(to_decision이 기본 말 「'X' 누르세요」를 채움)"""
+    for k, _ in judge_words(o, ns, cands):
+        o[k] = ""
+    return o
+
+
+def check_plan(o, cands, ns=None, slots=None, words=True):
+    """하네스 검사: (고친 답, 오류 또는 None). words=False면 「대신 판단 말」 검사는 건너뜀"""
     if not isinstance(o, dict):
         return None, "JSON 객체가 아님"
     act = str(o.get("action") or "").upper()
@@ -458,31 +667,80 @@ def check_plan(o, cands, ns=None, slots=None):
         if c["ban"]:
             return None, f"{c['id']} '{c['text'][:20]}'은 ⛔ 버튼({c['ban']}) — 고르면 안 됨. 목표가 그 단계면 STOP"
         o["_cand"] = c
+        tm = time_mismatch(ns, slots) if re.search(r"조회|검색|선택\s*완료", c["text"]) else None  # 선택 완료: 가는날 시트에도 「0시 이후」가 보임(11/27 12:35 폰 — 옛 경험이 시간 없이 「선택 완료」를 다시 써 맴돎)
+        if tm:
+            STATS["time_refused"] += 1
+            return None, f"{c['id']} '{c['text'][:20]}'를 누르기 전에 시간이 안 맞음: 화면은 {tm[0][0]}시 이후, 목표는 {tm[1]} — 가는날을 열어 시간대 칩 {tm[1]}을 고르게 하세요"
     if act == "SCROLL" and o.get("scroll_dir") in (None, "", "none"):
         return None, "SCROLL인데 scroll_dir이 없음"
+    if act == "SCROLL" and o.get("scroll_dir") in ("left", "right"):
+        c = next((c for c in cands if c["id"] == str(o.get("pick") or "").strip()), None)
+        if not c:  # 11/27: 가로 밀기를 화면 가운데에서 하면 달력이 다음 달로 넘어감 → 어느 줄인지 꼭 받음
+            return None, "가로 SCROLL(left/right)은 pick에 밀 줄의 칸 하나(c번호)를 넣어야 함(그 줄을 밀어요)"
+        o["_row"] = c["b"]
     if act == "DONE" and ns is not None and slots:
         miss = done_missing(ns, slots)
         if miss:
             STATS["done_refused"] += 1
             return None, f"DONE인데 목표 값 {', '.join(miss)}이 화면 글자에 안 보임 — 그 칸을 채우거나 조회 버튼을 누르게 하세요"
+    if words and JUDGE_WORDS:
+        hits = judge_words(o, ns, cands)
+        if hits:
+            STATS["judge_refused"] += 1
+            return None, (f"{JUDGE_ERR}: " + ", ".join(f"{k}의 '{w}'" for k, w in hits)
+                          + " — 어르신 대신 고르지 말고 사실만 말하세요(예: '05:13 KTX가 제일 빨라요'가 아니라 '05:13이 첫 열차예요')")
     return o, None
+
+
+ROUTER = os.environ.get("GUIDE_ROUTER", "off")   # 11/27 밤(기본 끔) AI 라우팅: off | small | cascade | both (route.py)
+QCACHE = os.environ.get("GUIDE_QCACHE", "off") == "on"  # 11/27 밤(기본 끔) 짧은 판단 캐시: 똑같은 요청만 60초(qcache.py)
 
 
 def ask_ai(pkg, ns, cands, goal, slots):
     import ai
     user = build_prompt(pkg, ns, cands, goal, slots)
+    sysm = SYS + (SYS_VERBOSE if VERBOSE else "")
+    tiers = [(EFFORT, THINK, 2, None, "")]  # (effort, 생각, 시도 수, 받아들일지, 이름) — 기본은 지금 그대로 한 단계
+    if ROUTER != "off":
+        import route
+        tiers = route.plan(ns, cands, EFFORT, THINK, ROUTER)
+    qk = None
+    if QCACHE:
+        import qcache
+        qk = qcache.key(ai.HAIKU, ROUTER + repr([t[:2] for t in tiers]), "", sysm, user)
+        hit = qcache.get(qk)
+        if hit:
+            o, _e = check_plan(hit, cands, ns, slots)  # 꺼낸 답도 하네스 다시
+            if o:
+                o["_route"], o["_qcache"] = "캐시", True
+                return o, user
     err = None
-    for attempt in range(2):
-        content = user if not err else user + f"\n\n[앞 답이 틀렸어요] {err}\n다시 답해 주세요."
-        txt = ai.call(ai.HAIKU, content, f"brain:{pkg}:{attempt}", system=SYS + (SYS_VERBOSE if VERBOSE else ""), schema=schema(),
-                      quiet=True, effort=EFFORT, think=THINK, max_tokens=4096 if THINK else 1024)
-        try:
-            o = json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
-        except Exception:
-            o = None
-        o, err = check_plan(o, cands, ns, slots)
-        if o:
+    last = None
+    for ti, (eff, th, tries, accept, name) in enumerate(tiers):
+        err = None
+        for attempt in range(tries):
+            content = user if not err else user + f"\n\n[앞 답이 틀렸어요] {err}\n다시 답해 주세요."
+            txt = ai.call(ai.HAIKU, content, f"brain:{pkg}:{attempt}" if not name else f"brain:{pkg}:{name}:{attempt}", system=sysm, schema=schema(),
+                          quiet=True, effort=eff, think=th, max_tokens=4096 if th else 1024)
+            try:
+                o = json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
+            except Exception:
+                o = None
+            last = dict(o) if isinstance(o, dict) else None
+            o, err = check_plan(o, cands, ns, slots)
+            if o:
+                break
+        if o and (accept is None or accept(o) or ti == len(tiers) - 1):
+            if name:
+                o["_route"] = name
+            if qk:
+                qcache.put(qk, o, fingerprint(ns), first_try=(attempt == 0))
             return o, user
+    if err and err.startswith(JUDGE_ERR) and last:  # 말만 걸림: 버튼 고르기는 하네스를 통과했으니 멈추지 않고 말만 지움
+        o, _ = check_plan(last, cands, ns, slots, words=False)
+        if o:
+            STATS["judge_stripped"] += 1
+            return strip_judge(o, ns, cands), user
     return dict(action="STOP", say="직접 해 주세요", sub="제가 확실하지 않아요", pick="", why=f"하네스 2번 실패: {err}", screen="", progress="",
                 expect_next="", speak="", scroll_dir="none", confidence=0), user
 
@@ -498,18 +756,38 @@ def _short(t):
     return re.sub(r"\s*\([^)]*\)?$", "", t)[:10]
 
 
+# 11/27 오후(기본 끔): 배민 메뉴 카드 칸 안에 ⛔ 「장바구니 담기」가 있어 안내 테두리가 담기 버튼까지 덮음 → on이면 테두리를 ⛔ 칸 앞까지로 줄임
+BOX_TRIM = os.environ.get("GUIDE_BOX_TRIM", "off") == "on"
+
+
+def trim_box(b, ns):
+    """고른 칸 안의 ⛔ 칸을 빼고 남는 쪽: 오른쪽에 있으면 왼쪽까지, 아래에 있으면 위까지. 남는 쪽이 너무 작으면 그대로(누를 데가 없어짐)"""
+    l, t, r, bt = b
+    for c in candidates(ns):
+        cl, ct, cr, cb = c["b"]
+        if not c["ban"] or list(c["b"]) == list(b) or not phone.inside(b, c["b"]):
+            continue
+        if cl > l + (r - l) * 0.4 and cl - l >= 150:
+            r = min(r, cl - 8)
+        elif ct > t + (bt - t) * 0.4 and ct - t >= 80:
+            bt = min(bt, ct - 8)
+    return [l, t, r, bt]
+
+
 def to_decision(o, ns, source):
     act = o["action"]
     d = dict(layer=source, action=act, say=(o.get("say") or "")[:18], sub=(o.get("sub") or "")[:24], b=None, label="",
              speak=o.get("speak") or None, plan={k: v for k, v in o.items() if not k.startswith("_")})
     if act == "TAP":
         c = o["_cand"]
-        d.update(b=c["b"], btn=c["node"], label=c["text"], pick_text=c["text"])
+        d.update(b=trim_box(c["b"], ns) if BOX_TRIM else c["b"], btn=c["node"], label=c["text"], pick_text=c["text"])
         if not d["say"]:
             d["say"] = f"'{_short(c['text'])}' 누르세요"
     elif act == "SCROLL":
         sd = o.get("scroll_dir") or "down"
-        d.update(b=scroll_area(ns, sd), label=f"밀기({sd})", scroll_dir=sd,
+        row = o.get("_row")
+        b = [0, row[1], max((n["b"][2] for n in ns), default=1080), row[3]] if row else scroll_area(ns, sd)
+        d.update(b=b, label=f"밀기({sd})", scroll_dir=sd,
                  sub=d["sub"] or {"down": "아래에 더 있어요", "up": "위에 있어요", "left": "왼쪽에 있어요", "right": "옆에 더 있어요"}.get(sd, ""))
     elif act == "NEED_IMAGE":
         d.update(action="AI", label="글자로 판단 안 됨 → 사진")
@@ -536,10 +814,25 @@ def decide(app, ns, slots, goal):
         d = dict(layer="AI", action="STOP", say="직접 해 주세요", sub="제가 잘 모르겠어요", b=None, label="두 번 다시 판단해도 안 됨", fp=fp)
         SESSION[fp] = d
         return d
+    if LIST_REUSE != "off" and not REJ.get(fp):  # 11/27 아침 실험(기본 끔): 같은 목록 밀기만 한 화면 → 옛 안내 그대로
+        old, why = list_match(ns, slots)
+        if old:
+            d = dict(old, layer="목록 재사용", fp=fp, label=f"목록 재사용({why})")
+            LSTATS["list_reuse"] += 1
+            SESSION[fp] = d
+            _log(dict(type="step", app=app, pkg=pkg, fp=fp, goal=mask_text(goal), source="목록 재사용", action=d["action"], label=d["label"]))
+            return d
+    if PAY_FULL and pay_maskable(G.capture_block_reason(ns, pkg)):
+        ns, k = mask_nodes(ns)
+        _log(dict(type="masked", app=app, pkg=pkg, fp=fp, masked=k))
+        print(f"  🙈 민감 화면: 가린 칸 {k}개만 AI로 보냄(저장 안 함)")
     cands = candidates(ns)
     ek = exp_key(ns, slots)
-    x = mem().exp.get(ek)
+    x = mem().exp.get(ek) if EXP == "on" else None  # 11/27 낮: 기본 끔
     o, prompt, source = None, None, "AI"
+    if x and trusted(x) and EXP_REPEAT_MAX and EXP_RUN[0] == (x.get("action"), x.get("pick_tmpl")) and EXP_RUN[1] >= EXP_REPEAT_MAX:
+        HIST.append(f"✗ 경험 '{x.get('pick_tmpl')}'을 {EXP_RUN[1]}번 연달아 씀 → AI가 다시 봄"[:80])
+        x = None  # 11/27 아침(기본 끔): 숫자만 바뀌며 같은 경험을 계속 쓰는 걸 끊음
     if x and trusted(x):  # 2 경험: 같은 모양 화면 + 같은 목표 칸 + 같은 「보이는 목표 값」에서 성공했던 선택(값은 지금 목표로 채움)
         want = fill(x.get("pick_tmpl", ""), slots)
         c = next((c for c in cands if not c["ban"] and _norm(c["text"]) == want), None) if x["action"] == "TAP" else None
@@ -556,11 +849,19 @@ def decide(app, ns, slots, goal):
         o, prompt = ask_ai(pkg, ns, cands, goal, slots)
     else:
         STATS["exp"] += 1
+    key = (x.get("action"), x.get("pick_tmpl")) if source == "경험" else None
+    EXP_RUN[:] = [key, EXP_RUN[1] + 1 if key and key == EXP_RUN[0] else (1 if key else 0)]
     d = to_decision(o, ns, source)
+    if o.get("_route"):
+        d["route"] = o["_route"]  # 11/27 밤: 라우터 · 캐시가 어느 길로 답했나(기본 끔이면 안 붙음)
+    if o.get("_qcache"):
+        d["qcache"] = True
     d["fp"] = fp
     d["ek"] = ek
     d["step_id"] = f"{time.time():.3f}"
     SESSION[fp] = d
+    if LIST_REUSE != "off":
+        list_add(ns, d, slots)
     mem().remember(ns, o.get("screen", ""))
     mem().save()
     HIST.append(f"{(o.get('screen') or '')[:20]}: {d['action']} '{d.get('pick_text') or d.get('label') or ''}'"[:80])
@@ -570,11 +871,24 @@ def decide(app, ns, slots, goal):
     return d
 
 
+# 11/27 오후(기본 끔): 글자로 판단 안 되는 화면(NEED_IMAGE)은 사진 전에 0.8초 뒤 한 번만 다시 읽음(로딩 중인 화면). guide_live가 씀
+REREAD = os.environ.get("GUIDE_REREAD", "off") == "on"
+REREAD_SEC = float(os.environ.get("GUIDE_REREAD_SEC", "0.8"))
+
+
+def text_count(ns):
+    """글자가 있는 후보 칸 수(다시 읽었더니 늘었나 보려고)"""
+    return sum(1 for c in candidates(ns or []) if c["text"] != "(글자 없는 큰 칸)")
+
+
 def reject(fp, d, why="안내가 그대로라 안 되는 것 같음"):
     """A2: 같은 안내가 REJECT_SEC 동안 그대로 → 그 안내는 실패로 세고 이 화면을 다시 판단(두 번까지, 그다음은 STOP)"""
     REJ[fp] = REJ.get(fp, 0) + 1
     STATS["rejected"] += 1
     SESSION.pop(fp, None)
+    if QCACHE:  # 11/27 밤: 이 화면의 짧은 캐시도 지움(틀린 답이 굳지 않게)
+        import qcache
+        qcache.drop_fp(fp)
     ek = (d or {}).get("ek")
     if ek and ek in mem().exp:
         mem().exp[ek]["fail"] += 1
@@ -597,7 +911,7 @@ def click_matches(d, clicked):
     return bool(a and p and (a in p or p in a))
 
 
-def observe(prev_ns, prev_d, new_ns, slots, clicked=None):
+def observe(prev_ns, prev_d, new_ns, slots, clicked=None, touched=None):
     """화면이 바뀐 뒤: 화면 기억(밀면 나온 것 · 누르면 간 곳)과 경험을 쌓음.
     clicked = 그사이 사람이 실제로 누른 칸(시험 앱 CLICK 로그, [{label, b}]). 있으면 안내와 같을 때만 성공(ok_v),
     없으면(옛 시험 앱) 「안내대로 했다」고 보되 ok_u로 따로 셈 → 2번 넘어야 다시 씀 (11/25 밤 D1 · A3 · A4)"""
@@ -609,11 +923,15 @@ def observe(prev_ns, prev_d, new_ns, slots, clicked=None):
     undo = len(TRAIL) >= 2 and TRAIL[-2][0] == b and TRAIL[-1][0] == a
     act = prev_d.get("action")
     match = click_matches(prev_d, clicked) if act == "TAP" else None
+    same_way = False
     if clicked and match is False:  # 다른 걸 누름: 그 버튼이 어디로 가는지만 기억, 안내는 성공으로 안 셈
         lab = mask_text(clicked[-1].get("label") or "")
         if lab:
             m.map[a]["next"][lab] = b
         STATS["wrong_click"] += 1
+        if QCACHE:
+            import qcache
+            qcache.drop_fp(a)
         HIST.append(f"↪ 안내와 다른 '{lab[:15]}'을 누르심")
     elif act == "SCROLL":
         old = {c["text"] for c in candidates(prev_ns)}
@@ -622,21 +940,32 @@ def observe(prev_ns, prev_d, new_ns, slots, clicked=None):
         m.map[a]["below"][prev_d.get("scroll_dir", "down")] = list(dict.fromkeys(bl + new))[:30]
         match = bool(new)  # 밀었더니 새 버튼이 나옴 = 확인된 성공
     elif act == "TAP" and prev_d.get("pick_text"):
+        same_way = m.map[a]["next"].get(mask_text(prev_d["pick_text"])) == b  # 전에도 이 버튼으로 이 화면에 갔음(progress용)
         m.map[a]["next"][mask_text(prev_d["pick_text"])] = b
     if undo:  # A →(안내) B →(뒤로) A : A에서 한 안내는 틀렸을 수 있음. B의 안내는 성공으로 안 셈(A4)
         pa, pd = TRAIL[-2]
+        if QCACHE:
+            import qcache
+            qcache.drop_fp(pa)
         k = (pd or {}).get("ek")
         if k and k in m.exp:
             m.exp[k]["fail"] += 1
         HIST.append("↩ 앞 화면으로 되돌아옴(앞 안내가 틀렸을 수 있음)")
+    exp_words = [w for w in re.split(r"[\s,·'()]+", (prev_d.get("plan") or {}).get("expect_next", "")) if len(w) >= 2]
+    new_txt = " ".join(c["text"] for c in candidates(new_ns)) + " " + " ".join(info_lines(new_ns, candidates(new_ns)))
+    hit = round(sum(1 for w in exp_words if w in new_txt) / len(exp_words), 2) if exp_words else None
+    if EXP_VERIFY == "expect" and act == "TAP" and not clicked and touched and hit is not None and hit >= EXP_HIT and not undo:
+        match = True  # 11/27 아침 실험(기본 끔): 코레일처럼 CLICK을 안 보내는 앱 — 만짐 + 예측대로 바뀜을 「확인된 성공」으로
+    if EXP_VERIFY == "progress" and act == "TAP" and not clicked and touched and not undo and (
+            set(visible_slots(new_ns, slots)) - set(visible_slots(prev_ns, slots)) or same_way):
+        match = True  # 11/27 아침 실험(기본 끔): 만짐 + (목표 값이 새로 보임 또는 전에도 같은 버튼으로 같은 화면에 감)
+    if undo:
+        pass  # 되돌아옴: 성공으로 안 셈(위에서 앞 안내 실패로 셈)
     elif act in ("TAP", "SCROLL") and prev_d.get("layer") in ("AI", "경험") and prev_d.get("plan") and match is not False:
         k = prev_d.get("ek") or exp_key(prev_ns, slots)
         x = m.exp.setdefault(k, dict(fp=a, goal=",".join(sorted(k2 for k2 in (slots or {}) if k2 != "DATE_SHORT")), action=act,
                                      pick_tmpl=tmpl(prev_d.get("pick_text") or "", slots), plan=prev_d["plan"], ok_v=0, ok_u=0, fail=0))
         x["ok_v" if match else "ok_u"] += 1
-    exp_words = [w for w in re.split(r"[\s,·'()]+", (prev_d.get("plan") or {}).get("expect_next", "")) if len(w) >= 2]
-    new_txt = " ".join(c["text"] for c in candidates(new_ns)) + " " + " ".join(info_lines(new_ns, candidates(new_ns)))
-    hit = round(sum(1 for w in exp_words if w in new_txt) / len(exp_words), 2) if exp_words else None
     _log(dict(type="outcome", id=prev_d.get("step_id"), fp=a, next_fp=b, action=act, undo=undo, expect_hit=hit,
               clicked=[mask_text(c.get("label") or "") for c in (clicked or [])][-3:], click_match=match))
     notes = []

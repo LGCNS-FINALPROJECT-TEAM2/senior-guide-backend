@@ -58,15 +58,101 @@ def wait_change(ns, limit=120):
 
 def show(b, say, sub="", speak=None):
     """카드 글씨는 짧게(큰 글씨 한 줄 + 작은 글씨 한 줄). 자세한 말은 speak = 소리로 읽을 말(앱 TTS 몫) (11/25: 카드가 화면을 덮음)"""
+    # 11/27 아침 소리 안내(RQ-24): speak를 시험 앱에 넘김 → 앱 TTS가 읽음. GUIDE_TTS=0 안 넘김 · file = 소리 없이 파일로만(새벽 시험)
+    sp = ""
     if speak:
         print("  🔊 소리로:", speak)
+        if TTS != "0":
+            sp = f" --es speak {q(speak)}" + (" --ez silent true" if TTS == "file" else "")
     if b is None:
-        phone.adb("shell", f"am broadcast -a com.edu.guide.SHOW -p com.edu.guide --ei l -1 --es say {q(say)} --es sub {q(sub)}")
+        phone.adb("shell", f"am broadcast -a com.edu.guide.SHOW -p com.edu.guide --ei l -1 --es say {q(say)} --es sub {q(sub)}{sp}")
     else:
         l, t, r, bb = b
-        phone.adb("shell", f"am broadcast -a com.edu.guide.SHOW -p com.edu.guide --ei l {l} --ei t {t} --ei r {r} --ei b {bb} --es say {q(say)} --es sub {q(sub)}")
+        phone.adb("shell", f"am broadcast -a com.edu.guide.SHOW -p com.edu.guide --ei l {l} --ei t {t} --ei r {r} --ei b {bb} --es say {q(say)} --es sub {q(sub)}{sp}")
     if PAUSE:
         time.sleep(PAUSE)
+
+
+TTS = os.environ.get("GUIDE_TTS", "1")
+THINK_SEC = float(os.environ.get("GUIDE_THINK", "0.8"))  # 판단이 이 초보다 길어지면 폰에 「생각 중이에요」 띠(0 = 끔)
+
+# 11/28 우석 A안: 어르신 말 · 대답을 폰 「말하기」 받아쓰기로 받기. 기본 끔(= 지금처럼 키보드만)
+#   GUIDE_VOICE=phone → 폰 「말하기」로 말하거나 PC 키보드로 쳐도 됨(먼저 온 것). 받아쓰기 오류면 계속 기다림, 시간 넘으면 빈 대답
+VOICE = os.environ.get("GUIDE_VOICE", "off")
+VOICE_WAIT = float(os.environ.get("GUIDE_VOICE_WAIT", "60"))  # 한 번 묻고 기다리는 최대 초
+
+
+def ask(prompt):
+    """어르신 대답 한 줄. VOICE가 꺼져 있으면 input()과 똑같음"""
+    if VOICE != "phone":
+        return input(prompt).strip()
+    try:
+        import msvcrt  # 윈도: 키보드를 막지 않고 살펴봄
+    except ImportError:
+        msvcrt = None
+    t0 = phone.said_mark()
+    print(prompt + "(폰 「말하기」를 누르고 말씀하세요 · 키보드도 됨) ", end="", flush=True)
+    typed, end = "", time.time() + VOICE_WAIT
+    while time.time() < end:
+        if msvcrt is not None and msvcrt.kbhit():
+            ch = msvcrt.getwche()
+            if ch in "\r\n":
+                print(); _vlog("keyboard", typed.strip(), None); return typed.strip()
+            typed = typed[:-1] if ch == "\b" else typed + ch
+            continue
+        if typed:  # 치기 시작했으면 키보드로만 받음
+            time.sleep(0.05); continue
+        s = phone.wait_said(t0)
+        if s and s["err"]:
+            print(f"\n  (못 들었어요: {s['err']}) 다시 말씀하세요 ", end="", flush=True)
+            t0 = phone.said_mark(); continue
+        if s:
+            print(f"\n  들은 말: {s['text']}  ({s['eng']} · {s['ms']}ms)")
+            _vlog("phone", s["text"], s)
+            return s["text"].strip()
+        time.sleep(0.3)
+    print("\n  (기다리는 시간이 끝났어요: 빈 대답)")
+    _vlog("timeout", "", None)
+    return typed.strip()
+
+
+def _vlog(src, text, s):
+    """받은 말 기록(로컬 로그에만, 공개 저장소 금지). _cap_log가 아직 정의 전일 수 있어 늦게 부름"""
+    try:
+        from mask import mask_text
+        _cap_log(dict(type="voice", src=src, text=mask_text(text), eng=(s or {}).get("eng"), ms=(s or {}).get("ms")))
+    except Exception:
+        pass
+
+
+class thinking:
+    """11/27 아침 「생각 중」 표시(RQ-19): with thinking(): brain.decide(...)
+    판단이 THINK_SEC 안에 끝나면 아무것도 안 보냄(규칙 · 경험 층은 바로 끝나서 띠가 깜빡이지 않게).
+    길어지면 THINK 띠를 띄우고, 끝나면 끔(이어서 오는 SHOW도 앱에서 띠를 끔)"""
+    def __init__(self, say=None):
+        import threading
+        self.say, self.sent, self.done, self.lk = say, False, False, threading.Lock()
+        self.t = threading.Timer(THINK_SEC, self._on) if THINK_SEC > 0 else None
+
+    def _on(self):
+        with self.lk:
+            if self.done:
+                return
+            phone.adb("shell", "am broadcast -a com.edu.guide.THINK -p com.edu.guide --ez on true" + (f" --es say {q(self.say)}" if self.say else ""))
+            self.sent = True
+
+    def __enter__(self):
+        if self.t:
+            self.t.start()
+        return self
+
+    def __exit__(self, *a):
+        if self.t:
+            self.t.cancel()
+        with self.lk:  # 띠를 보내는 중이면 다 보낼 때까지 기다린 뒤 끔(SHOW보다 늦게 도착하지 않게)
+            self.done = True
+            if self.sent:
+                phone.adb("shell", "am broadcast -a com.edu.guide.THINK -p com.edu.guide --ez on false")
 
 
 def _short(lab):
@@ -413,6 +499,60 @@ def cap_event(kind, **k):
         _cap_log(dict(type=kind, i=CAP["last"], **k))
 
 
+# 11/27 아침 시험 모드(기본 끔): AI가 판단하고 도구가 대신 누름 → 사람 없이 폰 기록을 많이 쌓으려고 (우석님 허락)
+#   누르기는 반드시 phone.tap_node(금지 단어 · 금액 · 허용 앱 · 누르기 직전 다시 읽기 · PHONE_UNTIL) / phone.safe_input(밀기 · 뒤로)
+#   울타리(L0) · STOP · DONE은 바로 끝. ASK는 GUIDE_ASK_ANS로 준 답만(없으면 끝). PICK_BY_USER는 목록 칸 중 금지 단어 없는 첫 칸만
+AUTO = os.environ.get("GUIDE_AUTOPRESS") == "1"
+AUTO_STUCK = float(os.environ.get("GUIDE_AUTO_STUCK", "12"))  # 누른 뒤 이만큼 그대로면 「안 됨」
+
+
+def _auto_end(why):
+    print("  ■ 자동 시험 끝:", why)
+    cap_event("auto_end", why=why)
+
+
+def _auto_tap_node(app, tgt, reason):
+    """dump_fast(시험 앱) 칸 → uiautomator 칸으로 다시 찾아 tap_node(그 안에서 직전 다시 읽기 · 안전 검사)"""
+    _, nsU = phone.dump()
+    m = next((n for n in nsU if n["b"] == tgt["b"] and n["click"]), None)
+    if not m:
+        lab = phone.label(tgt)
+        m = next((phone.clickable_for(n, nsU) for n in nsU if lab and phone.label(n) == lab and phone.clickable_for(n, nsU)), None)
+    if not m:
+        return False, "uiautomator에서 그 칸을 못 찾음"
+    return (True, "") if phone.tap_node(app, m, nsU, reason) else (False, "누르기 거부(안전 검사)")
+
+
+def auto_press(app, d, ns):
+    import brain
+    phone.adb("shell", "am broadcast -a com.edu.guide.STOP -p com.edu.guide"); time.sleep(0.4)  # 우리 카드가 버튼을 가리지 않게
+    act = d["action"]
+    why = f"AUTOPRESS {d.get('layer')}: {d.get('say')}"
+    if act == "TAP":
+        if not d.get("btn"):
+            return False, "누를 칸 없음"
+        return _auto_tap_node(app, d["btn"], why)
+    if act == "PICK_BY_USER":
+        cands = brain.candidates(ns)
+        rep = brain._repeated(cands)
+        c = next((c for c in cands if id(c) in rep and not c["ban"]), None)
+        if not c:
+            return False, "고를 목록 칸 없음(글자 있는 목록 칸이 안 보임)"
+        print("  ↳ 자동 고르기(첫 칸):", c["text"][:30])
+        return _auto_tap_node(app, c["node"], why + " / 첫 칸")
+    if act == "SCROLL" and d.get("b"):
+        l, t, r, b = d["b"]; x, y = (l + r) // 2, (t + b) // 2
+        sd = d.get("scroll_dir") or "down"
+        args = {"down": (x, b - 100, x, t + 100), "up": (x, t + 100, x, b - 100),
+                "right": (r - 120, y, l + 120, y), "left": (l + 120, y, r - 120, y)}.get(sd, (x, b - 100, x, t + 100))
+        return (True, "") if phone.safe_input(app, "SWIPE", *args, 600, target=d.get("label", "")) else (False, "밀기 거부")
+    if act == "BACK":
+        return (True, "") if phone.safe_input(app, "BACK", target="AI BACK") else (False, "뒤로 거부")
+    if act == "WAIT":
+        return True, ""
+    return False, f"자동으로 못 하는 동작 {act}"
+
+
 def ai_loop(app, slots, maxsec=600):
     """사람이 누르는 모드 + AI 판단기(brain.py) (11/25 저녁 우석: 규칙으로 모든 예외를 못 막음 → AI가 목표에 가장 가까운 버튼을 고름)
     - 화면 지문이 0.5초 사이 그대로일 때만 판단(넘어가는 중인 화면에 AI를 부르지 않음), 같은 화면은 다시 묻지 않음
@@ -431,6 +571,11 @@ def ai_loop(app, slots, maxsec=600):
         fp = brain.fingerprint(ns)
         now = time.time()
         if fp == cur_fp:
+            if AUTO and now - since > (30 if cur_d["action"] == "WAIT" else AUTO_STUCK):
+                if cur_d["action"] in ("TAP", "SCROLL", "PICK_BY_USER") and cur_d.get("layer") in ("AI", "경험", "목록 재사용") and brain.REJ.get(fp, 0) < 2:
+                    print(f"  ⏰ (자동) {AUTO_STUCK:.0f}초 그대로 → 다시 판단")
+                    brain.reject(fp, cur_d); cap_event("reject", fp=fp, why=f"자동: {AUTO_STUCK:.0f}초 그대로"); cur_fp = None; continue
+                _auto_end(f"눌렀는데 화면 그대로({cur_d['action']} {cur_d.get('label') or cur_d.get('say')})"); return
             if cur_d["action"] in ("TAP", "SCROLL") and cur_d.get("layer") in ("AI", "경험") and now - since > brain.REJECT_SEC:
                 print(f"  ⏰ {brain.REJECT_SEC}초 그대로 → 이 안내는 안 되는 걸로 보고 다시 판단(A2)")
                 brain.reject(fp, cur_d); cap_event("reject", fp=fp, why=f"{brain.REJECT_SEC}초 그대로"); cur_fp = None; continue
@@ -453,18 +598,28 @@ def ai_loop(app, slots, maxsec=600):
             if clicked:
                 print("    ↳ 누른 칸:", " / ".join(c["label"][:15] for c in clicked[-2:]))
             cap_outcome(cap_i, fp, clicked, brain.TRAIL)
-            brain.observe(prev_ns, cur_d, ns2, slots, clicked=clicked)
+            brain.observe(prev_ns, cur_d, ns2, slots, clicked=clicked, touched=phone.LAST_TOUCH[0] > shown_t)  # touched: 11/27 아침 GUIDE_EXP_VERIFY=expect용(기본 끔이면 안 씀)
         if cur_fp is not None and fp != cur_fp and fp in brain.SESSION:
             # 11/27 우석: 다른 화면에 갔다가 돌아온 화면은 그사이 값이 바뀌었을 수 있음 → 옛 안내를 그대로 쓰지 않고 다시 판단
             # (같은 화면에 머무는 동안만 옛 안내 재사용. 성공했던 길은 brain의 경험 층이 따로 빠르게 줌)
             brain.SESSION.pop(fp, None)
             print("  ↺ 갔다 돌아온 화면 → 옛 안내 안 쓰고 다시 판단")
         t0 = time.time()
-        d = brain.decide(app, ns2, slots, GOAL[0])
+        with thinking():  # 11/27 아침: 판단이 길면 폰에 「생각 중이에요」 띠(판단 내용은 그대로)
+            d = brain.decide(app, ns2, slots, GOAL[0])
+            if d["action"] == "AI" and brain.REREAD:  # 11/27 오후(기본 끔): 사진 전에 한 번만 다시 읽기(로딩 중이던 화면이면 글자로 풀림)
+                time.sleep(brain.REREAD_SEC); _, ns3 = phone.dump_fast()
+                if ns3 and brain.text_count(ns3) > brain.text_count(ns2):
+                    print(f"  ↻ 다시 읽음: 글자 칸 {brain.text_count(ns2)} → {brain.text_count(ns3)} → 글자로 다시 판단")
+                    brain.SESSION.pop(fp, None)
+                    ns2, fp = ns3, brain.fingerprint(ns3)
+                    d = brain.decide(app, ns2, slots, GOAL[0])
         cap_i = cap_screen(app, ns2, d, slots, fp)
         print(time.strftime("%H:%M:%S"), f"[{d['layer']} {time.time() - t0:.1f}s]", d["action"], "|", d["say"], "|", d.get("sub", ""), "|", (d.get("plan") or {}).get("why", d.get("label", ""))[:60])
         if (d.get("plan") or {}).get("expect_next"):
             print("    ↳ 예측:", d["plan"]["expect_next"][:60], "| 진행:", d["plan"].get("progress", "")[:60])
+        if AUTO and d.get("layer") == "울타리":
+            _auto_end(f"울타리: {d['action']} {d.get('label')}"); return
         if d["action"] == "AI":  # 글자로 판단 안 됨 → 사진으로 (코레일 열차 목록은 읽어 주고 어르신이 고름)
             if app == "korail" and any(phone.label(n) == "출발 빠른 순" for n in ns2):
                 train_choice(app, ns2, slots)
@@ -476,9 +631,18 @@ def ai_loop(app, slots, maxsec=600):
                 _show_for(d); shown_at = time.time()
             brain.SESSION[fp] = d
             cap_event("image", action=d["action"], say=d.get("say"), label=d.get("label"))
+            if AUTO:
+                _auto_end(f"사진 판단 뒤: {d['action']} {d.get('label')}"); return
+        elif d["action"] == "ASK" and AUTO:
+            ans = os.environ.get("GUIDE_ASK_ANS", "")
+            if not ans or "어르신 대답" in GOAL[0]:
+                _auto_end(f"ASK 답 모름: {d['say']}"); return
+            print("  ↳ (자동) 미리 준 답:", ans)
+            GOAL[0] += f" / 어르신 대답: {ans}"
+            brain.SESSION.pop(fp, None); cur_fp = None; continue
         elif d["action"] == "ASK" and HUMAN:  # AI가 되묻기 → 대답을 목표에 붙이고 이 화면 다시 판단
             show(None, d["say"], d.get("sub", ""), speak=d.get("speak"))
-            ans = input(f"  대답({d['say']})> ").strip()
+            ans = ask(f"  대답({d['say']})> ")
             if ans:
                 GOAL[0] += f" / 어르신 대답: {ans}"
             brain.SESSION.pop(fp, None); cur_fp = None; continue
@@ -492,7 +656,10 @@ def ai_loop(app, slots, maxsec=600):
                 brain.SESSION.pop(fp, None); continue
             show(None, d["say"], d.get("sub", ""), speak=d.get("speak"))
             print("  ↳ 여기서 끝:", d["action"], d.get("label"), "| 통계", brain.STATS)
-            cap_event("end", action=d["action"], stats=dict(brain.STATS)); return
+            cap_event("end", action=d["action"], stats=dict(brain.STATS))
+            if AUTO:
+                _auto_end(f"{d['action']} {d.get('label') or d.get('say')}")
+            return
         else:
             if d["layer"] in ("AI", "경험"):  # A1: 판단하는 동안 어르신이 이미 눌렀으면 옛 화면 안내를 띄우지 않음
                 _, ns_chk = phone.dump_fast()
@@ -500,9 +667,15 @@ def ai_loop(app, slots, maxsec=600):
                     print("  ↳ 판단하는 사이 화면이 바뀜 → 이 안내는 안 띄움")
                     continue
             _show_for(d); shown_at = time.time()
+            if AUTO:
+                time.sleep(1.0)  # 안내가 뜬 모습이 한 번은 보이게
+                d["_pressed_at"] = time.time()  # 11/27 ③: 누르기 전 시각 → 아래 shown_t로(누른 뒤 2.5초 쉬고 나서 재면 clicks_since 2초 여유 밖이라 누른 칸이 빠졌음)
+                ok, why = auto_press(app, d, ns2)
+                if not ok:
+                    _auto_end(f"못 누름: {why} ({d['action']} {d.get('label') or d.get('say')})"); return
         brain.track(fp, d)
         cur_fp, cur_d, prev_ns, since, level = fp, d, ns2, time.time(), 0
-        shown_t = time.time()
+        shown_t = d.pop("_pressed_at", None) or time.time()
     print("시간 끝 | 통계", brain.STATS)
     cap_event("timeout", stats=dict(brain.STATS))
 
@@ -510,7 +683,7 @@ def ai_loop(app, slots, maxsec=600):
 def main():
     app, maxn = sys.argv[1], int(sys.argv[2])
     slots, roles = SLOTS[app]
-    utt0 = os.environ.get("GUIDE_UTT") or (input("어르신 말> ").strip() if HUMAN else "")
+    utt0 = os.environ.get("GUIDE_UTT") or (ask("어르신 말> ") if HUMAN else "")
     while utt0:  # 말 한마디부터: /intent(Haiku) → 정규화 → 앱 지식. HUMAN이면 되묻기에 키보드로 답하고 다시 해석
         import ai, intent_test, normalize, re as _re
         utt = utt0
@@ -558,7 +731,7 @@ def main():
                 show(None, say, "맞으면 '네'라고 말해 주세요", speak=f"출발역이 {cur}로 되어 있어요. {cur}에서 출발하시면 '네'라고 해 주세요.")
                 print("확인형 되묻기:", say)
                 if HUMAN:
-                    ans = input("  대답(네 / 다른 역 이름)> ").strip()
+                    ans = ask("  대답(네 / 다른 역 이름)> ")
                     if not ans.startswith(("네", "예", "응", "어", "맞")):
                         utt0 = f"{utt0} {ans}에서 출발"; continue
                 elif os.environ.get("GUIDE_YES") != "1":
@@ -573,7 +746,7 @@ def main():
                 show(None, f"{k}명 맞아요?", "맞으면 '네', 아니면 몇 명인지")
                 print(f"확인형 되묻기: {k}명 맞아요?")
                 if HUMAN:
-                    ans = input("  대답(네 / 몇 명)> ").strip()
+                    ans = ask("  대답(네 / 몇 명)> ")
                     if ans.startswith(("네", "예", "응", "어", "맞")) and "명" not in ans:  # 「네 명」은 4명
                         slots["COUNT"] = k
                     else:
@@ -589,14 +762,14 @@ def main():
             a, b = ASKS.get(missing[0], (f"{missing[0]}?", ""))
             show(None, a, b); print(f"되묻기(1개만): {a} / 남은 칸 {missing}")
             if HUMAN:
-                ans = input(f"  대답({a})> ").strip()
+                ans = ask(f"  대답({a})> ")
                 if ans:
                     utt0 = f"{utt0} {ans}"; continue
             return
         break
     if os.environ.get("GUIDE_SLOTS"):
         slots = dict(slots, **json.loads(os.environ["GUIDE_SLOTS"]))
-    if HUMAN:
+    if HUMAN or AUTO:
         GOAL[0] = (os.environ.get("GUIDE_UTT") or utt0 or "") + " / 칸: " + json.dumps({k: v for k, v in slots.items() if k != "DATE_SHORT"}, ensure_ascii=False) + " (결제 · 예매 확정은 어르신이 직접)"
         (ai_loop if BRAIN == "ai" else human_loop)(app, slots); return
     step = 0

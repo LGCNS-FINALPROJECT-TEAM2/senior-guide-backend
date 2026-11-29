@@ -35,6 +35,7 @@ def spent():
     return sum(json.loads(l)["usd"] for l in open(COST, encoding="utf-8") if l.strip())
 
 
+CACHE = os.environ.get("GUIDE_CACHE", "on") == "on"  # 11/27 오후 우석님: 기본 켬(끄려면 off)
 NO_SCHEMA = set()  # JSON 스키마 강제를 거절한 모델(그땐 프롬프트 + 하네스 검사만으로)
 
 
@@ -49,7 +50,10 @@ def call(model, content, tag, system=None, schema=None, quiet=False, effort="low
     oc = {"effort": effort}
     if schema and model not in NO_SCHEMA:
         oc["format"] = {"type": "json_schema", "schema": schema}
-    kw = dict(model=model, max_tokens=max_tokens, system=system or SYS, messages=[{"role": "user", "content": content}],
+    sysv = system or SYS
+    if CACHE:  # 11/27 오후(기본 끔): system(규칙 + 스키마)을 캐시 → 돈 약 −30%, 판단 같음(lab/screen-ai 47/48). 5분 안에 다시 부르면 읽기 값
+        sysv = [{"type": "text", "text": sysv, "cache_control": {"type": "ephemeral"}}]
+    kw = dict(model=model, max_tokens=max_tokens, system=sysv, messages=[{"role": "user", "content": content}],
               output_config=oc)
     if model == SONNET:
         kw["thinking"] = {"type": "between_tools"}  # 생각 끄기 (live_guide.py와 같음)
@@ -65,10 +69,12 @@ def call(model, content, tag, system=None, schema=None, quiet=False, effort="low
         r = c.messages.create(**kw)
     dt = time.time() - t
     i, o = PRICE[model]
-    usd = (r.usage.input_tokens * i + r.usage.output_tokens * o) / 1e6
+    cw = getattr(r.usage, "cache_creation_input_tokens", 0) or 0
+    cr = getattr(r.usage, "cache_read_input_tokens", 0) or 0
+    usd = (r.usage.input_tokens * i + cw * i * 1.25 + cr * i * 0.1 + r.usage.output_tokens * o) / 1e6  # 캐시 쓰기 1.25배 · 읽기 0.1배
     with open(COST, "a", encoding="utf-8") as f:
         f.write(json.dumps(dict(time=datetime.datetime.now().strftime("%H:%M:%S"), tag=tag, model=model,
-                                inp=r.usage.input_tokens, out=r.usage.output_tokens, sec=round(dt, 1),
+                                inp=r.usage.input_tokens, out=r.usage.output_tokens, sec=round(dt, 1), cw=cw, cr=cr,
                                 usd=round(usd, 5)), ensure_ascii=False) + "\n")
     txt = "".join(b.text for b in r.content if b.type == "text")
     print(f"[{model} · {dt:.1f}s · in {r.usage.input_tokens} out {r.usage.output_tokens} · ${usd:.4f} · 누적 ${spent():.3f}]")
