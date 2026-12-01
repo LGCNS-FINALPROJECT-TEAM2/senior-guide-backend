@@ -15,6 +15,41 @@ env:
   GITLEAKS_VERSION: "8.30.1"
 
 jobs:
+  compose-smoke:
+    name: compose-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose 설정 확인 및 모의 서비스 실행
+        run: |
+          docker compose config --quiet
+          docker compose up -d
+
+      - name: 백엔드를 통한 AI 모의 응답 확인
+        run: |
+          response_file="$RUNNER_TEMP/guide-response.json"
+          status=$(curl --silent --show-error --retry 8 --retry-all-errors \
+            --retry-delay 1 --retry-max-time 25 --max-time 3 \
+            --output "$response_file" --write-out '%{http_code}' \
+            http://127.0.0.1:8080/guide)
+          if [ "$status" != "200" ]; then
+            echo "GET /guide: expected HTTP 200, received $status" >&2
+            exit 1
+          fi
+          jq -se 'if length == 1 and (.[0] | .mode == "mock" and .target == "attach_button")
+                  then true else error("Expected mode=mock and target=attach_button") end' "$response_file"
+
+      - name: 실패한 서비스 상태와 최근 로그 확인
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 30 backend ai
+
+      - name: 모의 환경 정리
+        if: always()
+        run: docker compose down --volumes
+
   secrets:
     name: secrets
     runs-on: ubuntu-latest
