@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: C3 커넥톰 지도 내려받기 (폰 앱 ↔ 운영 서버)
+  version: 0.1.0
+  description: |
+    폰이 지원 앱 목록과 앱별 지도(발행된 판)를 받아 가는 API예요. 최종엔 정문이 `/v1/maps/*`를 ② 운영으로 보내요(ADR-01, 어르신 요청 길 밖). 중간(12/12)엔 ① 안내가 받아요. 지도 파일 모양은 `c3-connectome.schema.json`.
+    공통 규칙(출입증 · `X-Trace-Id` · 오류 본문 · 모르는 칸 무시)은 C1과 같아요(`c4-common.yaml`).
+
+    ## 언제 부르나
+    | 언제 | 무엇 |
+    |---|---|
+    | 앱을 켤 때 · 하루 한 번 | `GET /v1/maps` 지원 앱 목록 + 앱별 판 번호 |
+    | 목록의 판 번호가 폰에 있는 것과 다를 때 | `GET /v1/maps/{package}` + `If-None-Match`(가진 판의 `ETag`) → 같으면 304 |
+    | 어르신이 쓰는 앱의 버전이 지도 범위 밖일 때 | 지도 없이 AI로(안전한 쪽). 서버도 같은 규칙 |
+
+    ## 판 번호
+    - 앱마다 `map_version`이 하나. 발행(운영 서비스)할 때마다 +1, `ETag` = `"<package>-v<map_version>"`
+    - 안내 서버도 같은 판을 메모리에 두고 1분마다 판 번호를 확인, **검사를 통과한 판만** 교체(실패면 옛 판 유지)
+    - 판이 바뀌어도 화면 `key`는 그대로라, 진행 중 안내는 새 판으로 이어져요
+servers:
+  - url: http://localhost:8080
+    description: 개발(Compose)
+security:
+  - bearer: []
+paths:
+  /v1/maps:
+    get:
+      operationId: listMaps
+      summary: 지원 앱 목록과 앱별 지도 판 번호
+      responses:
+        '200':
+          description: 지원 앱 목록(ADR-03). 여기 없는 앱은 「안내하지 않는 앱」
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MapIndex' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/maps/{package}:
+    get:
+      operationId: getMap
+      summary: 앱 하나의 지도(발행된 최신 판)
+      parameters:
+        - name: package
+          in: path
+          required: true
+          schema: { type: string }
+        - name: appVersion
+          in: query
+          required: false
+          description: 폰에 깔린 앱 versionName. 주면 그 버전에 맞는 선 · 화면만 줌(`valid` 범위로 거름)
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: 지도
+          headers:
+            ETag: { schema: { type: string } }
+            X-Trace-Id: { $ref: '#/components/headers/TraceId' }
+          content:
+            application/json:
+              schema: { $ref: './c3-connectome.schema.json' }
+        '304':
+          description: 가진 판이 최신(본문 없음)
+        '401': { $ref: '#/components/responses/Error' }
+        '404':
+          description: 지원 앱이 아니거나 아직 지도가 없음(`MAP_NOT_FOUND`) → 폰은 그 앱을 AI로만
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  headers:
+    TraceId:
+      description: 요청 추적 번호
+      schema: { type: string }
+  responses:
+    Error:
+      description: 오류(C1 · C4와 같은 본문)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    MapIndex:
+      type: object
+      additionalProperties: false
+      required: [apps]
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [package, category, map_version]
+            properties:
+              package: { type: string }
+              name: { type: string, description: 어르신께 보여 줄 앱 이름 }
+              category: { enum: [MESSENGER, TRANSPORT_BOOKING, FOOD_ORDER] }
+              map_version: { type: ['integer', 'null'], minimum: 1, description: 'null = 지원 앱이지만 지도가 아직 없음(전부 AI)' }
+              app_version_range:
+                type: ['object', 'null']
+                additionalProperties: false
+                properties:
+                  from: { type: string }
+                  to: { type: ['string', 'null'] }
+    ErrorResponse:
+      type: object
+      required: [error, traceId]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [BAD_REQUEST, AUTH_EXPIRED, MAP_NOT_FOUND, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
+            message: { type: string }
+        traceId: { type: string }

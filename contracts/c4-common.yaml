@@ -1,0 +1,106 @@
+# C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
+# 판: 0.1.0 (2026-12-03, 김우석) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+#
+# 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
+# C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
+# tools/check_common.py가 두 파일의 값이 여기와 같은지 PR마다 검사해요.
+# 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
+# 근거 · 이유: docs/ADR-02_실패처리_v1.md
+
+version: 0.1.0
+
+# 1. 이름 규칙 ---------------------------------------------------------------
+naming:
+  c1_json_keys: camelCase          # 앱 ↔ 서버
+  c2_json_keys: snake_case         # 서버 ↔ AI (AI-02와 같게)
+  enum_values_c1: UPPER_SNAKE
+  enum_values_c2: lower_snake      # C2 안 값(kind · status · reason). 단 role · action은 UPPER (C1과 같은 뜻)
+  date: YYYY-MM-DD
+  unknown_fields: ignore           # 받는 쪽은 모르는 칸을 무시 → 칸 더하기는 깨지는 변경이 아님
+
+# 2. 추적 번호 · 헤더 ----------------------------------------------------------
+ids:
+  sessionId:  { where: C1 본문, made_by: 서버, meaning: 안내 한 건 }
+  requestId:  { where: C1 본문, made_by: 폰, meaning: 요청마다 UUID }
+  snapshotId: { where: C1 본문, made_by: 폰, meaning: 화면마다. 화면이 바뀌면 새 값 }
+  utteranceId: { where: C1 본문, made_by: 폰, meaning: 어르신 발언 하나 }
+headers:
+  X-Trace-Id:   { where: [C1 응답, C2 요청], meaning: 폰 요청 하나를 끝까지 잇는 번호 (로그 · 감시에서 묶기) }
+  X-Job-Id:     { where: C2 요청, meaning: 판단 작업 하나 (같은 화면 · 같은 발언) }
+  X-Request-Id: { where: C2 요청, meaning: AI 호출마다 }
+  X-Attempt:    { where: C2 요청, meaning: 같은 작업 안 몇 번째 시도 (1부터) }
+  X-Timeout-Ms: { where: C2 요청, meaning: 이 호출에 쓸 수 있는 최대 시간. 넘으면 AI가 504 MODEL_TIMEOUT, max: 15000 }
+
+# 3. 결과 상태 (C1 `status`) ----------------------------------------------------
+status: [GUIDE, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
+
+# 4. 이유 (C1 `reason`) ----------------------------------------------------------
+reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
+         CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED]
+
+# 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
+# 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
+timeouts_ms:
+  server_answer_budget: { value: 8000,    owner: 안내 서버, then: "WAIT + AI_TIMEOUT (AI 호출은 끊지 않음)" }
+  phone_wait:           { value: 10000,   owner: 앱,       then: "폰이 끊고 「잠시 문제가 있어요」 → 다시 요청" }
+  wait_retry_after:     { value: 3000,    owner: 안내 서버, then: "C1 retryAfterMs. 같은 작업을 stuck: WAITING으로" }
+  job_deadline:         { value: 15000,   owner: 안내 서버, then: "next → PICK_BY_USER, intent → ASK (둘 다 AI_RETRY_EXHAUSTED)" }
+  same_screen_idle:     { value: 45000,   owner: 앱,       then: "stuck: TIMEOUT으로 새 작업" }
+  session_idle:         { value: 1800000, owner: 안내 서버, then: "세션 지움 → 404 SESSION_NOT_FOUND" }
+  ai_call_max:          { value: 15000,   owner: AI 서비스, then: "X-Timeout-Ms 상한" }
+retries:
+  ai_sdk_auto_retry: 0                 # AI 서비스 안 SDK(max_retries=0). 다시 할지는 서버 한 곳에서
+  server_ai_retry_per_job: 1           # retryable=true이고 마감 안일 때만
+  circuit_breaker: { window_calls: 20, failure_rate: 0.5, open_ms: 30000 }   # ADR-02 E3, 실측 뒤 고침
+
+# 6. C1 HTTP 오류 (앱 ↔ 서버) ------------------------------------------------------
+# AI 문제는 여기 없음: AI가 늦거나 틀려도 C1은 HTTP 200 + status + reason
+c1_errors:
+  - { http: 400, code: BAD_REQUEST,       app: "다시 보내지 않음, 로그" }
+  - { http: 401, code: AUTH_EXPIRED,      app: "출입증 자동으로 다시 받고 1번 다시" }
+  - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent" }
+  - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
+  - { http: 429, code: RATE_LIMITED,      app: "Retry-After 뒤 다시" }
+  - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
+  - { http: 503, code: SERVER_BUSY,       app: "「잠시 문제가 있어요」, Retry-After 뒤 다시" }
+
+# 6-1. C3 지도 내려받기 오류 (C1 표에 더해)
+c3_errors:
+  - { http: 404, code: MAP_NOT_FOUND, app: "지원 앱이 아니거나 지도가 아직 없음 → 그 앱은 AI로만" }
+
+# 7. C2 오류 → 서버 처리 → C1 응답 (ADR-02 F1 ~ F14 짝) -----------------------------
+# 서버가 따르는 표. 「다시」는 작업 하나에 최대 1번, 15초 마감 안에서만.
+# c1_* 은 다시 해도 안 됐을 때(또는 다시 안 할 때) 폰에 주는 값.
+# next와 intent가 다르면 둘 다 적음.
+c2_errors:
+  - { code: MODEL_TIMEOUT,         http: 504, failure: F1,  server: "끊지 않고 기다림 (같은 작업이면 늦은 답 재사용)", c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: UPSTREAM_RATE_LIMITED, http: 502, failure: F2,  server: "retry_after_ms 뒤 1번",       c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: UPSTREAM_OVERLOADED,   http: 502, failure: F3,  server: "짧게 기다린 뒤 1번",           c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: UPSTREAM_ERROR,        http: 502, failure: F3,  server: "1번",                         c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: UPSTREAM_CONNECTION,   http: 502, failure: F4,  server: "1번",                         c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: SCHEMA_INVALID,        http: 502, failure: F5,  server: "retry_hint 붙여 1번",          c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: MODEL_REFUSED,         http: 502, failure: F7,  server: "다시 안 함, 경보",             c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNSURE }
+  - { code: UPSTREAM_CONFIG,       http: 502, failure: F7,  server: "다시 안 함, 경보",             c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNAVAILABLE }
+  - { code: BAD_REQUEST,           http: 400, failure: F7,  server: "다시 안 함, 경보 (우리 요청 잘못)", c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNAVAILABLE }
+  - { code: AI_BUSY,               http: 503, failure: F12, server: "다시 안 함, 다음 WAITING 때 자리 한 번 더", c1_status: WAIT, c1_reason: AI_BUSY }
+  - { code: INTERNAL_ERROR,        http: 500, failure: F14, server: "retryable이면 1번",            c1_status: WAIT, c1_reason: AI_TIMEOUT }
+# 다시 해도 안 됐거나 15초 마감이 지나면: next → PICK_BY_USER, intent → ASK (reason AI_RETRY_EXHAUSTED)
+# 회로 차단기가 열려 있으면(F8) AI를 부르지 않음: 지도에 있으면 GUIDE(source MAP), 없으면 PICK_BY_USER + AI_UNAVAILABLE
+# AI가 200으로 답했지만 판단을 못 함(PickOutput.action UNKNOWN · 후보에 없는 번호 · 확신 낮음, F6): PICK_BY_USER + AI_UNSURE
+
+# 8. 민감 화면 · 개인정보 ---------------------------------------------------------
+sensitive:
+  # 이 판(0.1.x, 중간 12/12까지)의 기본값: 아래 버튼은 짚지 않고 STOP (하네스 검사, 글자 규칙은 안전망)
+  # 최종 방향(결정 기록 12/3, 다음 판에서 칸으로 넣음 · 팀장 확인 전):
+  #   결제 · 주문 확정 · 예매 확정 · 결제 동의 체크 · 로그인 버튼 = 금액 · 내용을 말하고 확인 뒤 짚기(누르는 건 어르신)
+  #   비밀번호 · 카드 · 인증번호 칸 = 칸만 짚고 직접 넣게 / 송금 · 못 읽는 보안 화면 = 안 짚음
+  never_guide_tap:
+    - 결제 · 주문 확정 · 예매 확정 · 결제 동의 · 송금
+    - 로그인 · 본인 인증 · 비밀번호 입력
+  risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # 「여기부터는 직접 해 주세요」
+  payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
+  c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림
+  password_field: { send_text: false, send_length: false } # C1 Element: 비밀번호 칸이면 text = null. 「비밀번호 보기」를 눌러도 원문이 오니(코레일 12/3 실측) 표시(isPassword)로 버림
+  numbers_masked_on_phone: "[가림]"     # 카드 · 전화 · 계좌 같은 숫자 모양은 폰에서 가린 뒤 보냄
+  bounds_stored_on_server: false       # 좌표는 받기만, 저장 · 로그 안 함
+  sent_outside: "Anthropic API: 화면 글자 · 목표 (가린 뒤). 화면 사진 · 소리는 보내지 않음"
