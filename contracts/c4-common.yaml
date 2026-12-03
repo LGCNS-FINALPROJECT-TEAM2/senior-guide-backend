@@ -85,7 +85,7 @@ c2_errors:
   - { code: UPSTREAM_CONFIG,       http: 502, failure: F7,  server: "다시 안 함, 경보",             c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNAVAILABLE }
   - { code: BAD_REQUEST,           http: 400, failure: F7,  server: "다시 안 함, 경보 (우리 요청 잘못)", c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNAVAILABLE }
   - { code: AI_BUSY,               http: 503, failure: F12, server: "다시 안 함, 다음 WAITING 때 자리 한 번 더", c1_status: WAIT, c1_reason: AI_BUSY }
-  - { code: INTERNAL_ERROR,        http: 500, failure: F14, server: "retryable이면 1번",            c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: INTERNAL_ERROR,        http: 500, failure: F7,  server: "다시 안 함, 경보, 회로 차단 횟수에 셈 (AI 서비스 코드 예외, C2와 같음)", c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_UNAVAILABLE }
 # 다시 해도 안 됐거나 15초 마감이 지나면: next → PICK_BY_USER, intent → ASK (reason AI_RETRY_EXHAUSTED)
 # 회로 차단기가 열려 있으면(F8) AI를 부르지 않음: 지도에 있으면 GUIDE(source MAP), 없으면 PICK_BY_USER + AI_UNAVAILABLE
 # AI가 200으로 답했지만 판단을 못 함(PickOutput.action UNKNOWN · 후보에 없는 번호 · 확신 낮음, F6): PICK_BY_USER + AI_UNSURE

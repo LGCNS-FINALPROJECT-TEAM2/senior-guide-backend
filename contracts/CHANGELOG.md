@@ -33,6 +33,7 @@
 13. ⚠ 석주님 확인: 폰 지도로 안내하다 확인 뒤 짚기 칸(C3 `risk: CONFIRM`)에 닿으면 **강조 전에 서버 `next`를 불러** `CONFIRM`을 받기로 적음(폰 혼자 확인하지 않음 — 금액 · 받는 사람 대조를 서버 한 곳에서)
 
 - 설명만 고침(칸 · 값 변경 없음): C4 `sensitive` 주석의 「다음 판」 두 곳 → C1 0.7.0 기준 · C2 `/ai/v1/intent` 설명의 「위험 화면 = STOP」 문장 → 「확인 뒤 짚기(CONFIRM) · 보안 화면만 STOP」
+- C4 `c2_errors`의 `INTERNAL_ERROR`(AI 서비스 코드 예외) 줄을 C2에 맞춤: 「retryable이면 1번 · F14 · WAIT」 → **「다시 안 함 · 경보 · 회로 차단 횟수에 셈 · F7」, next = `PICK_BY_USER` · intent = `ASK` · `AI_UNAVAILABLE`**(같은 입력이면 같은 오류라서. F14는 안내 서버 자체 오류 = C1 HTTP 500). 준우님 실패 · 타임아웃 ADR 리뷰 중 발견
 
 ## C1 0.6.0: 0.5.0에서 바뀐 점 (석주님 C1 협의사항 12/3)
 1. **GUIDE면 값이 있는 `target` 또는 `scroll` 중 정확히 하나**(둘 다 null · 둘 다 값이면 틀림). 앞은 키만 있으면 null이어도 통과했음. 틀린 예시 `bad02`
