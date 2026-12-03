@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.5.0
+  version: 0.6.0
   summary: 안내 시작 · 다음 버튼 · 결과 알리기 · 끝 (중간 발표 범위)
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -20,6 +20,7 @@ info:
     | 모르는 칸 | **받는 쪽은 모르는 칸을 무시해요.** 그래서 칸을 더하는 건 깨지는 변경이 아니에요 |
     | 출입증 | `Authorization: Bearer <accessToken>`. 없거나 만료면 401. 예외: `POST /v1/auth/device` |
     | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(화면마다, 폰이 만듦, 화면이 바뀌면 새 값) |
+    | 다시 보내기 · 중복 | 응답을 못 받아 **같은 요청을 다시 보낼 땐 같은 `requestId`**. 서버는 같은 `sessionId` + `requestId`를 세션 동안 기억해서 **이미 답했으면 그 답을 그대로**, 아직 처리 중이면 `WAIT`(`retryAfterMs`)로 답해요(두 번 처리 안 함). 새로 묻는 것(WAIT 뒤 다시 묻기 포함)은 새 `requestId`. `feedback`은 다시 보내지 않음 |
     | 추적 | 모든 응답 헤더 `X-Trace-Id`. 오류 본문에도 `traceId` |
     | AI 문제 | AI가 늦거나 틀려도 **HTTP 200** + `status` + `reason`. 앱은 `status` 하나만 보면 돼요 |
     | 개인정보 | 화면 사진 · 소리 · 비밀번호 칸 글자는 보내지 않음. 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음 |
@@ -27,7 +28,7 @@ info:
     ## 결과 상태 `status`
     | 값 | 앱이 할 일 |
     |---|---|
-    | `GUIDE` | `target` 칸을 강조하고 `say`를 읽어 줌. **누르는 건 어르신**. `target`이 없으면 지금 화면으로 `next` |
+    | `GUIDE` | `target`(누를 칸) **또는** `scroll`(넘기기) 중 꼭 하나가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기라고 안내하고 화면이 바뀌면 새 `next` |
     | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄. `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶 |
     | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌 |
@@ -519,7 +520,7 @@ components:
                 text: { type: [string, 'null'] }
             - { type: 'null' }
         scroll:
-          description: 더 봐야 할 때 (status GUIDE, target null)
+          description: 더 봐야 할 때 (status GUIDE, target null). 앱은 스크롤을 안내하고 화면이 바뀌면 새 snapshotId로 next. target이 없다는 이유로 바로 다시 묻지 않음
           oneOf:
             - type: object
               required: [dir]
@@ -542,7 +543,11 @@ components:
             aiMs: { type: integer, minimum: 0 }
       allOf:
         - if: { properties: { status: { const: GUIDE } } }
-          then: { anyOf: [ { required: [target] }, { required: [scroll] } ] }
+          then:
+            description: GUIDE면 값이 있는 target(TAP) 또는 scroll(SCROLL) 중 정확히 하나. 둘 다 null이거나 둘 다 값이면 틀림 (석주님 12/3). 두 갈래가 서로를 null로 막아 둘 다 맞을 수 없음
+            anyOf:
+              - { required: [target], properties: { target: { type: object }, scroll: { type: 'null' } } }
+              - { required: [scroll], properties: { scroll: { type: object }, target: { type: 'null' } } }
         - if: { properties: { status: { const: WAIT } } }
           then: { required: [reason, retryAfterMs] }
         - if: { properties: { status: { enum: [STOP, PICK_BY_USER] } } }
@@ -551,10 +556,13 @@ components:
     # ---------- feedback ----------
     FeedbackRequest:
       type: object
-      required: [sessionId, requestId, snapshotId, result]
+      required: [sessionId, requestId, relatedRequestId, snapshotId, result]
       properties:
         sessionId: { $ref: '#/components/schemas/SessionId' }
         requestId: { $ref: '#/components/schemas/RequestId' }
+        relatedRequestId:
+          allOf: [ { $ref: '#/components/schemas/RequestId' } ]
+          description: 어느 안내에 대한 결과인지 — 그 안내를 받은 next의 requestId (석주님 12/3). requestId는 이 feedback 자체의 번호
         snapshotId: { $ref: '#/components/schemas/SnapshotId' }
         result:
           type: string
