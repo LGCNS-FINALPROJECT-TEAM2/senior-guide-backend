@@ -1,0 +1,27 @@
+# 확인 장면 8개 (C1 · C2 예시를 이어서 읽는 순서)
+
+> 예시 파일 하나하나는 `manifest.json`에 있어요. 여기는 **장면 하나를 C1(폰 ↔ 서버) · C2(서버 ↔ AI) 예시로 어떻게 따라가는지**만 적어요.
+> 「서버 시험」 칸은 12/7 뒤 서버 코드에 넣을 시험(가짜 AI로)이에요. 지금은 예시 검사(`check_examples.py` · `check_semantics.py`)까지만 돌아요.
+
+| # | 장면 | C1 예시 (`korail/`) | C2 예시 (`korail-ai/`) | 서버 시험 (12/7 뒤) |
+|---|---|---|---|---|
+| 1 | 처음 말하기 → 시작 전 확인 → 「네」 → 앱 열기 | `ok02` → `ok03` | `ok01`(처음이라 `changes: []`) | 「네」 버튼은 AI 호출 0번 |
+| 2 | 한 번에 두 가지 일 → 하나만 하고 나머지는 알림 | (`ok02`와 같은 흐름 + `notices`) | `ok09`(`one_at_a_time`, 다른 앱으로 저절로 안 바꿈) | 알림이 있어도 `status`는 그대로 |
+| 3 | 되묻기 → 대답으로 빠진 칸 채움 | `ok11`의 앞 단계 | `ok10`(`kind: new`, `changes`에 `add` 하나) | `clarify.about` ∈ `missing`이 아니면 형식 오류 처리 |
+| 4 | 안내 중 바꾸기 (값 있음 / 값 없음) | — | `ok04`(`set` + `before`) · `ok07`(새 값 없음 → `clarify`, `changes: []`) | `changes` ≠ 실제 차이면 `SCHEMA_INVALID`처럼 다시 1번 |
+| 5 | 안내 밖 요청 — 단계별 | idle `fail05`(STOP) · 되묻는 중 `ok11`(ASK + 알림) · 안내 중 `ok10`(GUIDE + 알림) | idle `ok06` · 안내 중 `ok08`(goal 그대로) | 안내 중엔 세션 목표 · 단계가 안 바뀜 |
+| 6 | 해석이 늦음 → WAIT → 다시 묻기 → 결과 / 포기 | `fail09` → `fail10` · 또는 `fail11` | — | **`WAITING`을 여러 번 보내도 AI 호출 수가 늘지 않음** · 15초 마감은 첫 요청부터 · 마감 전에 끝난 결과는 늦게 물어도 줌 |
+| 7 | AI 서비스 내부 오류 | `fail11`(ASK + `AI_RETRY_EXHAUSTED`) | `fail07`(500 `INTERNAL_ERROR`, 토큰 null) | `INTERNAL_ERROR`는 다시 안 부름 + 경보. `UPSTREAM_ERROR`와 구분 |
+| 8 | [그만] → 안내 끝 | `ok12`(`USER_STOP`) | — | 진행 중 AI 작업 취소 · 그 뒤 온 결과 버림 · 같은 세션 `intent`는 404 |
+
+## 일부러 틀린 예시 (검사가 잡아야 통과)
+| 파일 | 무엇이 틀렸나 | 누가 잡나 |
+|---|---|---|
+| `korail/bad01` | `WAITING`인데 `utteranceId` 없음 | `check_examples.py`(모양) |
+| `korail-ai/bad01` | `set`인데 `before` 없음 | 모양 |
+| `korail-ai/bad02` | `out_of_scope.reason`에 알림 전용 `one_at_a_time` | 모양 |
+| `korail-ai/bad03` | `TAP`인데 `scroll` 객체 | 모양 |
+| `korail-ai/bad04` | 안내 중 안내 밖인데 `goal`을 지움 | `check_semantics.py`(뜻) S3 |
+| `korail-ai/bad05` | 후보에 없는 번호를 고름 | 뜻 S7 |
+| `korail-ai/bad06` | `clarify.about`이 `missing`에 없음 | 뜻 S1 |
+| `korail-ai/bad07` | `changes.before`가 입력 `goal`과 다름 | 뜻 S5 |

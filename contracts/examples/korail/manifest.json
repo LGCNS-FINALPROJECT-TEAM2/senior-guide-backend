@@ -147,13 +147,13 @@
     "file": "fail05-intent-out-of-scope.request.json",
     "operationId": "guideIntent",
     "kind": "request",
-    "note": "지원 안 하는 카테고리"
+    "note": "목표 없을 때(idle) 지원 안 하는 요청"
   },
   {
     "file": "fail05-intent-out-of-scope.response.json",
     "operationId": "guideIntent",
     "kind": "response",
-    "note": "범위 밖 — 안내 끝, 폰은 end(OUT_OF_SCOPE)",
+    "note": "idle에서만 STOP + OUT_OF_SCOPE — 안내 끝, 폰은 end(OUT_OF_SCOPE)",
     "httpStatus": 200
   },
   {
@@ -176,5 +176,78 @@
     "kind": "response",
     "note": "서버 재시작 · 30분 만료 → intent부터 다시",
     "httpStatus": 404
+  },
+  {
+    "file": "fail09-intent-wait.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "ok02 요청의 해석이 8초 넘음 — 폰은 3초 뒤 같은 utteranceId로 다시"
+  },
+  {
+    "file": "fail10-intent-waiting.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "WAIT 뒤 같은 발언 다시 묻기 (input 없음, 새 requestId, 마감 15초는 그대로)"
+  },
+  {
+    "file": "fail10-intent-waiting.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "새 AI 호출 없이 진행 중이던 해석 결과"
+  },
+  {
+    "file": "fail11-intent-give-up.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "15초 마감까지 해석 못 함 — ASK + AI_RETRY_EXHAUSTED(다시 말해 달라). WAIT 되풀이 안 함"
+  },
+  {
+    "file": "ok10-intent-oos-guiding.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "안내 중 「글자 크게 해 줘」(폰 설정)"
+  },
+  {
+    "file": "ok10-intent-oos-guiding.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "GUIDE(target 없음) + notices — 알림 읽고 지금 화면으로 next, 목표 그대로"
+  },
+  {
+    "file": "ok11-intent-oos-clarifying.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "날짜를 되묻는 중 「결제도 해 줘」"
+  },
+  {
+    "file": "ok11-intent-oos-clarifying.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "같은 질문 다시 + notices(PAYMENT_OR_AUTH)"
+  },
+  {
+    "file": "ok12-end-user-stop.request.json",
+    "operationId": "guideEnd",
+    "kind": "request",
+    "note": "[그만] — 진행 중 AI 작업 취소 · 늦은 결과 버림"
+  },
+  {
+    "file": "ok12-end-user-stop.response.json",
+    "operationId": "guideEnd",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "안내 끝 ≠ 예매 취소"
+  },
+  {
+    "file": "bad01-intent-waiting-no-utterance.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀린 예시: WAITING인데 utteranceId 없음 → 어느 작업을 묻는지 모름"
   }
 ]

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.4.0
+  version: 0.5.0
   summary: 안내 시작 · 다음 버튼 · 결과 알리기 · 끝 (중간 발표 범위)
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -28,30 +28,43 @@ info:
     | 값 | 앱이 할 일 |
     |---|---|
     | `GUIDE` | `target` 칸을 강조하고 `say`를 읽어 줌. **누르는 건 어르신**. `target`이 없으면 지금 화면으로 `next` |
-    | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄 |
+    | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄. `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶 |
     | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌 |
-    | `WAIT` | 「잠깐만요」. **`retryAfterMs` 뒤 같은 화면으로 다시 `next`**(`stuck: WAITING`, 같은 `snapshotId`, 새 `requestId`). 화면이 바뀌면 바로 새 `next` |
-    | `STOP` | 「여기부터는 직접 해 주세요」, 강조 멈춤. `reason`이 `RISK_SCREEN`이면 **세션은 이어짐** — 화면이 바뀌면 다시 `next`. 그 밖의 `reason`이면 안내 끝 → `end` |
+    | `WAIT` | 「잠깐만요」. **`retryAfterMs` 뒤 같은 것을 다시 물음** — `next`는 같은 `snapshotId` + `stuck: WAITING`, `intent`는 같은 `utteranceId` + `stuck: WAITING`(둘 다 새 `requestId`). 화면이 바뀌면 바로 새 `next` |
+    | `STOP` | 「여기부터는 직접 해 주세요」, 강조 멈춤. `reason`이 `RISK_SCREEN`이면 **세션은 이어짐** — 화면이 바뀌면 다시 `next`. `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`) |
     | `DONE` | 「다 됐어요」 표시 → `end`(`COMPLETED` 또는 `USER_STOP`) |
+
+    **`notices`(알림)**: `intent` 응답에 올 수 있어요. 이번 말 중 **처리하지 않은 부분**(예: 「글자 크기 키워 줘」는 폰 설정이라 못 도움 · 여러 일을 한 번에 말해 하나만 먼저 함)을 `text` 그대로 읽어 주고, **하던 안내는 그대로 이어가요.** `status`를 바꾸지 않아요.
+
+    **안내 밖 요청은 진행 단계에 따라 달라요** (C2 `/ai/v1/intent` 표와 같음)
+    | 언제 | 응답 | 앱이 할 일 |
+    |---|---|---|
+    | 아직 목표 없음 | `STOP` + `OUT_OF_SCOPE` | 「그건 도와드리기 어려워요」 → `end` |
+    | 되묻는 중 | `ASK`(같은 질문 다시) + `notices` | 알림을 읽고 같은 질문을 다시 |
+    | 안내 중 | `GUIDE`(`target` 없음) + `notices` | 알림을 읽고 **지금 화면으로 `next`**(하던 안내 이어 감) |
+    | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 `STOP` + `RISK_SCREEN`이라 다른 일 | — |
 
     **코레일 기준 멈춤 · 끝**: 「예매」 · 로그인 · 인증 · 결제 화면 = `STOP` + `RISK_SCREEN`(세션 유지, 어르신이 직접) → **결제 완료 화면 = `DONE`**.
 
     ## 시간 (모두 서버 · 앱 설정값, 12/9 측정 뒤 고침)
+    **판단 작업 하나** = `next`는 같은 화면(`snapshotId`) 판단 하나, `intent`는 어르신 발언 하나(`utteranceId`)의 해석. 시간은 작업마다 따로 세요.
     | 값 | 처음 값 | 뜻 |
     |---|---|---|
-    | 서버 판단 예산 | 8초 | 넘으면 `WAIT` + `AI_TIMEOUT`. AI 호출은 화면이 그대로면 끊지 않음 |
+    | 응답 예산 | 8초 | 이 안에 답이 없으면 `WAIT` + `AI_TIMEOUT`(= **폰을 더 붙잡지 않고 일단 돌려보냄**. 서버의 AI 호출은 끊지 않고 계속) |
     | 폰 기다림 | 10초 | 서버 응답이 이보다 늦으면 폰이 끊고 「잠시 문제가 있어요」 |
-    | `WAIT` 뒤 다시 묻기 | 3초(`retryAfterMs`) | 같은 화면 `stuck: WAITING` |
-    | 같은 화면 포기 | 15초 | 같은 `snapshotId`로 처음 물은 뒤 15초 → `PICK_BY_USER` + `AI_RETRY_EXHAUSTED` |
-    | 같은 화면 그대로 | 45초 | 어르신이 아무것도 안 누르면 `stuck: TIMEOUT`으로 다시 물음 |
+    | `WAIT` 뒤 다시 묻기 | 3초(`retryAfterMs`) | 같은 작업을 `stuck: WAITING`으로 |
+    | 전체 마감 | 15초 | 서버가 **작업을 처음 받은 때부터**. 다시 하기 · `AI_BUSY` 뒤 자리 잡기 · `WAITING` 재조회를 **모두 포함**(재조회가 마감을 새로 시작하지 않음). 넘으면 `next`는 `PICK_BY_USER`, `intent`는 `ASK`(둘 다 `AI_RETRY_EXHAUSTED`) |
+    | 같은 화면 그대로 | 45초 | 어르신이 아무것도 안 누르면 `stuck: TIMEOUT`으로 다시 물음(새 작업) |
     | 세션 만료 | 30분 | 요청이 없으면 서버가 지움 → `404 SESSION_NOT_FOUND` |
 
     ## WAIT 뒤 동작 (서버)
-    - `stuck: WAITING` 요청은 **새 AI 호출을 만들지 않아요.** 진행 중인 호출의 답(늦은 답 포함)이 와 있으면 그걸 주고, 아직이면 다시 `WAIT`
-    - 예외: 앞 요청이 AI 동시 호출 한도(칸막이) 때문에 호출을 **시작도 못 했으면**(`AI_BUSY`) 이번에 한 번 더 자리를 잡아 봐요
-    - 새 AI 호출은 화면이 바뀌었을 때(`NONE`) · 어르신이 [다시 해 볼게요] · 「안 돼요」(`USER`) · 45초(`TIMEOUT`)일 때만
-    - 화면이 바뀌면 이전 화면의 AI 호출은 취소하고 늦은 답은 버려요(409 또는 표시 안 함)
+    - `stuck: WAITING` 요청은 **새 AI 호출을 만들지 않아요.** 같은 작업의 결과가 있으면 그걸 주고, 아직이면 다시 `WAIT`
+    - **마감 전에 검사까지 끝난 결과**는 폰이 마감 뒤에 물어도 줘요. 마감까지 안 끝난 작업은 닫고, 그 뒤 온 AI 답은 버려요
+    - 예외: 앞 요청이 AI 동시 호출 한도(칸막이) 때문에 호출을 **시작도 못 했으면**(`AI_BUSY`) 이번에 한 번 더 자리를 잡아 봐요(마감은 그대로)
+    - 서버의 AI 다시 부르기는 **작업 하나에 최대 1번**(원인별, 마감 안에서만). 최종 실패 뒤엔 `WAIT`을 되풀이하지 않아요
+    - 새 작업은 화면이 바뀌었을 때(`NONE`) · 어르신이 [다시 해 볼게요] · 「안 돼요」(`USER`) · 45초(`TIMEOUT`) · **새 발언(새 `utteranceId`)**일 때만
+    - 화면이 바뀌거나 `end`가 오면 이전 작업의 AI 호출은 취소하고, 이미 끝난 결과라도 보여 주지 않아요(409 또는 표시 안 함)
 servers:
   - url: http://localhost:8080
     description: 개발(Compose)
@@ -97,10 +110,12 @@ paths:
       summary: 시작 — 목표 말하기 · 되묻기 대답 · 안내 중 말 바꾸기
       description: |
         - 첫 요청은 `sessionId: null` → 서버가 만들어 돌려줌
+        - **어르신 발언 하나마다 폰이 `utteranceId`를 새로 만들어요.** 같은 발언을 다시 묻는(`WAIT` 뒤) 요청은 같은 `utteranceId` + `stuck: WAITING`이고 `input`을 안 보내도 돼요
         - `input.type: BUTTON`(네 · 아니요 · 고르기)은 **AI를 부르지 않고** 서버가 처리
         - 되묻기 횟수는 서버가 셈. 같은 목표에서 3번(설정값)을 넘으면 `PICK_BY_USER` + `CLARIFY_LIMIT`
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
-        - 지원 앱 카테고리(메신저 · 교통 예매 · 음식 주문) 밖이면 `STOP` + `OUT_OF_SCOPE`
+        - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
+        - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
       requestBody:
         required: true
         content:
@@ -179,6 +194,10 @@ paths:
       description: |
         `DONE`을 받은 뒤 · [그만] 버튼 · 앱을 떠나 돌아오지 않을 때 불러요. 서버는 세션을 닫고 결과를 기록해요.
         **여러 번 불러도 같은 결과**(이미 끝났거나 만료된 세션도 200). 그래서 폰은 응답을 못 받았으면 한 번 더 불러도 돼요.
+
+        - `end`를 받으면 서버는 그 세션의 **진행 중인 AI 작업을 취소하고, 늦게 온 결과는 버려요**(어떤 `endType`이든)
+        - **안내를 끝내는 것 ≠ 예매 · 주문을 취소하는 것.** 어르신이 이미 직접 끝낸 예매 · 결제는 그대로예요. 서버는 다른 앱의 결과를 바꾸지 않아요
+        - 끝난 뒤 같은 `sessionId`로 `intent` · `next`가 오면 `404 SESSION_NOT_FOUND`
       requestBody:
         required: true
         content:
@@ -257,15 +276,15 @@ components:
       description: |
         | 값 | 같이 오는 `status` | 뜻 |
         |---|---|---|
-        | `AI_TIMEOUT` | WAIT | AI가 8초 안에 답 안 함(호출은 계속) |
+        | `AI_TIMEOUT` | WAIT | 응답 예산 8초 안에 답이 안 나와 **폰을 일단 돌려보냄**(서버의 AI 호출은 계속). C2 `MODEL_TIMEOUT`(AI 처리 한도)과 다른 뜻 |
         | `AI_BUSY` | WAIT | AI 동시 호출 한도(칸막이)가 꽉 참 — 실패 처리 F12 |
         | `LOADING` | WAIT | 화면 로딩 중 |
-        | `AI_RETRY_EXHAUSTED` | PICK_BY_USER | 같은 화면 15초 동안 답 없음 → 직접 고르기 + [다시 해 볼게요] |
+        | `AI_RETRY_EXHAUSTED` | PICK_BY_USER · ASK | 작업 15초 마감까지 답 없음. `next`면 직접 고르기 + [다시 해 볼게요], `intent`면 「다시 한 번 말씀해 주세요」 |
         | `AI_UNAVAILABLE` | PICK_BY_USER | AI가 계속 실패해 잠시 안 부름(회로 차단) |
         | `AI_UNSURE` | PICK_BY_USER | AI 답이 검사를 못 넘음 · 확신 낮음 |
         | `CLARIFY_LIMIT` | PICK_BY_USER | 되묻기 상한 넘음 |
         | `RISK_SCREEN` | STOP | 예매 · 결제 · 로그인 · 인증 화면(세션 유지) |
-        | `OUT_OF_SCOPE` | STOP | 돕지 않는 요청 · 지원 안 하는 앱(안내 끝) |
+        | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
       enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED]
     Goal:
@@ -310,7 +329,7 @@ components:
     # ---------- intent ----------
     IntentRequest:
       type: object
-      required: [sessionId, requestId, input]
+      required: [sessionId, requestId, utteranceId]
       properties:
         sessionId:
           description: 첫 요청은 null, 그다음은 받은 값
@@ -318,11 +337,28 @@ components:
             - { $ref: '#/components/schemas/SessionId' }
             - { type: 'null' }
         requestId: { $ref: '#/components/schemas/RequestId' }
+        utteranceId:
+          type: string
+          description: 어르신 발언(버튼 누름 포함) 하나마다 폰이 만든 번호(UUID 권장). `WAIT` 뒤 다시 물을 땐 같은 값 — 판단 작업 하나를 가리킴
+          minLength: 1
+          maxLength: 64
+        stuck:
+          type: string
+          enum: [NONE, WAITING]
+          default: NONE
+          description: '`NONE` 새 발언(기본) · `WAITING` `WAIT` 뒤 같은 발언의 결과를 다시 물음(새 AI 호출 안 함)'
         input: { $ref: '#/components/schemas/IntentInput' }
         installedApps:
           type: array
           description: 지원 앱 중 깔린 것의 패키지 이름
           items: { type: string }
+      if:
+        properties: { stuck: { const: WAITING } }
+        required: [stuck]
+      then:
+        properties: { sessionId: { $ref: '#/components/schemas/SessionId' } }
+      else:
+        required: [input]
     IntentInput:
       type: object
       required: [type]
@@ -343,11 +379,20 @@ components:
           then: { required: [value] }
     IntentResponse:
       type: object
-      required: [sessionId, requestId, status]
+      required: [sessionId, requestId, utteranceId, status]
       properties:
         sessionId: { $ref: '#/components/schemas/SessionId' }
         requestId: { $ref: '#/components/schemas/RequestId' }
+        utteranceId:
+          type: string
+          description: 요청의 `utteranceId` 그대로. 폰은 지금 기다리는 발언과 다르면 표시하지 않음
         status: { $ref: '#/components/schemas/Status' }
+        notices:
+          type: array
+          description: 이번 말 중 처리하지 않은 부분. 읽어 주고 하던 안내는 이어감(`status`를 바꾸지 않음)
+          maxItems: 5
+          items: { $ref: '#/components/schemas/Notice' }
+        retryAfterMs: { type: integer, minimum: 0, description: WAIT일 때 같은 `utteranceId`로 다시 물을 때까지 (처음 값 3000) }
         ask: { $ref: '#/components/schemas/Ask' }
         app:
           type: object
@@ -364,8 +409,27 @@ components:
           then: { required: [ask] }
         - if: { properties: { status: { const: OPEN_APP } } }
           then: { required: [app] }
-        - if: { properties: { status: { enum: [STOP, PICK_BY_USER, WAIT] } } }
+        - if: { properties: { status: { enum: [STOP, PICK_BY_USER] } } }
           then: { required: [reason] }
+        - if: { properties: { status: { const: WAIT } } }
+          then: { required: [reason, retryAfterMs] }
+        - if: { properties: { status: { const: GUIDE } } }
+          then:
+            description: intent의 GUIDE는 안내 중 안내 밖 요청을 알리고 이어가는 경우뿐 → notices 필수
+            required: [notices]
+            properties: { notices: { minItems: 1 } }
+    Notice:
+      type: object
+      description: 처리하지 않은 부분 하나. 서버가 C2 `notices`를 받아 어르신 말투로 바꿔 넣음
+      required: [reason, text]
+      properties:
+        reason:
+          type: string
+          enum: [UNSUPPORTED_APP, UNSUPPORTED_TASK, PAYMENT_OR_AUTH, DEVICE_SETTING, ONE_AT_A_TIME]
+          description: |
+            `UNSUPPORTED_APP` 지원 안 하는 앱 · `UNSUPPORTED_TASK` 지원 앱의 안 하는 일 · `PAYMENT_OR_AUTH` 결제 · 인증 대신 해 달라 ·
+            `DEVICE_SETTING` 폰 설정 · `ONE_AT_A_TIME` 여러 일 중 이번에 안 한 나머지(다음에 다시 말해 달라)
+        text: { type: string, maxLength: 200, description: 읽어 줄 말 }
     Ask:
       type: object
       required: [type, text]

@@ -1,0 +1,35 @@
+{
+  "kind": "modify",
+  "status": "clarify",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [
+    "date"
+  ],
+  "clarify": {
+    "about": "passengers",
+    "question": "며칠로 바꿀까요?",
+    "options": []
+  },
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": null,
+  "meta": {
+    "latency_ms": 1500,
+    "input_tokens": 2200,
+    "output_tokens": 110,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

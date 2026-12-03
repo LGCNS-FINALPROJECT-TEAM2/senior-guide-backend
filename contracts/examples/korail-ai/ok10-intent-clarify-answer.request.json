@@ -1,0 +1,17 @@
+{
+  "text": "모레",
+  "today": "2026-12-03",
+  "phase": "clarifying",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "passengers": 2
+    }
+  },
+  "asked": "date",
+  "step": null
+}

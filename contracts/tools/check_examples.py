@@ -3,6 +3,8 @@
 쓰는 법: python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/korail
 - 계약은 「모르는 칸은 무시」라 additionalProperties를 열어 두지만, 예시는 오타를 잡으려고 **엄격 모드**로 검사해요
   (속성이 정해진 객체에 additionalProperties: false를 붙여서)
+- manifest에 `"expect": "schema_fail"`이면 **일부러 틀린 예시** — 검사가 잡아야 통과(못 잡으면 FAIL)
+  (`"expect": "semantic_fail"`은 모양은 맞고 뜻이 틀린 예시 — 여기선 모양이 맞아야 통과, 뜻은 check_semantics.py)
 - 필요: pip install pyyaml jsonschema
 """
 import copy
@@ -77,13 +79,22 @@ def main(contract, ex_dir):
             root.update(schema_ref)
         data = json.loads((ex_dir / name).read_text(encoding="utf-8"))
         errors = sorted(Draft202012Validator(root).iter_errors(data), key=lambda e: list(e.path))
+        tag = f"[{where} {kind}{' ' + str(m.get('httpStatus')) if kind == 'response' else ''}]"
+        if m.get("expect") == "schema_fail":
+            if errors:
+                first = "/".join(map(str, errors[0].path)) or "(맨 위)"
+                print(f"ok   {name} {tag} 틀린 예시를 잡음 → {first}: {errors[0].message[:80]}")
+            else:
+                fails += 1
+                print(f"FAIL {name} {tag} 틀린 예시인데 검사가 못 잡음")
+            continue
         if errors:
             fails += 1
             for e in errors:
                 loc = "/".join(map(str, e.path)) or "(맨 위)"
                 print(f"FAIL {name} [{where} {kind}] {loc}: {e.message}")
         else:
-            print(f"ok   {name} [{where} {kind}{' ' + str(m.get('httpStatus')) if kind == 'response' else ''}]")
+            print(f"ok   {name} {tag}")
     print(f"\n{len(manifest)}개 중 실패 {fails}")
     return 1 if fails else 0
 

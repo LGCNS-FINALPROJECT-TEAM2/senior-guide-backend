@@ -5,8 +5,20 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C1 앱 ↔ 서버 | 0.5.0 | 2026-12-03 | 준우님 PR #9 리뷰 반영: intent 다시 묻기 · 안내 밖 단계별 · 시간 정책 · end 뜻. 아래 「C1 0.5.0」 | 김우석 | 송석주 (대기) |
+| C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C1 0.5.0: 0.4.0에서 바뀐 점 (준우님 리뷰 2 · 8 · 9번이 C1에 닿는 부분)
+1. **intent에 `utteranceId`(필수)** — 어르신 발언 하나 = 판단 작업 하나. 폰이 발언마다 만듦. 응답에도 그대로 돌려줘서 폰이 지금 기다리는 발언이 아니면 표시 안 함
+2. **intent도 `WAIT` 뒤 다시 묻기**: 요청 `stuck: WAITING`(같은 `utteranceId`, `input` 없어도 됨) · 응답 `WAIT`이면 `reason` + `retryAfterMs` 필수. 새 AI 호출 안 함
+3. **intent 최종 실패 = `ASK` + `AI_RETRY_EXHAUSTED`**(「다시 한 번 말씀해 주세요」). `next`는 그대로 `PICK_BY_USER`
+4. **시간 정책을 「작업」 기준으로**: 15초 전체 마감은 작업을 처음 받은 때부터, 다시 하기 · 자리 잡기 · `WAITING` 재조회 모두 포함. 마감 전에 끝난 결과는 늦게 물어도 줌, 화면이 바뀌거나 `end`면 버림. `AI_TIMEOUT` = 「폰을 일단 돌려보냄」(C2 `MODEL_TIMEOUT`과 다름)
+5. **안내 밖 요청은 단계별**: 목표 없음 → `STOP` + `OUT_OF_SCOPE` / 되묻는 중 → 같은 질문 + `notices` / 안내 중 → `GUIDE`(target 없음) + `notices` → 폰은 지금 화면으로 `next` ⚠ **석주님 확인**(앱 동작이 바뀜)
+6. **`notices` 칸 새로**(`reason` 5개 대문자 + 읽어 줄 `text`). `status`를 바꾸지 않음
+7. **`end` 뜻**: 어떤 `endType`이든 진행 중 AI 작업 취소 · 늦은 결과 버림. **안내 끝 ≠ 예매 · 주문 취소**. 끝난 세션의 `intent` · `next`는 404
+8. ⚠ `utteranceId` 필수는 0.4.0 기준으론 깨지는 변경이지만 **아직 머지 전 초안이라 `/v2` 없이** 판만 올림
 
 ## C1 0.4.0: v0.3에서 바뀐 점 (석주님 리뷰 때 이것만 보시면 돼요)
 1. **`POST /v1/guide/end` 새로**(로드맵 C1 「끝」): `endType` = `COMPLETED` · `USER_STOP` · `LEFT_APP` · `OUT_OF_SCOPE`. 여러 번 불러도 같은 결과(이미 끝난 세션도 200 + `alreadyEnded: true`)
@@ -31,3 +43,18 @@
 9. **`out_of_scope.reason` 값 5개는 제안**(`unsupported_app` · `unsupported_task` · `payment_or_auth` · `device_setting` · `one_at_a_time`): AI-02 미확정 2 · 12/4 ADR 지원 앱 카테고리에서 확정
 10. `goal.version`은 null 허용(AI-02 미확정 10이 정해질 때까지)
 11. (12/3 고침) 기준 문서를 **AI-02 v1.0**(준우님 12/2 #필기방)으로 바꿈. v0.4와 입출력 칸 · 규칙 · 예시는 같고 판 번호 · 「가안 → 초안」만 다름(글자 비교로 확인)
+
+## C2 0.2.0: 0.1.0에서 바뀐 점 (준우님 PR #9 리뷰 10개)
+| # | 리뷰 | 고친 것 |
+|---|---|---|
+| 1 | slot 정책 | `book_ticket` 필수 `departure` · `arrival` · `date`, 선택 `time`(HH:MM) · `passengers`(1 이상 정수). 타입 검사는 `check_semantics.py` S6 |
+| 2 | 안내 밖 단계별 | `/intent` 설명에 표: idle → STOP / clarifying → 같은 질문 + 알림 / guiding → 목표 그대로 + 알림. 세션 안 바꿈 · 대안 앱으로 저절로 안 바꿈. `payment_or_auth` = 「결제를 대신 해 달라」(결제 화면에 닿은 것과 다름) |
+| 3 | 안내 밖 이유 · 알림 이유 | `OutOfScope.reason` 4개 / `Notice.reason` 5개(`one_at_a_time`은 알림 전용) 로 나눔 + 겹칠 때 우선순위 |
+| 4 | `changes` op별 필수 | `add` → `value` · `set` → `value` + `before` · `remove` → `before` |
+| 5 | 상태 검사 · 뜻 검사 · 책임 | phase별 입력 조건 · status별 출력 조건(ready + add/modify면 changes 1개 이상 등) · 「누구 잘못인가」 표 · 모양으로 못 잡는 규칙 S1 ~ S7은 `tools/check_semantics.py` |
+| 6 | 오류 코드 | 10개 + **500 `INTERNAL_ERROR`**(AI 서비스 코드 예외, 다시 안 함). 모델 API 오류는 HTTP 숫자 + 내용으로 나눔(비용 한도 429 → `UPSTREAM_CONFIG`) |
+| 7 | 재시도 · meta | 헤더 **`X-Job-Id`**(작업 하나, 다시 해도 같음) · **`X-Attempt`**. 서버의 모델 다시 부르기는 작업당 최대 1번, `AI_BUSY` 자리 잡기는 따로. `retryable`은 「해도 됨」이지 「하라」가 아님. **`meta`는 호출 1건 기준**(AI-02의 「다시 한 것까지 합산」을 바꿈 ⚠ 준우님 확인), 모르면 토큰 null |
+| 8 | 시간 정책 | 「시간」 표: 작업 15초 마감(`X-Timeout-Ms` = 남은 시간, 최대 15000) · 8초 WAIT · `AI_TIMEOUT` ≠ `MODEL_TIMEOUT` · 마감 전 결과 · 최종 실패 뒤. intent 다시 묻기는 C1 0.5.0 `utteranceId` |
+| 9 | 끝 뜻 | C1 0.5.0 7번(`end_at` 칸은 안 만듦 — 서버가 `end` 받은 시각을 씀) |
+| 10 | 예시 · 검사 | 새 예시 C2 정상 8개(4쌍) · 실패 1 · 틀린 예시 7, C1 정상 6개(3쌍) · 실패 4 · 틀린 예시 1. `examples/scenarios.md` 확인 장면 8개. `check_examples.py`에 `expect: schema_fail`, 새 `check_semantics.py` |
+
