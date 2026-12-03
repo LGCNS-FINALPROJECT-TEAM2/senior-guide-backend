@@ -5,6 +5,12 @@
 
 Java 21, Spring Boot 3.5의 MVC와 가상 스레드를 사용합니다. Gradle 프로젝트는 `guide-service`, `account-service`, `ops-service`이며 서비스별 Dockerfile로 이미지를 따로 빌드합니다.
 
+Java 21이 설치된 PC에서는 PR을 올리기 전에 저장소 루트에서 빌드를 확인합니다.
+
+```sh
+./gradlew build
+```
+
 Docker와 Compose가 있는 PC에서 저장소 루트의 예시 설정을 복사한 다음 세 서버를 띄웁니다.
 
 ```sh
