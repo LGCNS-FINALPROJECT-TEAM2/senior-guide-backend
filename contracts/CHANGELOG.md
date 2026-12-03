@@ -7,12 +7,30 @@
 |---|---|---|---|---|---|
 | C3 커넥톰 | 0.1.0 | 2026-12-03 | 첫 지도 파일 모양(`c3-connectome.schema.json`) · 내려받기 API(`c3-maps.openapi.yaml`: 지원 앱 목록 · 앱별 지도 · ETag 304) · 코레일 예시 지도(설명용) · 뜻 검사 M1 ~ M7(`tools/check_map.py`) · 화면 위험 등급 NONE · CONFIRM(말하고 확인 뒤 짚기) · STOP. 이유는 docs/ADR-05 | 김우석 | 박준우 · 송석주 (대기) |
 | C4 공통 | 0.1.0 | 2026-12-03 | 첫 공통 파일: 상태 · 이유 · C1 HTTP 오류 · C2 오류 → C1 응답 짝 · 시간 한도 · 민감 화면(짚기 정책: 그냥 · 확인 뒤 · 칸만 · 안 짚음). C1 · C2 값은 `tools/check_common.py`로 C4와 같은지 검사 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
+| C1 앱 ↔ 서버 | 0.7.0 | 2026-12-03 | ⚠ 깨지는 변경 3개(인증 주소 · STOP 뜻 · 새 상태 `CONFIRM`): 카카오 로그인 필수 · 확인 뒤 짚기 · STOP은 못 읽는 보안 화면만 · 입력 칸 `filled`. 아래 「C1 0.7.0」 | 김우석 | 송석주 (대기) |
+| C4 공통 | 0.1.0 (값 더함) | 2026-12-03 | C1 0.7.0에 맞춰 값 목록에만 더함: `status` + `CONFIRM` · `reason` + `CONFIRM_CHANGED` · `USER_DECLINED` · `c1_errors` + 401 `KAKAO_AUTH_FAILED` · `REFRESH_INVALID`. 다른 내용은 그대로(판 번호를 올릴지는 우석님) | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.6.0 | 2026-12-03 | 석주님 「C1 백엔드 협의사항」(12/3) 3 · 4번: GUIDE는 target · scroll 중 정확히 하나 · feedback `relatedRequestId`(필수) · 다시 보내기는 같은 requestId(서버가 중복 처리 안 함). 아래 「C1 0.6.0」 | 김우석 | 송석주 (대기) |
 | C1 앱 ↔ 서버 | 0.5.0 | 2026-12-03 | 준우님 PR #9 리뷰 반영: intent 다시 묻기 · 안내 밖 단계별 · 시간 정책 · end 뜻. 아래 「C1 0.5.0」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.2.1 | 2026-12-03 | 준우님 PR #9 2차 리뷰: 목록 slot 변경 검사 · 같은 slot 여러 변경 검사(모양은 그대로). 아래 「C2 0.2.1」 | 김우석 | 박준우 (대기) |
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C1 0.7.0: 0.6.0에서 바뀐 점 (12/3 밤 팀 확정 · 우진님 인프라 리뷰)
+아직 머지 전 초안이라 `/v2` 없이 판만 올려요. ⚠ = 깨지는 변경
+1. ⚠ **인증 주소**: `POST /v1/auth/device`(기기 출입증) 지움 → **`POST /v1/auth/kakao`**(② 계정 서비스, 요청 `kakaoAccessToken` · `appVersion` → 응답 `accountId` · `accessToken` · `refreshToken` · `expiresIn`) · **`POST /v1/auth/refresh`**(요청 `refreshToken` → 새 `accessToken` + 새 `refreshToken`, 쓸 때마다 바꾸고 옛것 폐기). 두 주소만 출입증 없이 부름. 기간(추천 1시간 · 30일)은 미확정이라 `expiresIn`만
+2. **오류 코드 2개 새로**: 401 `KAKAO_AUTH_FAILED`(카카오 토큰 확인 실패) · 401 `REFRESH_INVALID`(새로 받기 표 만료 · 이미 씀) → 둘 다 카카오 로그인부터 다시. 카카오 장애는 503 `SERVER_BUSY`(다시 해도 됨)
+3. **401 `AUTH_EXPIRED` 뒤**: refresh → **같은 `requestId`로 같은 동작 다시**. `fail06` 설명 고침
+4. ⚠ **새 상태 `CONFIRM`(확인 뒤 짚기, `next`에서만)**: `target`(아직 강조 안 함) + `confirm`{`confirmId` · `say` · `kind`(`PAY` · `ORDER` · `BOOK` · `AGREE` · `TRANSFER` · `LOGIN`) · `amount`? · `recipient`?(TRANSFER면 둘 다 필수) · `expiresInMs`?}. intent 응답은 `CONFIRM` 못 씀(스키마로 막음)
+5. **`next` 요청 `confirmation`{`confirmId`, `answer`: `YES` · `NO`}**: 대답을 들은 뒤 지금 화면을 다시 읽어 새 `snapshotId` · 새 `requestId`로
+6. **「네」 뒤 대조**: 서버가 확인 때 기억한 대상 칸 글자 · 역할 · 금액 · 받는 사람 · 화면 지문이 지금 화면과 모두 같을 때만 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` / 다르면 다시 `CONFIRM`(새 `confirmId`) + 새 이유 **`CONFIRM_CHANGED`** / `NO`면 `STOP` + 새 이유 **`USER_DECLINED`**(세션 유지) / `confirmId` 없음 · 이미 씀 · 만료(2분)면 처음처럼 `CONFIRM`(이유 없음)
+7. **짚기 단계는 `source`와 상관없이**(`MAP` · `AI` · `RULE`): 지도에서 찾은 버튼도 AI와 똑같이 검사(우진님 리뷰). 설명에 C4 `tap_policy` ↔ C1 응답 표
+8. **GUIDE에 `tapPolicy`**(`GUIDE` · `CONFIRM_THEN_GUIDE` · `SELF_INPUT`, 기본 `GUIDE`) · `confirmedId`. 이름은 C4 `tap_policy` 키와 같게(`check_common.py`가 대조). `SELF_INPUT` = 비밀번호 · 카드 번호 · 인증번호 칸만 짚고 앱이 자동완성 · 지문
+9. ⚠ **`STOP` + `RISK_SCREEN` 뜻 좁힘**: 「예매 · 결제 · 로그인 · 인증 화면」 → **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면). 예매 · 결제 · 로그인은 `CONFIRM`. 0.4.0 3번을 바꿈
+10. **입력 칸 `Element.filled`**(선택): 로그인 · 결제 화면 입력 칸 · 비밀번호 · 카드 · 인증번호 칸은 값 대신 이것만, 보내면 `text`는 null(스키마로 막음). 칸 이름(힌트)은 `desc`에
+11. 시간 표에 「확인 유효 2분」(설정값)
+12. 예시: `ok01-auth` → `ok01-auth-kakao` · 새 `ok13-auth-refresh` · `ok07-next-reserve`를 STOP → **CONFIRM(BOOK, source MAP)** · 새 `ok14-next-reserve-yes` · `ok15-next-login-password`(SELF_INPUT · filled) · `ok16-next-pay-confirm`(PAY 28,600원, source AI) · `ok17-next-pay-yes` · `fail12-next-pay-changed`(57,200원 → CONFIRM_CHANGED) · `fail13-next-pay-no`(USER_DECLINED) · `fail14-next-secure-screen`(RISK_SCREEN) · `fail15-auth-kakao-failed` · `fail16-auth-refresh-invalid` · 틀린 예시 `bad04`(CONFIRM인데 confirm 없음) · `bad05`(filled + text 값). `ok08` requestId만 뒤로. 토큰 값은 모두 `fake-...`
+13. ⚠ 석주님 확인: 폰 지도로 안내하다 확인 뒤 짚기 칸(C3 `risk: CONFIRM`)에 닿으면 **강조 전에 서버 `next`를 불러** `CONFIRM`을 받기로 적음(폰 혼자 확인하지 않음 — 금액 · 받는 사람 대조를 서버 한 곳에서)
 
 ## C1 0.6.0: 0.5.0에서 바뀐 점 (석주님 C1 협의사항 12/3)
 1. **GUIDE면 값이 있는 `target` 또는 `scroll` 중 정확히 하나**(둘 다 null · 둘 다 값이면 틀림). 앞은 키만 있으면 null이어도 통과했음. 틀린 예시 `bad02`

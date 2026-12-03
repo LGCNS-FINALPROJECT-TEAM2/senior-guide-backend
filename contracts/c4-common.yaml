@@ -32,11 +32,11 @@ headers:
   X-Timeout-Ms: { where: C2 요청, meaning: 이 호출에 쓸 수 있는 최대 시간. 넘으면 AI가 504 MODEL_TIMEOUT, max: 15000 }
 
 # 3. 결과 상태 (C1 `status`) ----------------------------------------------------
-status: [GUIDE, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
+status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
 
 # 4. 이유 (C1 `reason`) ----------------------------------------------------------
 reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
-         CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED]
+         CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED]
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
 # 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
@@ -58,6 +58,8 @@ retries:
 c1_errors:
   - { http: 400, code: BAD_REQUEST,       app: "다시 보내지 않음, 로그" }
   - { http: 401, code: AUTH_EXPIRED,      app: "출입증 자동으로 다시 받고 1번 다시" }
+  - { http: 401, code: KAKAO_AUTH_FAILED, app: "카카오 로그인부터 다시 (C1 /v1/auth/kakao)" }
+  - { http: 401, code: REFRESH_INVALID,   app: "카카오 로그인부터 다시 (C1 /v1/auth/refresh 실패)" }
   - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
   - { http: 429, code: RATE_LIMITED,      app: "Retry-After 뒤 다시" }

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.6.0
-  summary: 안내 시작 · 다음 버튼 · 결과 알리기 · 끝
+  version: 0.7.0
+  summary: 카카오 로그인 · 안내 시작 · 다음 버튼(확인 뒤 짚기) · 결과 알리기 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
     서로 다르면 이 파일이 맞고 코드를 고쳐요.
@@ -18,22 +18,24 @@ info:
     | 방식 | REST · HTTPS · JSON(UTF-8). 요청 한 번에 응답 한 번 |
     | 이름 | JSON 키 `camelCase`, 정해진 값 `UPPER_SNAKE`, 날짜 `YYYY-MM-DD` |
     | 모르는 칸 | **받는 쪽은 모르는 칸을 무시해요.** 그래서 칸을 더하는 건 깨지는 변경이 아니에요 |
-    | 출입증 | `Authorization: Bearer <accessToken>`. 없거나 만료면 401. 예외: `POST /v1/auth/device` |
+    | 로그인 · 출입증 | **카카오 로그인 필수**(가입 없이 시작 없음). 앱이 카카오 SDK로 받은 토큰을 `POST /v1/auth/kakao`(② 계정 서비스)에 보내 출입증(`accessToken`) · 새로 받기 표(`refreshToken`)를 받음. 그 뒤 모든 요청에 `Authorization: Bearer <accessToken>`. 예외(출입증 없이 부름): `POST /v1/auth/kakao` · `POST /v1/auth/refresh` |
+    | 출입증 만료 | 401 `AUTH_EXPIRED` → 앱이 `POST /v1/auth/refresh` 뒤 **같은 `requestId`로 같은 동작을 다시**(처리 전에 막힌 요청이라 두 번 처리 아님). refresh가 401 `REFRESH_INVALID`면 카카오 로그인부터 다시. 기간(출입증 · 새로 받기 표)은 설정값이라 계약엔 `expiresIn`(초)만 |
     | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(화면마다, 폰이 만듦, 화면이 바뀌면 새 값) |
     | 다시 보내기 · 중복 | 응답을 못 받아 **같은 요청을 다시 보낼 땐 같은 `requestId`**. 서버는 같은 `sessionId` + `requestId`를 세션 동안 기억해서 **이미 답했으면 그 답을 그대로**, 아직 처리 중이면 `WAIT`(`retryAfterMs`)로 답해요(두 번 처리 안 함). 새로 묻는 것(WAIT 뒤 다시 묻기 포함)은 새 `requestId`. `feedback`은 다시 보내지 않음 |
     | 추적 | 모든 응답 헤더 `X-Trace-Id`. 오류 본문에도 `traceId` |
     | AI 문제 | AI가 늦거나 틀려도 **HTTP 200** + `status` + `reason`. 앱은 `status` 하나만 보면 돼요 |
-    | 개인정보 | 화면 사진 · 소리 · 비밀번호 칸 글자는 보내지 않음. 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음 |
+    | 개인정보 | 화면 사진 · 소리 · **비밀번호 · 카드 번호 · 인증번호 칸 글자**는 보내지 않음(`text: null`). **로그인 · 결제 화면의 입력 칸**(아이디 · 이름 · 전화번호 등)은 값 대신 `filled: true/false`만(C4 `login_payment_input_fields: filled_only`). 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음 |
 
     ## 결과 상태 `status`
     | 값 | 앱이 할 일 |
     |---|---|
-    | `GUIDE` | `target`(누를 칸) **또는** `scroll`(넘기기) 중 꼭 하나가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기라고 안내하고 화면이 바뀌면 새 `next` |
+    | `GUIDE` | `target`(누를 칸) **또는** `scroll`(넘기기) 중 꼭 하나가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기라고 안내하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」) |
+    | `CONFIRM` | (`next`에서만) **확인 뒤 짚기.** `target`은 짚을 칸이지만 **아직 강조하지 않음.** `confirm.say`(예: 「28,600원 결제 버튼이에요. 누를까요?」)를 읽고 「네 / 아니요」를 받아 **지금 화면을 다시 읽어** `next`(새 `snapshotId` · 새 `requestId` + `confirmation`)로 보냄 |
     | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄. `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶 |
     | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌 |
     | `WAIT` | 「잠깐만요」. **`retryAfterMs` 뒤 같은 것을 다시 물음** — `next`는 같은 `snapshotId` + `stuck: WAITING`, `intent`는 같은 `utteranceId` + `stuck: WAITING`(둘 다 새 `requestId`). 화면이 바뀌면 바로 새 `next` |
-    | `STOP` | 「여기부터는 직접 해 주세요」, 강조 멈춤. `reason`이 `RISK_SCREEN`이면 **세션은 이어짐** — 화면이 바뀌면 다시 `next`. `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`) |
+    | `STOP` | 강조 멈춤. `reason`이 `RISK_SCREEN`(**글자를 못 읽는 보안 화면만**: 보안 키패드 · 캡처 막힌 화면) · `USER_DECLINED`(확인에 「아니요」)면 **세션은 이어짐** — 화면이 바뀌면 다시 `next`. `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`) |
     | `DONE` | 「다 됐어요」 표시 → `end`(`COMPLETED` 또는 `USER_STOP`) |
 
     **`notices`(알림)**: `intent` 응답에 올 수 있어요. 이번 말 중 **처리하지 않은 부분**(예: 「글자 크기 키워 줘」는 폰 설정이라 못 도움 · 여러 일을 한 번에 말해 하나만 먼저 함)을 `text` 그대로 읽어 주고, **하던 안내는 그대로 이어가요.** `status`를 바꾸지 않아요.
@@ -44,9 +46,28 @@ info:
     | 아직 목표 없음 | `STOP` + `OUT_OF_SCOPE` | 「그건 도와드리기 어려워요」 → `end` |
     | 되묻는 중 | `ASK`(같은 질문 다시) + `notices` | 알림을 읽고 같은 질문을 다시 |
     | 안내 중 | `GUIDE`(`target` 없음) + `notices` | 알림을 읽고 **지금 화면으로 `next`**(하던 안내 이어 감) |
-    | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 `STOP` + `RISK_SCREEN`이라 다른 일 | — |
+    | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 짚기 단계(`CONFIRM` → 「네」 → `GUIDE`)라 다른 일 | — |
 
-    **코레일 기준 멈춤 · 끝**: 「예매」 · 로그인 · 인증 · 결제 화면 = `STOP` + `RISK_SCREEN`(세션 유지, 어르신이 직접) → **결제 완료 화면 = `DONE`**.
+    **코레일 기준**: 「예매」 버튼 · 「28,600원 결제」 버튼 · 결제 동의 체크 · 로그인 버튼 = `CONFIRM` → 「네」 → `GUIDE`(`tapPolicy: CONFIRM_THEN_GUIDE`) / 비밀번호 · 카드 번호 · 인증번호 칸 = `GUIDE`(`tapPolicy: SELF_INPUT`, 칸만 짚고 앱이 자동완성 · 지문) / 글자를 못 읽는 보안 화면만 `STOP` + `RISK_SCREEN`(세션 유지) → **결제 완료 화면 = `DONE`**.
+
+    ## 짚기 단계 (서버, 모든 답에 똑같이)
+    서버는 누를 칸을 **어디서 찾았든(`source` `MAP` 공용 지도 · `AI` · `RULE`) 똑같이 짚기 단계 검사**를 거친 뒤에만 답해요. 지도에서 찾았다고 건너뛰지 않아요. 기준은 C4 `sensitive.tap_policy`.
+    | C4 `tap_policy` | 칸 | C1 응답 |
+    |---|---|---|
+    | `guide` | 일반 버튼 | `GUIDE` + `tapPolicy: GUIDE` |
+    | `confirm_then_guide` | 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크 · 송금 · 로그인 버튼 | 먼저 `CONFIRM`(`confirm.kind` = `PAY` · `ORDER` · `BOOK` · `AGREE` · `TRANSFER` · `LOGIN`) → 「네」 + 같은 화면이면 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` |
+    | `self_input` | 비밀번호 · 카드 번호 · 인증번호 칸 | `GUIDE` + `tapPolicy: SELF_INPUT`: 칸만 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문을 띄움. 값은 읽지도 보내지도 않음 |
+    | `stop` | 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면) | `STOP` + `RISK_SCREEN`(세션 유지) |
+
+    **확인 뒤 짚기 흐름**
+    1. 서버가 `CONFIRM`을 줄 때 **기억하는 것**: `confirmId` · 대상 칸의 글자 · 역할 · 금액(`amount`) · 받는 사람(`recipient`) · 화면 지문(같은 앱 · 같은 화면인지 가르는 값. 시계 · 남은 좌석처럼 계속 바뀌는 글자는 뺌, 계산은 서버 구현)
+    2. 앱은 `confirm.say`를 읽고 「네 / 아니요」를 받은 뒤 **지금 화면을 다시 읽어** `next` + `confirmation: { confirmId, answer }`(새 `snapshotId` · 새 `requestId`)
+    3. `YES` + 기억한 것과 **지금 화면이 모두 같음**(대상 칸 글자 · 역할 · 금액 · 받는 사람 · 화면 지문) → `GUIDE`(강조) + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId`. `target.idx`는 **새 화면 번호**
+    4. `YES`인데 하나라도 다름 → 「네」는 버리고 지금 화면으로 짚기 단계를 처음부터: 여전히 확인할 칸이면 **`CONFIRM`(새 `confirmId`) + `reason: CONFIRM_CHANGED`**(예: 「금액이 바뀌었어요. 57,200원 결제 버튼이에요. 누를까요?」), 아니면 그 결과(`GUIDE` 등)
+    5. `NO` → `STOP` + `USER_DECLINED`(「알겠어요. 누르지 않을게요」). **세션은 이어짐** — 화면이 바뀌면 다시 `next`, 같은 화면에서 [다시 해 볼게요](`stuck: USER`)면 다시 `CONFIRM`
+    6. `confirmId`가 없거나 · 이미 썼거나 · 만료(확인 유효 시간, 아래 표)면 → 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음)
+    - `confirmId`는 한 번만 씀(GUIDE를 준 뒤 같은 값이 다시 오면 6번). 다시 보내기(같은 `requestId`)는 공통 규칙대로 같은 답
+    - 서버는 「네」를 들었다고 누르지 않아요. **누르는 건 언제나 어르신**
 
     ## 시간 (모두 서버 · 앱 설정값, 12/9 측정 뒤 고침)
     **판단 작업 하나** = `next`는 같은 화면(`snapshotId`) 판단 하나, `intent`는 어르신 발언 하나(`utteranceId`)의 해석. 시간은 작업마다 따로 세요.
@@ -58,6 +79,7 @@ info:
     | 전체 마감 | 15초 | 서버가 **작업을 처음 받은 때부터**. 다시 하기 · `AI_BUSY` 뒤 자리 잡기 · `WAITING` 재조회를 **모두 포함**(재조회가 마감을 새로 시작하지 않음). 넘으면 `next`는 `PICK_BY_USER`, `intent`는 `ASK`(둘 다 `AI_RETRY_EXHAUSTED`) |
     | 같은 화면 그대로 | 45초 | 어르신이 아무것도 안 누르면 `stuck: TIMEOUT`으로 다시 물음(새 작업) |
     | 세션 만료 | 30분 | 요청이 없으면 서버가 지움 → `404 SESSION_NOT_FOUND` |
+    | 확인 유효 | 2분 | `CONFIRM`의 `confirmId`가 유효한 시간(`confirm.expiresInMs`). 넘으면 다시 `CONFIRM` |
 
     ## WAIT 뒤 동작 (서버)
     - `stuck: WAITING` 요청은 **새 AI 호출을 만들지 않아요.** 같은 작업의 결과가 있으면 그걸 주고, 아직이면 다시 `WAIT`
@@ -73,33 +95,66 @@ security:
   - bearerAuth: []
 tags:
   - name: auth
-    description: 가입 없이 시작
+    description: 카카오 로그인 · 출입증 (② 계정 서비스가 받음)
   - name: guide
     description: 안내 시작 · 다음 · 결과 · 끝
 
 paths:
-  /v1/auth/device:
+  /v1/auth/kakao:
     post:
       tags: [auth]
-      operationId: authDevice
-      summary: 기기 계정 · 출입증 받기 (가입 없이 시작)
+      operationId: authKakao
+      summary: 카카오 로그인 → 출입증 받기 (② 계정 서비스)
       description: |
-        앱을 처음 켤 때, 출입증이 만료됐을 때(401) 불러요. 같은 `deviceKey`면 같은 계정을 돌려줘요.
-        계정과 로그인 방법은 따로 저장해서, 나중에 카카오를 붙여도 이 API는 안 바뀌어요.
+        앱을 처음 켤 때 · 새로 받기 표도 만료됐을 때(refresh가 401 `REFRESH_INVALID`) 불러요. **카카오 로그인을 안 하면 쓸 수 없어요.**
+        앱이 카카오 SDK로 받은 `kakaoAccessToken`을 보내면 계정 서비스가 카카오에 확인하고, 같은 카카오 계정이면 같은 `accountId`를 돌려줘요(처음이면 계정을 만듦).
+        - 카카오 토큰 확인 실패(만료 · 위조 · 다른 앱 토큰) → 401 `KAKAO_AUTH_FAILED` → 앱은 카카오 로그인 화면부터 다시
+        - 카카오 쪽 장애 · 시간 초과 → 503 `SERVER_BUSY`(다시 해도 됨, `Retry-After` 뒤)
+        - 서버는 카카오 토큰을 저장 · 로그에 남기지 않아요
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DeviceAuthRequest' }
+            schema: { $ref: '#/components/schemas/KakaoAuthRequest' }
       responses:
         '200':
-          description: 출입증
+          description: 출입증 · 새로 받기 표
           headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/DeviceAuthResponse' }
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KakaoAuthFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/ServerError' }
+        '503': { $ref: '#/components/responses/ServerBusy' }
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: authRefresh
+      summary: 출입증 새로 받기 (② 계정 서비스)
+      description: |
+        다른 API가 401 `AUTH_EXPIRED`를 주면 불러요. 그 뒤 **막혔던 동작을 같은 `requestId`로 다시** 보내요.
+        - **쓸 때마다 바꿈**: 새 `accessToken`과 함께 **새 `refreshToken`**을 주고, 보낸 옛 `refreshToken`은 바로 못 쓰게 해요(한 번만 씀)
+        - 실패(만료 · 이미 씀 · 탈퇴 · 동의 철회) → 401 `REFRESH_INVALID` → 앱은 카카오 로그인(`/v1/auth/kakao`)부터 다시
+        - 기간(출입증 · 새로 받기 표)은 설정값(추천 1시간 · 30일, 미확정)이라 계약엔 `expiresIn`만
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: 새 출입증 · 새 새로 받기 표
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/RefreshInvalid' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -142,8 +197,9 @@ paths:
       operationId: guideNext
       summary: 다음 — 이 화면에서 누를 칸 하나
       description: |
-        폰 지도에 없는 화면일 때 · `WAIT` 뒤 `retryAfterMs` · 같은 화면 45초 · [다시 해 볼게요]일 때 불러요.
-        서버는 **위험 화면 규칙 → 공용 지도 → AI** 순서로 찾아요. 응답에는 좌표 없이 번호(`target.idx`)만.
+        폰 지도에 없는 화면일 때 · `WAIT` 뒤 `retryAfterMs` · 같은 화면 45초 · [다시 해 볼게요] · **`CONFIRM`에 대답을 받았을 때**(`confirmation`) 불러요.
+        서버는 **보안 화면 규칙 → 공용 지도 → AI** 순서로 칸을 찾고, **어디서 찾았든 짚기 단계 검사**(위 「짚기 단계」)를 거쳐 `GUIDE` · `CONFIRM` · `STOP`을 정해요. 응답에는 좌표 없이 번호(`target.idx`)만.
+        폰 지도로 안내하던 중에도 **확인 뒤 짚기 칸**(C3 `risk: CONFIRM` 화면)에 닿으면 폰은 강조 전에 이 API를 불러 서버의 `CONFIRM`을 받아요.
         폰은 응답 `snapshotId`가 지금 화면과 다르면 표시하지 않아요(늦은 답 버리기 두 겹).
       requestBody:
         required: true
@@ -234,7 +290,13 @@ components:
       description: 칸이 빠졌거나 모양이 틀림 (개발 오류 — 로그)
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     AuthExpired:
-      description: 출입증 없음 · 만료 → `POST /v1/auth/device` 뒤 같은 동작 다시
+      description: 출입증 없음 · 만료(`AUTH_EXPIRED`) → `POST /v1/auth/refresh` 뒤 **같은 `requestId`로** 같은 동작 다시
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    KakaoAuthFailed:
+      description: 카카오 토큰 확인 실패(`KAKAO_AUTH_FAILED`) → 카카오 로그인부터 다시
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    RefreshInvalid:
+      description: 새로 받기 표가 만료 · 이미 씀 · 탈퇴(`REFRESH_INVALID`) → 카카오 로그인부터 다시
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     SessionNotFound:
       description: 세션 만료 · 서버 재시작 → `intent`부터 다시
@@ -271,7 +333,8 @@ components:
       maxLength: 64
     Status:
       type: string
-      enum: [GUIDE, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
+      enum: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
+      description: '`CONFIRM`(확인 뒤 짚기)은 `next`에서만 와요'
     Reason:
       type: string
       description: |
@@ -284,10 +347,12 @@ components:
         | `AI_UNAVAILABLE` | PICK_BY_USER | AI가 계속 실패해 잠시 안 부름(회로 차단) |
         | `AI_UNSURE` | PICK_BY_USER | AI 답이 검사를 못 넘음 · 확신 낮음 |
         | `CLARIFY_LIMIT` | PICK_BY_USER | 되묻기 상한 넘음 |
-        | `RISK_SCREEN` | STOP | 예매 · 결제 · 로그인 · 인증 화면(세션 유지) |
+        | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지. 예매 · 결제 · 로그인 화면은 이 값이 아니라 `CONFIRM` |
         | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
-      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED]
+        | `CONFIRM_CHANGED` | CONFIRM | 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
+        | `USER_DECLINED` | STOP | 확인에 「아니요」 — 짚지 않음. 세션 유지 |
+      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED]
     Goal:
       type: object
       description: 서버가 이해한 목표 (화면 표시용). `slots` 칸은 업무마다 다름
@@ -308,24 +373,31 @@ components:
           properties:
             code:
               type: string
-              enum: [BAD_REQUEST, AUTH_EXPIRED, SESSION_NOT_FOUND, STALE_SNAPSHOT, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
+              enum: [BAD_REQUEST, AUTH_EXPIRED, KAKAO_AUTH_FAILED, REFRESH_INVALID, SESSION_NOT_FOUND, STALE_SNAPSHOT, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
             message: { type: string, description: 개발자용 설명 (어르신께 그대로 보여 주지 않음) }
         traceId: { type: string }
 
     # ---------- auth ----------
-    DeviceAuthRequest:
+    KakaoAuthRequest:
       type: object
-      required: [deviceKey, appVersion]
+      required: [kakaoAccessToken, appVersion]
       properties:
-        deviceKey: { type: string, description: 폰이 처음 켤 때 만든 UUID, minLength: 1, maxLength: 64 }
+        kakaoAccessToken: { type: string, minLength: 1, maxLength: 2048, description: 앱이 카카오 SDK 로그인으로 받은 토큰. 서버는 카카오 확인에만 쓰고 저장 · 로그 안 함 }
         appVersion: { type: string, examples: ['0.1.0'] }
-    DeviceAuthResponse:
+    RefreshRequest:
       type: object
-      required: [accountId, accessToken, expiresIn]
+      required: [refreshToken]
       properties:
-        accountId: { type: string }
-        accessToken: { type: string }
-        expiresIn: { type: integer, description: 초, minimum: 1 }
+        refreshToken: { type: string, minLength: 1, maxLength: 2048, description: 지난번에 받은 새로 받기 표 (한 번만 씀) }
+    AuthTokenResponse:
+      type: object
+      description: '`/v1/auth/kakao` · `/v1/auth/refresh` 공통 응답'
+      required: [accountId, accessToken, refreshToken, expiresIn]
+      properties:
+        accountId: { type: string, description: 우리 계정 번호 (카카오 회원번호 아님) }
+        accessToken: { type: string, description: 'API마다 `Authorization: Bearer`로 보냄' }
+        refreshToken: { type: string, description: 다음 새로 받기에 씀. 받을 때마다 바뀌고 옛것은 못 씀 }
+        expiresIn: { type: integer, description: accessToken 남은 시간(초). 기간 값은 설정값, minimum: 1 }
 
     # ---------- intent ----------
     IntentRequest:
@@ -387,7 +459,11 @@ components:
         utteranceId:
           type: string
           description: 요청의 `utteranceId` 그대로. 폰은 지금 기다리는 발언과 다르면 표시하지 않음
-        status: { $ref: '#/components/schemas/Status' }
+        status:
+          description: intent는 `CONFIRM`을 주지 않아요(확인 뒤 짚기는 next만)
+          allOf:
+            - { $ref: '#/components/schemas/Status' }
+            - { not: { const: CONFIRM } }
         notices:
           type: array
           description: 이번 말 중 처리하지 않은 부분. 읽어 주고 하던 안내는 이어감(`status`를 바꾸지 않음)
@@ -473,6 +549,15 @@ components:
               minItems: 1
               maxItems: 300
               items: { $ref: '#/components/schemas/Element' }
+        confirmation:
+          type: object
+          description: |
+            `CONFIRM`을 받고 어르신 대답을 들은 뒤에만. **지금 화면을 다시 읽어** 새 `snapshotId` · 새 `requestId`로 보내요(`stuck: NONE`).
+            서버는 확인 때 기억한 대상 칸 · 금액 · 받는 사람 · 화면 지문과 지금 화면을 비교해 같을 때만 `GUIDE`(위 「짚기 단계」)
+          required: [confirmId, answer]
+          properties:
+            confirmId: { type: string, minLength: 1, maxLength: 64, description: 받은 `confirm.confirmId` }
+            answer: { type: string, enum: ['YES', 'NO'], description: '「네」 · 「아니요」(말 · 버튼 모두 앱이 둘 중 하나로 바꿈)' }
         stuck:
           type: string
           enum: [NONE, USER, TIMEOUT, WAITING]
@@ -494,6 +579,11 @@ components:
         selected: { type: boolean }
         editable: { type: boolean }
         password: { type: boolean, description: true면 text를 보내지 않음 }
+        filled:
+          type: boolean
+          description: |
+            입력 칸이 채워졌는지(값 대신). **로그인 · 결제 화면의 입력 칸 · 비밀번호 · 카드 번호 · 인증번호 칸은 `text` 대신 이것만**(C4 `login_payment_input_fields: filled_only`).
+            이 칸을 보내면 `text`는 null. 칸 이름(「아이디」 · 「비밀번호」 같은 힌트)은 `desc`에
         bounds:
           type: array
           description: '[왼, 위, 오른, 아래]. AI 판단에만 쓰고 서버는 저장 · 로그 안 함'
@@ -501,8 +591,11 @@ components:
           minItems: 4
           maxItems: 4
         src: { type: string, enum: [A11Y, OCR] }
-      if: { properties: { password: { const: true } }, required: [password] }
-      then: { properties: { text: { type: 'null' } } }
+      allOf:
+        - if: { properties: { password: { const: true } }, required: [password] }
+          then: { properties: { text: { type: 'null' } } }
+        - if: { required: [filled] }
+          then: { properties: { text: { type: 'null' } } }
     NextResponse:
       type: object
       required: [requestId, snapshotId, status, source]
@@ -511,7 +604,7 @@ components:
         snapshotId: { $ref: '#/components/schemas/SnapshotId' }
         status: { $ref: '#/components/schemas/Status' }
         target:
-          description: GUIDE일 때 누를 칸. 좌표 없음
+          description: GUIDE일 때 누를 칸 · CONFIRM일 때 확인 뒤 짚을 칸(아직 강조 안 함). 좌표 없음
           oneOf:
             - type: object
               required: [idx]
@@ -527,8 +620,17 @@ components:
               properties:
                 dir: { type: string, enum: [NEXT, PREV] }
             - { type: 'null' }
-        say: { type: string, description: 읽어 줄 짧은 말 }
+        say: { type: string, description: '읽어 줄 짧은 말. CONFIRM이면 `confirm.say`를 읽음' }
         sub: { type: string, description: 보조 글자 }
+        tapPolicy:
+          type: string
+          enum: [GUIDE, CONFIRM_THEN_GUIDE, SELF_INPUT]
+          default: GUIDE
+          description: |
+            GUIDE(target 있음)일 때 짚는 방식. 이름은 C4 `sensitive.tap_policy` 키와 같음(`stop`은 `STOP` + `RISK_SCREEN`이라 여기 없음).
+            `GUIDE` 그냥 짚기 · `CONFIRM_THEN_GUIDE` 「네」를 들은 뒤 짚기(`confirmedId` 같이 옴) · `SELF_INPUT` 비밀번호 · 카드 번호 · 인증번호 칸만 짚고 앱이 자동완성 · 지문을 띄움(값은 안 읽음 · 안 보냄)
+        confirmedId: { type: string, description: 'tapPolicy CONFIRM_THEN_GUIDE일 때, 어르신이 「네」 한 `confirmId`' }
+        confirm: { $ref: '#/components/schemas/Confirm' }
         reason: { $ref: '#/components/schemas/Reason' }
         retryAfterMs: { type: integer, minimum: 0, description: WAIT일 때 같은 화면으로 다시 물을 때까지 (처음 값 3000) }
         source: { type: string, enum: [MAP, AI, RULE], description: 'MAP 공용 지도 · AI · RULE 위험 화면 · 로딩 규칙' }
@@ -548,10 +650,38 @@ components:
             anyOf:
               - { required: [target], properties: { target: { type: object }, scroll: { type: 'null' } } }
               - { required: [scroll], properties: { scroll: { type: object }, target: { type: 'null' } } }
+        - if: { properties: { status: { const: CONFIRM } } }
+          then:
+            description: CONFIRM이면 짚을 칸(target 객체)과 confirm이 꼭 있고 scroll은 없음
+            required: [target, confirm]
+            properties: { target: { type: object }, scroll: { type: 'null' } }
+        - if: { properties: { tapPolicy: { const: CONFIRM_THEN_GUIDE } }, required: [tapPolicy] }
+          then: { required: [confirmedId, target], properties: { status: { const: GUIDE }, target: { type: object } } }
+        - if: { properties: { tapPolicy: { const: SELF_INPUT } }, required: [tapPolicy] }
+          then: { required: [target], properties: { status: { const: GUIDE }, target: { type: object } } }
         - if: { properties: { status: { const: WAIT } } }
           then: { required: [reason, retryAfterMs] }
         - if: { properties: { status: { enum: [STOP, PICK_BY_USER] } } }
           then: { required: [reason] }
+    Confirm:
+      type: object
+      description: |
+        CONFIRM일 때 어르신께 물을 것. `kind`는 C4 `tap_policy.confirm_then_guide` 항목과 짝:
+        `PAY` 결제 · `ORDER` 주문 확정 · `BOOK` 예매 확정 · `AGREE` 결제 동의 체크 · `TRANSFER` 송금 · `LOGIN` 로그인 버튼
+      required: [confirmId, say, kind]
+      properties:
+        confirmId: { type: string, minLength: 1, maxLength: 64, description: 서버가 만듦. 대답할 때 그대로 보냄 · 한 번만 씀 }
+        say: { type: string, maxLength: 200, description: '읽어 줄 확인 질문. 금액 · 받는 사람 · 내용을 넣음 (예: 「28,600원 결제 버튼이에요. 누를까요?」)' }
+        kind: { type: string, enum: [PAY, ORDER, BOOK, AGREE, TRANSFER, LOGIN] }
+        amount: { type: [string, 'null'], description: '화면에서 읽은 금액 글자 그대로 (예: 28,600원). 못 읽으면 null' }
+        recipient: { type: [string, 'null'], description: 송금 받는 사람(화면 글자). TRANSFER면 필수 }
+        expiresInMs: { type: integer, minimum: 1, description: 'confirmId 유효 시간 (처음 값 120000 = 2분, 설정값)' }
+      allOf:
+        - if: { properties: { kind: { const: TRANSFER } }, required: [kind] }
+          then:
+            description: 송금은 받는 사람 · 금액을 꼭 말함 (12/3 밤 결정)
+            required: [amount, recipient]
+            properties: { amount: { type: string }, recipient: { type: string } }
 
     # ---------- feedback ----------
     FeedbackRequest:

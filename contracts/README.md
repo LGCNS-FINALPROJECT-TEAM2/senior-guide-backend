@@ -4,19 +4,19 @@
 
 | 파일 | 계약 | 주인 · 승인 | 상태 |
 |---|---|---|---|
-| `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (시작 · 다음 · 결과 · 끝) | 김우석 · 송석주 | 0.5.0 초안 |
+| `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (카카오 로그인 · 시작 · 다음 · 결과 · 끝). 0.7.0: 카카오 인증 · 확인 뒤 짚기(`CONFIRM`) · STOP은 못 읽는 보안 화면만 | 김우석 · 송석주 | 0.7.0 초안 |
 | `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기) | 김우석 · 박준우 | 0.2.1 초안 |
 | `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 | 박준우 · 송석주 | 0.1.0 초안 |
 | `examples/korail-map/` | C3 코레일 예매 지도(설명용, 화면 9 · 선 15, 예매 · 결제는 확인 뒤 짚기) + 틀린 지도 5개 | | |
 | `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** | 파트장 세 분 | 0.1.0 초안 |
-| `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 38개 (`manifest.json`에 어느 API의 무엇인지) | | |
+| `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 60개 (`manifest.json`에 어느 API의 무엇인지) | | |
 | `examples/korail-ai/` | C2 코레일 정상 · 실패 · 틀린 예시 36개 | | |
 | `examples/kakao-list-ai/` | C2 목록 slot(카톡 `recipient`) 변경 정상 · 틀린 예시 9개 (AI-02 규칙 14) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
 | `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S7 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
 | `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) 단위 시험 15개 | | |
 | `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M7(없는 화면 · STOP 화면에서 짚기 · 확인 없이 결제 짚기 · 모르는 빈칸 · 경로 끊김 등). 발행 전 운영도 같은 규칙 | | |
-| `tools/check_common.py` | C1 · C2의 상태 · 이유 · 오류 코드 · 헤더 · 시간 상한이 C4와 같은지 | | |
+| `tools/check_common.py` | C1 · C2의 상태 · 이유 · 오류 코드 · 짚기 방식(`tapPolicy`) · 헤더 · 시간 상한이 C4와 같은지 | | |
 | `CHANGELOG.md` | 판 번호 · 바뀐 것 · 승인 | | |
 
 ## 바꾸는 법

@@ -1,15 +1,23 @@
 {
   "requestId": "6f0d2c1e-0011",
   "snapshotId": "snap_0019",
-  "status": "STOP",
-  "target": null,
-  "say": "여기부터는 직접 해 주세요. '예매'를 누르고 결제까지 하시면 돼요",
-  "sub": "로그인 · 결제는 본인이 해요",
-  "reason": "RISK_SCREEN",
-  "source": "RULE",
+  "status": "CONFIRM",
+  "target": {
+    "idx": 2,
+    "text": "예매"
+  },
+  "confirm": {
+    "confirmId": "cf_0001",
+    "kind": "BOOK",
+    "say": "12월 5일 13시 서울에서 대전 가는 KTX, 어른 2명을 예매하는 버튼이에요. 누를까요?",
+    "amount": null,
+    "expiresInMs": 120000
+  },
+  "sub": "「네」 하시면 버튼을 짚어 드려요. 누르는 건 어르신이에요",
+  "source": "MAP",
   "confidence": 1.0,
   "timing": {
-    "serverMs": 12,
+    "serverMs": 30,
     "aiMs": 0
   }
 }

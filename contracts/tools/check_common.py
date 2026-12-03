@@ -34,6 +34,15 @@ def main(root):
          s2["ErrorOutput"]["properties"]["error"]["properties"]["code"]["enum"],
          [e["code"] for e in c4["c2_errors"]])
 
+    # C1 짚기 방식 tapPolicy = C4 sensitive.tap_policy 키(대문자). stop은 STOP + RISK_SCREEN이라 빠짐 (C1 0.7.0)
+    tp = s1.get("NextResponse", {}).get("properties", {}).get("tapPolicy")
+    if tp is not None:
+        want = [k.upper() for k in c4["sensitive"]["tap_policy"] if k != "stop"]
+        same("C1 tapPolicy", tp["enum"], want)
+        stop = c4["sensitive"]["risk_screen_response"]
+        if stop["c1_status"] not in c4["status"] or stop["c1_reason"] not in c4["reason"]:
+            errs.append(f"C4 risk_screen_response {stop} 가 status · reason에 없음")
+
     # C3 오류 코드: C1 표 + c3_errors 안에 있어야 함
     c3p = root / "c3-maps.openapi.yaml"
     if c3p.exists():
@@ -75,7 +84,7 @@ def main(root):
         for e in errs:
             print(" -", e)
         return 1
-    print("C1 · C2가 C4와 같음 (상태 · 이유 · 오류 코드 · HTTP · 헤더 · 시간 상한)")
+    print("C1 · C2가 C4와 같음 (상태 · 이유 · 오류 코드 · HTTP · 짚기 방식 · 헤더 · 시간 상한)")
     return 0
 
 
