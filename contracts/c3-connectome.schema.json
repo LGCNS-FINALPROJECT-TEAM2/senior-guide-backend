@@ -95,7 +95,7 @@
             { "required": ["max_elements"] }
           ]
         },
-        "risk": { "enum": ["NONE", "STOP"], "description": "STOP = 결제 · 로그인 · 인증 · 예매 확정 화면. 지도와 상관없이 C1 STOP + RISK_SCREEN" },
+        "risk": { "enum": ["NONE", "CONFIRM", "STOP"], "description": "CONFIRM = 결제 · 주문 확정 · 예매 확정 · 결제 동의 · 로그인 화면: 여기서 짚는 선은 말하고 「네」를 들은 뒤 짚음(confirm: true 필수). STOP = 글자를 못 읽는 보안 화면 · 송금: 짚지 않고 C1 STOP + RISK_SCREEN (C4 tap_policy)" },
         "valid": { "$ref": "#/$defs/VersionRange" }
       }
     },
@@ -125,7 +125,8 @@
         "selector": { "$ref": "#/$defs/Selector" },
         "scroll": { "enum": ["DOWN", "UP"] },
         "repeat_until": { "type": "string", "description": "인원 +처럼 여러 번 누를 때 멈추는 조건(빈칸 가능, 예: `어른 {passengers}명`)" },
-        "say": { "type": "string", "description": "읽어 줄 말(빈칸 가능)" },
+        "say": { "type": "string", "description": "읽어 줄 말(빈칸 가능). `{button_text}` = 짚을 버튼의 화면 글자(예: 「28,600원 결제」)로 안내 순간 채움" },
+        "confirm": { "type": "boolean", "description": "true면 say를 먼저 말하고 어르신이 「네」 한 뒤 짚음. CONFIRM 화면에서 나가는 TAP은 꼭 true" },
         "valid": { "$ref": "#/$defs/VersionRange" },
         "status": { "enum": ["ACTIVE", "STALE"], "description": "발행 파일엔 ACTIVE · STALE만(후보는 서버에만)" },
         "source": { "enum": ["manual", "crowd"] }

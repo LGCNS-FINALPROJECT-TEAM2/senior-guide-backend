@@ -7,10 +7,11 @@
 뜻 규칙
   M1 화면 key · 선 id가 겹치지 않음
   M2 선 · 업무 경로 · 완료 화면이 지도에 있는 화면만 가리킴
-  M3 STOP 화면(결제 · 로그인 · 예매 확정)에서 나가는 TAP · SCROLL 선이 없음(짚지 않음)
+  M3 STOP 화면(못 읽는 보안 화면 · 송금)에서 나가는 TAP · SCROLL 선이 없음(짚지 않음)
   M4 빈칸 {x}는 그 업무의 slots에 있는 이름만
   M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외)
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
+  M7 CONFIRM 화면(결제 · 확정 · 로그인)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
 """
 import json
 import pathlib
@@ -21,6 +22,7 @@ from collections import deque
 from jsonschema import Draft202012Validator
 
 SLOT = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+RESERVED = {"button_text"}  # 업무 slot이 아니라 화면에서 채우는 빈칸
 
 
 def strings(x):
@@ -44,6 +46,7 @@ def semantics(m):
             errs.append(f"M1 {name} 겹침: {sorted(dup)}")
     known = set(keys)
     risk = {s["key"] for s in m["screens"] if s["risk"] == "STOP"}
+    confirm = {s["key"] for s in m["screens"] if s["risk"] == "CONFIRM"}
     feats = {f["key"]: f for f in m["features"]}
     all_slots = {s for f in m["features"] for s in f.get("slots", [])}
 
@@ -53,10 +56,12 @@ def semantics(m):
                 errs.append(f"M2 선 {e['id']}.{end} = {e[end]} 없는 화면")
         if e["from"] in risk and e["action"] in ("TAP", "SCROLL"):
             errs.append(f"M3 선 {e['id']}: STOP 화면 {e['from']}에서 {e['action']}")
+        if e["from"] in confirm and e["action"] == "TAP" and not e.get("confirm"):
+            errs.append(f"M7 선 {e['id']}: CONFIRM 화면 {e['from']}에서 confirm 없이 TAP")
         allowed = set(feats[e["feature"]].get("slots", [])) if e.get("feature") in feats else all_slots
         for s in strings({k: v for k, v in e.items() if k in ("say", "selector", "repeat_until")}):
             for slot in SLOT.findall(s):
-                if slot not in allowed:
+                if slot not in allowed and slot not in RESERVED:
                     errs.append(f"M4 선 {e['id']}: 빈칸 {{{slot}}}가 업무 slots에 없음")
         if e.get("feature") and e["feature"] not in feats:
             errs.append(f"M2 선 {e['id']}.feature = {e['feature']} 없는 업무")
