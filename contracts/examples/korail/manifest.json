@@ -68,7 +68,7 @@
     "file": "ok06-feedback.request.json",
     "operationId": "guideFeedback",
     "kind": "request",
-    "note": "누른 결과 (응답 202 본문 없음)"
+    "note": "누른 결과 — 자기 requestId + 어느 안내였는지 relatedRequestId(ok05의 requestId). 응답 202 본문 없음"
   },
   {
     "file": "ok07-next-reserve.request.json",
@@ -249,5 +249,20 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "틀린 예시: WAITING인데 utteranceId 없음 → 어느 작업을 묻는지 모름"
+  },
+  {
+    "file": "bad02-next-guide-empty.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀린 예시: GUIDE인데 target · scroll 둘 다 null → 앱이 할 게 없음"
+  },
+  {
+    "file": "bad03-feedback-no-related.request.json",
+    "operationId": "guideFeedback",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀린 예시: relatedRequestId 없음 → 어느 안내의 결과인지 모름"
   }
 ]
