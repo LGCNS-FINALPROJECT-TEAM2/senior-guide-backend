@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
   version: 0.6.0
-  summary: 안내 시작 · 다음 버튼 · 결과 알리기 · 끝 (중간 발표 범위)
+  summary: 안내 시작 · 다음 버튼 · 결과 알리기 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
     서로 다르면 이 파일이 맞고 코드를 고쳐요.
@@ -449,7 +449,7 @@ components:
         sessionId: { $ref: '#/components/schemas/SessionId' }
         requestId: { $ref: '#/components/schemas/RequestId' }
         snapshotId: { $ref: '#/components/schemas/SnapshotId' }
-        authEpoch: { type: integer, minimum: 0, description: '인증 화면을 지난 횟수 (선택 · 중간엔 없어도 됨)' }
+        authEpoch: { type: integer, minimum: 0, description: '인증 화면을 지난 횟수 (선택)' }
         app:
           type: object
           required: [package, versionName, versionCode]

@@ -69,7 +69,7 @@ info:
 servers:
   - url: http://ai:8000
     description: 개발(Compose 안 이름)
-# 내부망에서만 열림 — 출입증 없음(망 분리). 최종에 서비스 사이 인증을 넣으면 여기
+# 내부망에서만 열림 — 출입증 없음(망 분리). 서비스 사이 인증을 넣으면 여기
 security: []
 
 paths:
