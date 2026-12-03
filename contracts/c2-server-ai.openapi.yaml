@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.2.0
+  version: 0.2.1
   summary: 의도 파악(AI-02) · 칸 고르기 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -88,6 +88,7 @@ paths:
         | `clarifying` | 입력 `goal` 그대로 | 안 된다고 알린 뒤 **하던 질문을 다시** `ASK`(`notices`에 이유) |
         | `guiding` | 입력 `goal` 그대로 | 안 된다고 알린 뒤 `GUIDE`(`target` 없음) → 폰이 **지금 화면으로 `next`**, 하던 안내 이어 감 |
         - 이때 세션의 `goal` · `phase` · `asked` · 진행 위치는 **바꾸지 않고**, 목표 바꾸기 · 그만두기로도 기록하지 않아요. 지나간 화면의 버튼 안내를 다시 쓰지 않아요
+        - **서버는 `kind`보다 `status: out_of_scope`를 먼저 봐요.** 안내 중 안내 밖 요청은 `kind: new`로 와도(AI-02 예시와 같음) 목표 교체로 읽지 않아요
         - `alternative`가 있어도 **목표를 저절로 바꾸지 않고** 어르신께 확인(`ASK`)을 받아요
         - 결제 화면에 왔다는 이유만으로 `payment_or_auth`를 쓰지 않아요. 그건 **결제 · 인증을 대신 해 달라는 요청**이고, 위험 화면에서 안내를 멈추는 건 서버 규칙(C1 `STOP` + `RISK_SCREEN`)이에요
       parameters:
@@ -304,7 +305,9 @@ components:
     Change:
       type: object
       description: |
-        입력 · 출력 `goal`의 slot 차이 하나(AI-02 규칙 14). `value` · `before`의 실제 타입 · null 허용은 그 slot 정의로 검사
+        입력 · 출력 `goal`의 slot 차이 하나(AI-02 규칙 14). `value` · `before`의 실제 타입 · null 허용은 그 slot 정의로 검사.
+        **목록 slot**(예: `recipient: ["손녀"]`)은 항목마다 `add`(`value` = 더한 항목 하나) · `remove`(`before` = 뺀 항목 하나)로 적고 목록 전체 `set`은 금지.
+        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만
       required: [slot, op]
       properties:
         slot: { type: string, description: 'slot 이름. package · task는 적지 않음' }

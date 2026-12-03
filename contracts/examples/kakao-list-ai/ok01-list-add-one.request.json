@@ -1,0 +1,17 @@
+{
+  "text": "아들한테도 보내 줘",
+  "today": "2026-12-03",
+  "phase": "guiding",
+  "goal": {
+    "package": "com.kakao.talk",
+    "version": null,
+    "task": "send_photo",
+    "slots": {
+      "recipient": [
+        "손녀"
+      ]
+    }
+  },
+  "asked": null,
+  "step": "other"
+}

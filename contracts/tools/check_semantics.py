@@ -13,6 +13,7 @@
   S3 out_of_scope: idle이면 goal null, clarifying · guiding이면 goal = 입력 goal 그대로
   S4 입력 goal이 null이면 changes는 []
   S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음
+     같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
   S6 book_ticket 칸 타입: date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 · ready면 departure · arrival · date 필수
   S7 pick TAP이면 pick은 candidates[].idx 중 하나
 """
@@ -21,6 +22,7 @@ import json
 import pathlib
 import re
 import sys
+from collections import Counter
 
 BOOK_REQUIRED = ("departure", "arrival", "date")
 
@@ -51,17 +53,89 @@ def check_goal_types(goal, where, ready=False):
     return probs
 
 
-def slot_diff(before, after):
-    """입력 · 출력 slots 차이 → {slot: (op, before, after)}"""
-    out = {}
-    for k in set(before) | set(after):
-        if k not in before:
-            out[k] = ("add", None, after[k])
-        elif k not in after:
-            out[k] = ("remove", before[k], None)
-        elif before[k] != after[k]:
-            out[k] = ("set", before[k], after[k])
-    return out
+def _key(v):
+    """목록 항목 비교용 키 (객체 항목도 비교되게)"""
+    return json.dumps(v, ensure_ascii=False, sort_keys=True)
+
+
+def _is_list_slot(before, after, slot):
+    return isinstance(before.get(slot), list) or isinstance(after.get(slot), list)
+
+
+def check_changes(before, after, changes):
+    """S5: changes가 입력 → 출력 slots 변화를 빠짐 · 남음 없이 설명하는지 (AI-02 규칙 14)
+
+    - 같은 slot의 변경은 모두 모아서 봐요(마지막 것만 보지 않음)
+    - 목록 slot: 항목마다 add(value = 더한 항목) · remove(before = 뺀 항목).
+      더한 항목들 = 출력 − 입력, 뺀 항목들 = 입력 − 출력 (같은 항목 여러 개도 셈). 목록 전체 set은 금지.
+      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음
+    - 한 값 slot: 변경은 하나만. 없던 칸 → add, 있던 칸 값 바뀜 → set(before 포함), 칸 없어짐 → remove
+    """
+    probs = []
+    by_slot = {}
+    for c in changes:
+        s = c.get("slot")
+        if s in ("package", "task"):
+            probs.append(f"S5 changes에 {s}가 있음(slot만 적음)")
+            continue
+        by_slot.setdefault(s, []).append(c)
+
+    for slot in sorted(set(before) | set(after) | set(by_slot), key=str):
+        cs = by_slot.get(slot, [])
+        b, a = before.get(slot), after.get(slot)
+        if _is_list_slot(before, after, slot):
+            if (slot in before and not isinstance(b, list)) or (slot in after and not isinstance(a, list)):
+                probs.append(f"S5 {slot}이 목록 ↔ 한 값으로 바뀜 (목록 slot은 목록으로만)")
+                continue
+            b, a = b or [], a or []
+            want_add = Counter(_key(x) for x in a) - Counter(_key(x) for x in b)
+            want_rm = Counter(_key(x) for x in b) - Counter(_key(x) for x in a)
+            got_add, got_rm = Counter(), Counter()
+            for c in cs:
+                op = c.get("op")
+                if op == "add":
+                    if isinstance(c.get("value"), list):
+                        probs.append(f"S5 {slot} add의 value가 목록 (목록 slot은 항목 하나씩)")
+                    got_add[_key(c.get("value"))] += 1
+                elif op == "remove":
+                    if isinstance(c.get("before"), list):
+                        probs.append(f"S5 {slot} remove의 before가 목록 (목록 slot은 항목 하나씩)")
+                    got_rm[_key(c.get("before"))] += 1
+                else:
+                    probs.append(f"S5 {slot}은 목록 slot이라 {op} 금지 (항목마다 add · remove)")
+            if got_add != want_add:
+                probs.append(f"S5 {slot} add 항목 {sorted(got_add.elements())} ≠ 실제로 더해진 {sorted(want_add.elements())}")
+            if got_rm != want_rm:
+                probs.append(f"S5 {slot} remove 항목 {sorted(got_rm.elements())} ≠ 실제로 빠진 {sorted(want_rm.elements())}")
+            continue
+
+        # 한 값 slot
+        if slot not in before and slot in after:
+            op, need_b, need_v = "add", None, a
+        elif slot in before and slot not in after:
+            op, need_b, need_v = "remove", b, None
+        elif slot in before and b != a:
+            op, need_b, need_v = "set", b, a
+        else:
+            op = None
+        if op is None:
+            if cs:
+                probs.append(f"S5 changes의 {slot}은 실제로 안 바뀜")
+            continue
+        if not cs:
+            probs.append(f"S5 {slot}이 바뀌었는데 changes에 없음 ({op})")
+            continue
+        if len(cs) > 1:
+            probs.append(f"S5 {slot}은 한 값 slot인데 변경이 {len(cs)}개 (하나만)")
+        for c in cs:
+            if c.get("op") != op:
+                probs.append(f"S5 {slot} op가 {c.get('op')} (실제 차이는 {op})")
+                continue
+            if op in ("add", "set") and c.get("value") != need_v:
+                probs.append(f"S5 {slot} value {c.get('value')!r} ≠ 출력 goal {need_v!r}")
+            if op in ("set", "remove") and c.get("before") != need_b:
+                probs.append(f"S5 {slot} before {c.get('before')!r} ≠ 입력 goal {need_b!r}")
+    return probs
 
 
 def check_intent(q, a):
@@ -88,26 +162,12 @@ def check_intent(q, a):
     if in_goal is None and changes:
         probs.append("S4 입력 goal이 null(처음 요청)인데 changes가 비어 있지 않음")
     # S5
-    for c in changes:
-        if c.get("slot") in ("package", "task"):
-            probs.append(f"S5 changes에 {c.get('slot')}가 있음(slot만 적음)")
     if in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
-        diff = slot_diff(in_goal.get("slots") or {}, out_goal.get("slots") or {})
-        got = {c.get("slot"): c for c in changes}
-        for slot, (op, b, v) in diff.items():
-            c = got.get(slot)
-            if c is None:
-                probs.append(f"S5 {slot}이 바뀌었는데 changes에 없음 ({op})")
-                continue
-            if c.get("op") != op:
-                probs.append(f"S5 {slot} op가 {c.get('op')} (실제 차이는 {op})")
-            if op in ("add", "set") and c.get("value") != v:
-                probs.append(f"S5 {slot} value {c.get('value')!r} ≠ 출력 goal {v!r}")
-            if op in ("set", "remove") and c.get("before") != b:
-                probs.append(f"S5 {slot} before {c.get('before')!r} ≠ 입력 goal {b!r}")
-        for slot in got:
-            if slot not in diff and slot not in ("package", "task"):
-                probs.append(f"S5 changes의 {slot}은 실제로 안 바뀜")
+        probs += check_changes(in_goal.get("slots") or {}, out_goal.get("slots") or {}, changes)
+    else:
+        for c in changes:
+            if c.get("slot") in ("package", "task"):
+                probs.append(f"S5 changes에 {c.get('slot')}가 있음(slot만 적음)")
     # S6
     probs += check_goal_types(in_goal, "입력 goal")
     probs += check_goal_types(out_goal, "출력 goal", ready=(status == "ready" and kind != "cancel"))

@@ -253,5 +253,14 @@
     "note": "틀린 예시(뜻): changes.before가 입력 goal과 다름",
     "pair": "ok04-intent-modify.request.json",
     "expect": "semantic_fail"
+  },
+  {
+    "file": "bad08-intent-scalar-dup-change.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 한 값 slot(passengers)에 서로 다른 set 두 개(앞 것이 틀림)",
+    "pair": "ok04-intent-modify.request.json",
+    "expect": "semantic_fail"
   }
 ]
