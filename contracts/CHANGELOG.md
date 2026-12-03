@@ -32,6 +32,8 @@
 12. 예시: `ok01-auth` → `ok01-auth-kakao` · 새 `ok13-auth-refresh` · `ok07-next-reserve`를 STOP → **CONFIRM(BOOK, source MAP)** · 새 `ok14-next-reserve-yes` · `ok15-next-login-password`(SELF_INPUT · filled) · `ok16-next-pay-confirm`(PAY 28,600원, source AI) · `ok17-next-pay-yes` · `fail12-next-pay-changed`(57,200원 → CONFIRM_CHANGED) · `fail13-next-pay-no`(USER_DECLINED) · `fail14-next-secure-screen`(RISK_SCREEN) · `fail15-auth-kakao-failed` · `fail16-auth-refresh-invalid` · 틀린 예시 `bad04`(CONFIRM인데 confirm 없음) · `bad05`(filled + text 값). `ok08` requestId만 뒤로. 토큰 값은 모두 `fake-...`
 13. ⚠ 석주님 확인: 폰 지도로 안내하다 확인 뒤 짚기 칸(C3 `risk: CONFIRM`)에 닿으면 **강조 전에 서버 `next`를 불러** `CONFIRM`을 받기로 적음(폰 혼자 확인하지 않음 — 금액 · 받는 사람 대조를 서버 한 곳에서)
 
+- 설명만 고침(칸 · 값 변경 없음): C4 `sensitive` 주석의 「다음 판」 두 곳 → C1 0.7.0 기준 · C2 `/ai/v1/intent` 설명의 「위험 화면 = STOP」 문장 → 「확인 뒤 짚기(CONFIRM) · 보안 화면만 STOP」
+
 ## C1 0.6.0: 0.5.0에서 바뀐 점 (석주님 C1 협의사항 12/3)
 1. **GUIDE면 값이 있는 `target` 또는 `scroll` 중 정확히 하나**(둘 다 null · 둘 다 값이면 틀림). 앞은 키만 있으면 null이어도 통과했음. 틀린 예시 `bad02`
 2. **`feedback`에 `relatedRequestId`(필수)** = 결과를 알리는 안내(next)의 `requestId`. `requestId`는 feedback 자체 번호. `ok06` 고침(앞에서는 next의 번호를 그대로 썼음) · 틀린 예시 `bad03`
