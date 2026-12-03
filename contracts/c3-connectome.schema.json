@@ -95,7 +95,7 @@
             { "required": ["max_elements"] }
           ]
         },
-        "risk": { "enum": ["NONE", "CONFIRM", "STOP"], "description": "CONFIRM = 결제 · 주문 확정 · 예매 확정 · 결제 동의 · 로그인 화면: 여기서 짚는 선은 말하고 「네」를 들은 뒤 짚음(confirm: true 필수). STOP = 글자를 못 읽는 보안 화면 · 송금: 짚지 않고 C1 STOP + RISK_SCREEN (C4 tap_policy)" },
+        "risk": { "enum": ["NONE", "CONFIRM", "STOP"], "description": "CONFIRM = 결제 · 주문 확정 · 예매 확정 · 결제 동의 · 송금 · 로그인 화면: 여기서 짚는 선은 말하고 「네」를 들은 뒤 짚음(confirm: true 필수). STOP = 글자를 못 읽는 보안 화면: 짚지 않고 C1 STOP + RISK_SCREEN (C4 tap_policy)" },
         "valid": { "$ref": "#/$defs/VersionRange" }
       }
     },
