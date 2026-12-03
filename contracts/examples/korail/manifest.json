@@ -1,0 +1,180 @@
+[
+  {
+    "file": "ok01-auth.request.json",
+    "operationId": "authDevice",
+    "kind": "request",
+    "note": "앱 처음 켜기"
+  },
+  {
+    "file": "ok01-auth.response.json",
+    "operationId": "authDevice",
+    "kind": "response",
+    "note": "출입증",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok02-intent-voice.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "목표 말하기"
+  },
+  {
+    "file": "ok02-intent-voice.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "note": "시작 전 확인 (AI 요청 해석)",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok03-intent-yes.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "「네」 (AI 안 부름)"
+  },
+  {
+    "file": "ok03-intent-yes.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "note": "앱 열기",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok04-next-ai.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "첫 화면, 지도에 없음"
+  },
+  {
+    "file": "ok04-next-ai.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "AI가 고름",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok05-next-map.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "같은 화면 두 번째 — CI 검사용 한 쌍"
+  },
+  {
+    "file": "ok05-next-map.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "공용 지도로 답함 (AI 0회). serverMs는 예시 값",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok06-feedback.request.json",
+    "operationId": "guideFeedback",
+    "kind": "request",
+    "note": "누른 결과 (응답 202 본문 없음)"
+  },
+  {
+    "file": "ok07-next-reserve.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "「예매」 버튼 화면"
+  },
+  {
+    "file": "ok07-next-reserve.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "위험 화면 — 짚지 않고 멈춤, 세션은 이어짐",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok08-next-paid.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "어르신이 직접 결제한 뒤 결제 완료 화면"
+  },
+  {
+    "file": "ok08-next-paid.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "결제 완료 = DONE (로드맵 구간 4)",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok09-end.request.json",
+    "operationId": "guideEnd",
+    "kind": "request",
+    "note": "끝"
+  },
+  {
+    "file": "ok09-end.response.json",
+    "operationId": "guideEnd",
+    "kind": "response",
+    "note": "세션 닫힘",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail01-next-ai-timeout.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "F1 AI 8초 넘음 — 호출은 계속, 3초 뒤 다시 물어 달라",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail02-next-waiting.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "WAIT 3초 뒤 같은 화면 다시 묻기 (같은 snapshotId, 새 requestId)"
+  },
+  {
+    "file": "fail02-next-waiting.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "늦은 답 재사용 — 새 AI 호출 없이 진행 중이던 호출의 답",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail03-next-give-up.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "F9 같은 화면 15초 — 직접 고르기 + [다시 해 볼게요]",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail04-next-ai-busy.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "F12 AI 동시 호출 한도가 꽉 참 — 기다리지 않고 바로 WAIT",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail05-intent-out-of-scope.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "지원 안 하는 카테고리"
+  },
+  {
+    "file": "fail05-intent-out-of-scope.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "note": "범위 밖 — 안내 끝, 폰은 end(OUT_OF_SCOPE)",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail06-auth-expired.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "출입증 만료 → auth/device 뒤 같은 동작 다시",
+    "httpStatus": 401
+  },
+  {
+    "file": "fail07-stale-snapshot.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "이미 새 화면 요청이 있음 → 표시 안 함",
+    "httpStatus": 409
+  },
+  {
+    "file": "fail08-session-not-found.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "서버 재시작 · 30분 만료 → intent부터 다시",
+    "httpStatus": 404
+  }
+]

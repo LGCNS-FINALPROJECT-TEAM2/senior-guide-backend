@@ -1,0 +1,341 @@
+openapi: 3.1.0
+info:
+  title: 효자손 C2 · 서버 ↔ AI 계약
+  version: 0.1.0
+  summary: 의도 파악(AI-02) · 칸 고르기 요청 · 응답 · 실패
+  description: |
+    **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
+
+    - 주인: 플랫폼(김우석) · AI(박준우) 공동. 승인: 박준우. 바꿀 땐 PR + 승인 + `CHANGELOG.md`
+    - 의도 파악(`/ai/v1/intent`)의 입력 · 출력 뜻과 규칙은 **AI-02 요청 해석 입출력 명세 v0.4(준우님)**를 그대로 옮겼어요. 뜻이 다르면 AI-02 문서가 맞고, 이 파일을 고쳐요
+    - 예시: `examples/korail-ai/`
+    - 내부망에서만 열려요(폰은 못 부름). 출입증 대신 망 분리
+
+    ## 공통 규칙
+    | 항목 | 규칙 |
+    |---|---|
+    | 이름 | **JSON 키 `snake_case`**(AI-02와 같게). 정해진 값은 소문자(AI-02) 또는 `UPPER_SNAKE`(칸 고르기 `action`, 오류 `code`) |
+    | 모르는 칸 | 받는 쪽은 모르는 칸을 무시해요 |
+    | 요청 헤더 | `X-Trace-Id`(폰 요청부터 이어지는 추적 번호) · `X-Request-Id`(서버가 이 AI 호출마다 만듦) · `X-Timeout-Ms`(이 호출에 쓸 수 있는 최대 시간) |
+    | 성공 | HTTP 200 + 결과 본문(맨 끝에 `meta`) |
+    | 실패 | HTTP 4xx · 5xx + `{ "error": { code, message, retryable, retry_after_ms }, "meta" }` |
+    | 재시도 | **AI 서비스는 다시 하지 않아요**(Anthropic SDK `max_retries=0`). 다시 할지는 서버가 `error.code` · `retryable` · 남은 시간을 보고 정해요(실패 처리 설계 2절) |
+    | 취소 | 서버가 연결을 끊으면(화면이 바뀜) AI 서비스는 모델 호출을 멈춰도 돼요. 따로 취소 API는 없어요 |
+    | 개인정보 | 계정 정보 · 기기 정보는 보내지 않음. 화면 글자는 폰에서 가린 뒤. AI 서비스는 `text`(어르신 말) · 화면 글자를 로그에 원문으로 남기지 않음 |
+
+    ## 실패 코드와 서버 처리 (실패 처리 설계 F1 ~ F12)
+    | HTTP | `error.code` | 뜻 | `retryable` | 서버 처리 | F |
+    |---|---|---|---|---|---|
+    | 504 | `MODEL_TIMEOUT` | `X-Timeout-Ms` 안에 모델이 답 안 함 | false | 같은 화면이면 직접 고르기 | F1 · F9 |
+    | 502 | `UPSTREAM_RATE_LIMITED` | 모델 API 429 | true | 남은 시간 안에서 `retry_after_ms` 뒤 1번 | F2 |
+    | 502 | `UPSTREAM_OVERLOADED` | 모델 API 529 | true | 1번 | F3 |
+    | 502 | `UPSTREAM_ERROR` | 모델 API 500 등 | true | 1번 | F3 |
+    | 502 | `UPSTREAM_CONNECTION` | 모델 API 연결 끊김 · 연결 시간 초과 | true | 1번 | F4 |
+    | 502 | `SCHEMA_INVALID` | 모델 출력이 구조화 출력 모양과 다름 | true | 1번(「앞 답이 틀렸어요」 붙여) | F5 |
+    | 502 | `MODEL_REFUSED` | 모델이 안전 이유로 거절 | false | 안 함, 직접 고르기 | F7 |
+    | 502 | `UPSTREAM_CONFIG` | 모델 API 400 · 401 · 403 · 404 · 비용 한도 | false | 안 함, 경보 | F7 |
+    | 400 | `BAD_REQUEST` | 서버가 보낸 요청 모양이 틀림 | false | 안 함, 경보(우리 코드 문제) | F7 |
+    | 503 | `AI_BUSY` | AI 서비스 동시 처리 한도가 꽉 참 | true | 다시 안 하고 폰에 `WAIT`(`AI_BUSY`) | F12 |
+    - 서버 → AI 연결 자체가 안 되면(AI 서비스가 죽음) 서버가 F8(회로 차단)로 처리 — 이 파일 밖
+    - `meta`는 실패해도 아는 만큼 채워요(측정용)
+servers:
+  - url: http://ai:8000
+    description: 개발(Compose 안 이름)
+# 내부망에서만 열림 — 출입증 없음(망 분리). 최종에 서비스 사이 인증을 넣으면 여기
+security: []
+
+paths:
+  /ai/v1/intent:
+    post:
+      operationId: aiIntent
+      summary: 의도 파악 — 어르신 말을 목표로 (AI-02)
+      description: |
+        서버가 세션에서 `phase` · `goal` · `asked` · `step`을 꺼내고 `today`(KST)를 넣어 불러요.
+        **`BUTTON`(네 · 아니요)은 서버가 처리하고 이 API를 부르지 않아요.** 되묻기 횟수도 서버가 세요(상한 넘으면 이 API를 안 부름).
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TimeoutMs'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntentInput' }
+      responses:
+        '200':
+          description: 해석 결과
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntentOutput' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        '503': { $ref: '#/components/responses/Busy' }
+        '504': { $ref: '#/components/responses/Timeout' }
+
+  /ai/v1/pick:
+    post:
+      operationId: aiPick
+      summary: 칸 고르기 — 목표 + 가린 화면 후보 → 누를 번호 하나
+      description: |
+        서버가 공용 지도에 없는 화면일 때만 불러요(지도에 있으면 AI 0회).
+        `pick`은 반드시 `candidates[].idx` 중 하나여야 해요. 아니거나 위험 버튼이면 서버(하네스)가 버리고 폰에 직접 고르기를 줘요.
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/TimeoutMs'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PickInput' }
+      responses:
+        '200':
+          description: 고른 결과 (`action`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickOutput' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        '503': { $ref: '#/components/responses/Busy' }
+        '504': { $ref: '#/components/responses/Timeout' }
+
+components:
+  parameters:
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: true
+      description: 폰 요청부터 이어지는 추적 번호 (로그를 한 줄로 잇기)
+      schema: { type: string }
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      description: 이 AI 호출 번호 (서버가 만듦, 서버가 다시 하면 새 값)
+      schema: { type: string }
+    TimeoutMs:
+      name: X-Timeout-Ms
+      in: header
+      required: true
+      description: 이 호출에 쓸 수 있는 최대 시간(ms). 넘으면 504 `MODEL_TIMEOUT`. 서버가 남은 시간으로 계산해 줌
+      schema: { type: integer, minimum: 1, maximum: 30000 }
+
+  responses:
+    BadRequest:
+      description: 서버가 보낸 요청 모양이 틀림
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Upstream:
+      description: 모델 API 쪽 실패 · 모델 출력 형식 틀림 · 거절
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Busy:
+      description: AI 서비스 동시 처리 한도가 꽉 참
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Timeout:
+      description: X-Timeout-Ms 안에 모델이 답 안 함
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+
+  schemas:
+    # ---------- 공통 ----------
+    Goal:
+      type: object
+      description: 목표. `package` · `task` 목록과 할 일별 `slots` 모양은 PLT-12 설정(AI-02 7절)이 원본
+      required: [package, version, task, slots]
+      properties:
+        package: { type: string, examples: [com.korail.talk] }
+        version: { type: [string, 'null'], description: '앱 버전. 어디서 받을지 AI-02 미확정 10 (null 허용)' }
+        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task"' }
+        slots:
+          type: object
+          description: 할 일별 값. 날짜는 YYYY-MM-DD, 시간은 HH:MM
+          additionalProperties: true
+    Meta:
+      type: object
+      description: 호출 측정값. 모델이 만들지 않고 AI 서비스가 붙임(AI-02 규칙 9)
+      required: [latency_ms, input_tokens, output_tokens]
+      properties:
+        latency_ms: { type: integer, minimum: 0, description: 요청 받은 때부터 돌려줄 때까지 }
+        input_tokens: { type: integer, minimum: 0 }
+        output_tokens: { type: integer, minimum: 0 }
+        model: { type: string, description: '쓴 모델 ID (예: claude-haiku-5-5)' }
+        prompt_version: { type: string, description: 프롬프트 판 (같은 입력 같은 출력 확인용) }
+    Notice:
+      type: object
+      description: 범위 밖 · 처리 안 한 일 (AI-02 out_of_scope · notices 모양)
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          description: |
+            ⚠ 제안 값(AI-02 미확정 2 · 12/4 ADR 지원 앱 카테고리에서 확정):
+            `unsupported_app` 지원 안 하는 앱 · `unsupported_task` 지원 앱이지만 안 하는 일 · `payment_or_auth` 결제 · 인증 대신 해 달라 ·
+            `device_setting` 폰 설정 · `one_at_a_time` 한 번에 하나만(AI-02 규칙 13)
+          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting, one_at_a_time]
+        message: { type: string, maxLength: 200 }
+        alternative:
+          oneOf:
+            - type: object
+              required: [package, task]
+              properties:
+                package: { type: string }
+                task: { type: string }
+            - { type: 'null' }
+    ErrorOutput:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              enum: [MODEL_TIMEOUT, UPSTREAM_RATE_LIMITED, UPSTREAM_OVERLOADED, UPSTREAM_ERROR, UPSTREAM_CONNECTION, SCHEMA_INVALID, MODEL_REFUSED, UPSTREAM_CONFIG, BAD_REQUEST, AI_BUSY]
+            message: { type: string, description: 개발자용. 어르신 말 · 화면 글자를 넣지 않음 }
+            retryable: { type: boolean, description: 다시 하면 나아질 수 있나 (다시 할지는 서버가 정함) }
+            retry_after_ms: { type: [integer, 'null'], minimum: 0, description: 모델 API가 알려 준 기다릴 시간 (429 등) }
+            upstream_status: { type: [integer, 'null'], description: 모델 API의 HTTP 숫자 (기록용) }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # ---------- intent (AI-02 v0.4) ----------
+    IntentInput:
+      type: object
+      required: [text, today, phase, goal, asked, step]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500, description: 받아쓴 문장 또는 글자 요청 }
+        today: { type: string, format: date, description: KST 오늘 }
+        phase: { type: string, enum: [idle, clarifying, guiding] }
+        goal:
+          oneOf:
+            - { $ref: '#/components/schemas/Goal' }
+            - { type: 'null' }
+        asked: { type: [string, 'null'], description: 'clarifying이면 필수 — 직전 clarify.about' }
+        step:
+          description: guiding이면 필수 — 지금 화면 단계 종류
+          oneOf:
+            - { type: string, enum: [search, cart, consent, payment, done, other] }
+            - { type: 'null' }
+      allOf:
+        - if: { properties: { phase: { const: idle } } }
+          then: { properties: { goal: { type: 'null' } } }
+        - if: { properties: { phase: { const: clarifying } } }
+          then: { properties: { goal: { type: object }, asked: { type: string } } }
+        - if: { properties: { phase: { const: guiding } } }
+          then: { properties: { goal: { type: object }, step: { type: string } } }
+    Change:
+      type: object
+      required: [slot, op]
+      properties:
+        slot: { type: string }
+        op: { type: string, enum: [add, set, remove] }
+        value: { description: add · set일 때 새 값 }
+        before: { description: set · remove일 때 이전 값 }
+    IntentOutput:
+      type: object
+      required: [kind, status, goal, changes, unresolved, missing, clarify, confirm, out_of_scope, notices, meta]
+      properties:
+        kind: { type: string, enum: [new, add, modify, cancel] }
+        status: { type: string, enum: [ready, clarify, out_of_scope] }
+        goal:
+          oneOf:
+            - { $ref: '#/components/schemas/Goal' }
+            - { type: 'null' }
+        changes: { type: array, items: { $ref: '#/components/schemas/Change' } }
+        unresolved: { type: array, items: { type: string } }
+        missing: { type: array, items: { type: string } }
+        clarify:
+          oneOf:
+            - type: object
+              required: [about, question]
+              properties:
+                about: { type: string }
+                question: { type: string }
+                options: { type: array, items: { type: string } }
+            - { type: 'null' }
+        confirm: { type: [string, 'null'], description: ready일 때 필수 — 시작 전 확인 문장 }
+        out_of_scope:
+          oneOf:
+            - { $ref: '#/components/schemas/Notice' }
+            - { type: 'null' }
+        notices: { type: array, items: { $ref: '#/components/schemas/Notice' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+      allOf:
+        - if: { properties: { status: { const: ready } } }
+          then: { properties: { confirm: { type: string }, missing: { maxItems: 0 } } }
+        - if: { properties: { status: { const: clarify } } }
+          then: { properties: { clarify: { type: object }, missing: { minItems: 1 } } }
+        - if: { properties: { status: { const: out_of_scope } } }
+          then: { properties: { out_of_scope: { type: object } } }
+        - if: { properties: { kind: { const: cancel } } }
+          then: { properties: { goal: { type: 'null' } } }
+
+    # ---------- pick ----------
+    PickInput:
+      type: object
+      required: [goal, step, candidates]
+      properties:
+        goal: { $ref: '#/components/schemas/Goal' }
+        step: { type: [string, 'null'], enum: [search, cart, consent, payment, done, other, null] }
+        candidates:
+          type: array
+          description: 누를 수 있는 칸만 (폰에서 가린 뒤)
+          minItems: 1
+          maxItems: 150
+          items: { $ref: '#/components/schemas/Candidate' }
+        info:
+          type: array
+          description: 누를 수 없는 글자 (제목 · 안내)
+          items: { type: string }
+          maxItems: 100
+        history:
+          type: array
+          description: 최근 3단계에서 고른 칸 글자만 (화면 전체는 안 보냄)
+          maxItems: 3
+          items:
+            type: object
+            required: [picked]
+            properties:
+              picked: { type: string }
+        retry_hint: { type: [string, 'null'], description: '서버가 SCHEMA_INVALID 뒤 다시 할 때만 「앞 답이 틀렸어요」 이유' }
+    Candidate:
+      type: object
+      required: [idx, role]
+      properties:
+        idx: { type: integer, minimum: 0, description: 'C1 next 요청의 elements[].idx 그대로' }
+        text: { type: [string, 'null'] }
+        desc: { type: [string, 'null'] }
+        role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
+        selected: { type: boolean }
+        editable: { type: boolean }
+        bounds:
+          type: array
+          description: '[왼, 위, 오른, 아래] — 위치 판단용. AI 서비스도 로그에 남기지 않음'
+          items: { type: integer }
+          minItems: 4
+          maxItems: 4
+    PickOutput:
+      type: object
+      required: [action, pick, scroll, say, confidence, meta]
+      properties:
+        action:
+          type: string
+          enum: [TAP, SCROLL, WAIT, PICK_BY_USER, UNKNOWN]
+          description: |
+            `TAP` pick 칸을 누르게 · `SCROLL` 더 봐야 함 · `WAIT` 로딩 중으로 보임 ·
+            `PICK_BY_USER` 어르신이 골라야 하는 화면(좌석 · 열차 시간 등) · `UNKNOWN` 모르겠음
+        pick: { type: [integer, 'null'], minimum: 0, description: 'TAP일 때 candidates[].idx 중 하나 · 아니면 null' }
+        scroll:
+          oneOf:
+            - type: object
+              required: [dir]
+              properties:
+                dir: { type: string, enum: [NEXT, PREV] }
+            - { type: 'null' }
+        say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
+        meta: { $ref: '#/components/schemas/Meta' }
+      allOf:
+        - if: { properties: { action: { const: TAP } } }
+          then: { properties: { pick: { type: integer } } }
+        - if: { properties: { action: { const: SCROLL } } }
+          then: { properties: { scroll: { type: object } } }

@@ -1,0 +1,15 @@
+{
+  "sessionId": null,
+  "requestId": "6f0d2c1e-0001",
+  "input": {
+    "type": "VOICE",
+    "text": "모레 서울에서 대전 가는 기차표 두 장",
+    "stt": {
+      "engine": "samsung",
+      "ms": 1100
+    }
+  },
+  "installedApps": [
+    "com.korail.talk"
+  ]
+}

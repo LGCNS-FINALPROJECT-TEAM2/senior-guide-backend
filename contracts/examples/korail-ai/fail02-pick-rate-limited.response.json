@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": "UPSTREAM_RATE_LIMITED",
+    "message": "upstream 429",
+    "retryable": true,
+    "retry_after_ms": 1000,
+    "upstream_status": 429
+  },
+  "meta": {
+    "latency_ms": 310,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "model": "claude-haiku-5-5"
+  }
+}

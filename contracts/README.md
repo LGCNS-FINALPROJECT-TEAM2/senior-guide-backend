@@ -1,0 +1,34 @@
+# contracts/ · 파트 사이 계약 원본
+
+여기 있는 파일이 **폰 앱 · 서버 · AI가 주고받는 모양의 유일한 원본**이에요. 코드 · Swagger 화면 · 문서가 이것과 다르면 이 파일이 맞아요.
+
+| 파일 | 계약 | 주인 · 승인 | 상태 |
+|---|---|---|---|
+| `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (시작 · 다음 · 결과 · 끝) | 김우석 · 송석주 | 0.4.0 초안 |
+| `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기) | 김우석 · 박준우 | 0.1.0 초안 |
+| `c3-connectome.schema.json` | C3 커넥톰 파일 · 내려받기 | 박준우 · 송석주 | 12/4 |
+| `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 | 파트장 세 분 | 12/4 |
+| `examples/korail/` | C1 코레일 예매 정상 · 실패 예시 27개 (`manifest.json`에 어느 API의 무엇인지) | | |
+| `examples/korail-ai/` | C2 코레일 정상 · 실패 예시 19개 | | |
+| `CHANGELOG.md` | 판 번호 · 바뀐 것 · 승인 | | |
+
+## 바꾸는 법
+1. 계약 파일 고치기 → `CHANGELOG.md` 한 줄 → 예시도 맞게
+2. PR → 해당 파트장 승인 → 머지. 그다음 코드
+3. 깨지는 변경은 `/v2`
+
+## 검사 (이 PC에서 확인함 · CI에 붙일 명령)
+```bash
+# 1) 문법 · 규칙 (Redocly CLI 2.87.0으로 확인)
+npx -y @redocly/cli@2.87.0 lint --config contracts/redocly.yaml contracts/c1-app-server.openapi.yaml contracts/c2-server-ai.openapi.yaml
+
+# 2) 예시가 계약 모양과 맞는지 (모르는 칸 · 빠진 필수 칸 · 틀린 값)
+pip install pyyaml jsonschema
+python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/korail
+python contracts/tools/check_examples.py contracts/c2-server-ai.openapi.yaml contracts/examples/korail-ai
+
+# 3) 깨지는 변경 막기 (oasdiff, Go 도구라 Docker로. 아직 이 PC에서 안 돌려 봄: 확인 필요)
+docker run --rm -v "$PWD:/w" tufin/oasdiff breaking /w/base.yaml /w/contracts/c1-app-server.openapi.yaml --fail-on ERR
+```
+- 앱 · AI 쪽: 이 파일로 모델 클래스를 만들거나(OpenAPI Generator 등) `examples/`의 JSON으로 시험해요
+- 12/7부터: 계약대로 답하는 가짜 서버(Prism)로 서버 없이도 앱 개발 가능
