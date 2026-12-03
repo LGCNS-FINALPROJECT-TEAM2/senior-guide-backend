@@ -6,7 +6,7 @@
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
-| C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v0.4). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+| C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
 
 ## C1 0.4.0: v0.3에서 바뀐 점 (석주님 리뷰 때 이것만 보시면 돼요)
 1. **`POST /v1/guide/end` 새로**(로드맵 C1 「끝」): `endType` = `COMPLETED` · `USER_STOP` · `LEFT_APP` · `OUT_OF_SCOPE`. 여러 번 불러도 같은 결과(이미 끝난 세션도 200 + `alreadyEnded: true`)
@@ -19,8 +19,8 @@
 8. **모르는 칸은 무시** 규칙을 적음 → 칸을 더하는 건 깨지는 변경이 아님
 9. 지도 내려받기(`GET /v1/maps/{package}`)는 **C3(12/4)**로 옮김. 헬스 체크는 인프라 쪽이라 뺌
 
-## C2 0.1.0: v0.3 3절 · AI-02 v0.4에서 바뀐 점 (준우님 리뷰 때 이것만 보시면 돼요)
-1. **의도 파악(`/ai/v1/intent`)은 AI-02 v0.4 입력 · 출력을 그대로** 옮김. 뜻 · 규칙은 AI-02 문서가 원본. 조건부 필수(ready면 confirm · missing 비어 있음, clarify면 clarify, cancel이면 goal null, phase별 goal · asked · step)를 계약에 적음
+## C2 0.1.0: v0.3 3절 · AI-02 v1.0에서 바뀐 점 (준우님 리뷰 때 이것만 보시면 돼요)
+1. **의도 파악(`/ai/v1/intent`)은 AI-02 v1.0 입력 · 출력을 그대로** 옮김. 뜻 · 규칙은 AI-02 문서가 원본. 조건부 필수(ready면 confirm · missing 비어 있음, clarify면 clarify, cancel이면 goal null, phase별 goal · asked · step)를 계약에 적음
 2. **JSON 키를 `snake_case`로 통일**(AI-02와 같게). v0.3의 칸 고르기 `requestId` · `expectNext`는 → 요청 번호는 헤더로, `expect_next`로 바꿈 ⚠ 우석님 · 준우님 확인
 3. **요청 헤더 3개**: `X-Trace-Id`(폰 요청부터 이어짐) · `X-Request-Id`(AI 호출마다) · **`X-Timeout-Ms`(이 호출에 쓸 수 있는 최대 시간, 넘으면 504)**: 시도당 시간을 서버가 정해 줌(실패 처리 A4)
 4. **AI-02 미확정 17 답**: 실패하면 AI 서비스가 `error` 객체(`code` · `message` · `retryable` · `retry_after_ms` · `upstream_status`) + `meta`를 4xx · 5xx로 돌려줌. 코드 10개는 실패 처리 F1 ~ F12와 짝
@@ -30,3 +30,4 @@
 8. `meta`에 `model` · `prompt_version` 선택 칸(같은 입력 같은 출력 확인 · 모델 비교용)
 9. **`out_of_scope.reason` 값 5개는 제안**(`unsupported_app` · `unsupported_task` · `payment_or_auth` · `device_setting` · `one_at_a_time`): AI-02 미확정 2 · 12/4 ADR 지원 앱 카테고리에서 확정
 10. `goal.version`은 null 허용(AI-02 미확정 10이 정해질 때까지)
+11. (12/3 고침) 기준 문서를 **AI-02 v1.0**(준우님 12/2 #필기방)으로 바꿈. v0.4와 입출력 칸 · 규칙 · 예시는 같고 판 번호 · 「가안 → 초안」만 다름(글자 비교로 확인)

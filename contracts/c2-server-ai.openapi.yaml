@@ -7,7 +7,7 @@ info:
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
 
     - 주인: 플랫폼(김우석) · AI(박준우) 공동. 승인: 박준우. 바꿀 땐 PR + 승인 + `CHANGELOG.md`
-    - 의도 파악(`/ai/v1/intent`)의 입력 · 출력 뜻과 규칙은 **AI-02 요청 해석 입출력 명세 v0.4(준우님)**를 그대로 옮겼어요. 뜻이 다르면 AI-02 문서가 맞고, 이 파일을 고쳐요
+    - 의도 파악(`/ai/v1/intent`)의 입력 · 출력 뜻과 규칙은 **AI-02 요청 해석 입출력 명세 v1.0(준우님)**를 그대로 옮겼어요. 뜻이 다르면 AI-02 문서가 맞고, 이 파일을 고쳐요
     - 예시: `examples/korail-ai/`
     - 내부망에서만 열려요(폰은 못 부름). 출입증 대신 망 분리
 
@@ -196,7 +196,7 @@ components:
             upstream_status: { type: [integer, 'null'], description: 모델 API의 HTTP 숫자 (기록용) }
         meta: { $ref: '#/components/schemas/Meta' }
 
-    # ---------- intent (AI-02 v0.4) ----------
+    # ---------- intent (AI-02 v1.0) ----------
     IntentInput:
       type: object
       required: [text, today, phase, goal, asked, step]

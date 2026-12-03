@@ -31,6 +31,6 @@
     "input_tokens": 2300,
     "output_tokens": 120,
     "model": "claude-haiku-5-5",
-    "prompt_version": "ai02-v0.4"
+    "prompt_version": "ai02-v1.0"
   }
 }
