@@ -27,6 +27,7 @@
 | `korail-ai/bad06` | `clarify.about`이 `missing`에 없음 | 뜻 S1 |
 | `korail-ai/bad07` | `changes.before`가 입력 `goal`과 다름 | 뜻 S5 |
 | `korail-ai/bad08` | 한 값 slot(`passengers`)에 서로 다른 `set` 두 개 | 뜻 S5 |
+| `korail-ai/bad09` | 새 값 없는 `modify` + `clarify`인데 되묻는 `date`를 지움(+ `remove`) | 뜻 S8 |
 | `kakao-list-ai/bad01` | 목록 slot을 통째로 `set` | 뜻 S5 |
 | `kakao-list-ai/bad02` | 틀린 `add`(딸) 뒤에 맞는 `add`(아들) | 뜻 S5 |
 | `kakao-list-ai/bad03` | `add` · `remove`가 서로 지워져 실제 차이를 설명 못 함 | 뜻 S5 |

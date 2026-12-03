@@ -12,8 +12,8 @@
 | `examples/korail-ai/` | C2 코레일 정상 · 실패 · 틀린 예시 36개 | | |
 | `examples/kakao-list-ai/` | C2 목록 slot(카톡 `recipient`) 변경 정상 · 틀린 예시 9개 (AI-02 규칙 14) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
-| `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S7 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
-| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) 단위 시험 15개 | | |
+| `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S8 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
+| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) 단위 시험 19개 | | |
 | `CHANGELOG.md` | 판 번호 · 바뀐 것 · 승인 | | |
 
 ## 바꾸는 법
