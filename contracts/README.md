@@ -15,6 +15,7 @@
 | `examples/baemin/` | C1 배민 메뉴 옵션(next 되묻기 · 담기 · 삭제 확인) 예시 6개 (0.8.0) | | |
 | `examples/baemin-ai/` | C2 배민 pick ASK 예시 3개 (0.3.0) | | |
 | `examples/kakao/` | C1 카톡 예시 8개(가리기 · 목록 끝, 틀린 예시 2) (0.8.0) | | |
+| `examples/account/` | C1 로그아웃 · 동의 예시 9개(틀린 예시 3) (0.8.0) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
 | `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S8 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
 | `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) 단위 시험 19개 | | |
@@ -41,6 +42,7 @@ python contracts/tools/check_examples.py contracts/c2-server-ai.openapi.yaml con
 python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/baemin
 python contracts/tools/check_examples.py contracts/c2-server-ai.openapi.yaml contracts/examples/baemin-ai
 python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/kakao
+python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/account
 python contracts/tools/check_privacy.py contracts/c4-common.yaml contracts/examples/korail contracts/examples/baemin contracts/examples/kakao
 #    일부러 틀린 예시(manifest의 expect)는 검사가 잡아야 통과
 

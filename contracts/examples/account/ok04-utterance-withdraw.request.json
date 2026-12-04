@@ -1,0 +1,9 @@
+{
+  "consents": [
+    {
+      "type": "UTTERANCE_STORE",
+      "agreed": false,
+      "termsVersion": "2026-12-01"
+    }
+  ]
+}
