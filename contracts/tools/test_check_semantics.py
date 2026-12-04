@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from check_semantics import check_changes  # noqa: E402
+from check_semantics import check_changes, check_intent  # noqa: E402
 
 
 def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
@@ -66,6 +66,35 @@ class ScalarSlot(unittest.TestCase):
 
     def test_package_task_not_allowed(self):
         self.assertNotEqual(check_changes({}, {}, [{"slot": "task", "op": "set", "value": "a", "before": "b"}]), [])
+
+
+def _modify_clarify(in_slots, out_slots, changes, missing):
+    q = {"text": "-", "today": "2026-12-03", "phase": "guiding", "asked": None, "step": "search",
+         "goal": {"package": "com.korail.talk", "version": None, "task": "book_ticket", "slots": in_slots}}
+    a = {"kind": "modify", "status": "clarify", "changes": changes, "missing": missing,
+         "clarify": {"about": missing[0], "question": "-"}, "confirm": None, "out_of_scope": None, "notices": [],
+         "unresolved": [],
+         "goal": {"package": "com.korail.talk", "version": None, "task": "book_ticket", "slots": out_slots}}
+    return check_intent(q, a)
+
+
+class KeepAskedSlot(unittest.TestCase):  # S8, 준우님 PR #9 3차 리뷰 1
+    base = {"departure": "서울", "arrival": "대전", "date": "2026-12-05", "passengers": 2}
+
+    def test_keep_and_empty_changes_ok(self):
+        self.assertEqual(_modify_clarify(self.base, dict(self.base), [], ["date"]), [])
+
+    def test_drop_asked_slot_rejected(self):  # 리뷰 예: date 지우고 remove 기록
+        out = {k: v for k, v in self.base.items() if k != "date"}
+        self.assertNotEqual(_modify_clarify(self.base, out, [rm("2026-12-05", "date")], ["date"]), [])
+
+    def test_change_asked_slot_rejected(self):
+        out = dict(self.base, date="2026-12-06")
+        self.assertNotEqual(_modify_clarify(self.base, out, [st("2026-12-06", "2026-12-05", "date")], ["date"]), [])
+
+    def test_other_slot_changes_allowed(self):  # 「3명으로 바꾸고 날짜도 바꿀래」: passengers는 바뀌고 date만 되물음
+        out = dict(self.base, passengers=3)
+        self.assertEqual(_modify_clarify(self.base, out, [st(3, 2)], ["date"]), [])
 
 
 if __name__ == "__main__":

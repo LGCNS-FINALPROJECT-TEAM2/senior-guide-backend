@@ -16,6 +16,8 @@
      같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
   S6 book_ticket 칸 타입: date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 · ready면 departure · arrival · date 필수
   S7 pick TAP이면 pick은 candidates[].idx 중 하나
+  S8 새 값 없는 modify + clarify: 되묻는 slot(missing에 있고 입력 goal에 있던 slot)은 값 그대로 · 그 slot 변경 없음
+     (다른 slot이 실제로 바뀌는 건 막지 않음. 준우님 PR #9 3차 리뷰)
 """
 import datetime
 import json
@@ -138,6 +140,25 @@ def check_changes(before, after, changes):
     return probs
 
 
+def check_keep_asked(q, a):
+    """S8: 「다른 날로 바꿀래」처럼 새 값 없이 되묻는 modify + clarify면, 되묻는 slot의 기존 값을 지우거나 바꾸지 않음.
+    goal 전체를 같게 강제하지 않고 되묻는 slot만 봐요(다른 slot은 실제로 바뀔 수 있음)."""
+    probs = []
+    if a.get("kind") != "modify" or a.get("status") != "clarify":
+        return probs
+    in_s = (q.get("goal") or {}).get("slots") or {}
+    out_s = (a.get("goal") or {}).get("slots") or {} if isinstance(a.get("goal"), dict) else {}
+    asked = [m for m in (a.get("missing") or []) if m not in ("task", "package") and m in in_s]
+    for slot in asked:
+        if slot not in out_s:
+            probs.append(f"S8 되묻는 {slot}의 기존 값을 지움 (새 값을 받기 전엔 그대로)")
+        elif out_s[slot] != in_s[slot]:
+            probs.append(f"S8 되묻는 {slot} 값을 바꿈 {in_s[slot]!r} → {out_s[slot]!r} (새 값을 받기 전엔 그대로)")
+        if any(c.get("slot") == slot for c in a.get("changes") or []):
+            probs.append(f"S8 되묻는 {slot}의 변경 내역이 있음 (새 값을 받은 뒤 기록)")
+    return probs
+
+
 def check_intent(q, a):
     probs = []
     phase, kind, status = q.get("phase"), a.get("kind"), a.get("status")
@@ -171,6 +192,8 @@ def check_intent(q, a):
     # S6
     probs += check_goal_types(in_goal, "입력 goal")
     probs += check_goal_types(out_goal, "출력 goal", ready=(status == "ready" and kind != "cancel"))
+    # S8
+    probs += check_keep_asked(q, a)
     return probs
 
 
