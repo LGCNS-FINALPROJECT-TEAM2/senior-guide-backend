@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: guide-service
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+dotori:
+  ai:
+    intent-base-url: ${AI_INTENT_BASE_URL:}
+    pick-base-url: ${AI_PICK_BASE_URL:}

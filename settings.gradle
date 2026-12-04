@@ -1,0 +1,3 @@
+rootProject.name = 'senior-guide-backend'
+
+include 'guide-service', 'account-service', 'ops-service'
