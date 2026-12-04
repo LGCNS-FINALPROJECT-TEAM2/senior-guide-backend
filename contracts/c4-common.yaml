@@ -48,7 +48,8 @@ timeouts_ms:
   job_deadline:         { value: 15000,   owner: 안내 서버, then: "next → PICK_BY_USER, intent → ASK (둘 다 AI_RETRY_EXHAUSTED)" }
   same_screen_idle:     { value: 45000,   owner: 앱,       then: "stuck: TIMEOUT으로 새 작업" }
   session_idle:         { value: 1800000, owner: 안내 서버, then: "세션 지움 → 404 SESSION_NOT_FOUND" }
-  refresh_reuse_grace:  { value: 10000,   owner: 계정 서비스, then: "같은 refreshToken이 이 안에 다시 오면 방금 준 답 그대로, 뒤면 도난 → 계정 표 모두 끊고 401 REFRESH_INVALID (C1 0.8.0)" }
+  refresh_reuse_grace:  { value: 10000,   owner: 계정 서비스, then: "같은 refreshToken이 이 안에 다시 오면 방금 준 답 그대로, 뒤면 도난 → 계정 표 모두 끊고 401 REFRESH_INVALID (C1 0.8.0). 계정 2개가 같이 보도록 기록은 DB" }
+  access_refresh_before: { value: 600000, owner: 앱,     then: "켤 때 · 안내 시작 전 출입증 남은 시간이 이 이하면 먼저 /v1/auth/refresh (C1 0.8.0, 계약제안 A4)" }
   retry_after_default:  { value: 10000,   owner: 앱,       then: "429 · 503에 Retry-After가 없을 때 (C1 0.8.0)" }
   ai_call_max:          { value: 15000,   owner: AI 서비스, then: "X-Timeout-Ms 상한" }
 retries:
@@ -72,12 +73,12 @@ c1_errors:
   - { http: 401, code: AUTH_EXPIRED,      app: "출입증 자동으로 다시 받고 1번 다시" }
   - { http: 401, code: KAKAO_AUTH_FAILED, app: "카카오 로그인부터 다시 (C1 /v1/auth/kakao)" }
   - { http: 401, code: REFRESH_INVALID,   app: "카카오 로그인부터 다시 (C1 /v1/auth/refresh 실패)" }
-  - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent" }
+  - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent", only_when: "세션이 정말 없음(30분 만료 · end 뒤). DB 전환 · 접속 불가로 못 읽으면 503" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
   - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0)" }
-  - { http: 429, code: RATE_LIMITED,      app: "Retry-After 뒤 다시" }
+  - { http: 429, code: RATE_LIMITED,      app: "「잠시 뒤 다시 해 볼게요」, Retry-After 뒤 다시(없으면 10초)", from: "안내 계정별 한도(R7) · 정문 IP별 한도(R18, 출입증 없는 주소). 정문 429는 본문 · Retry-After가 없을 수 있음" }
   - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
-  - { http: 503, code: SERVER_BUSY,       app: "「잠시 문제가 있어요」, Retry-After 뒤 다시" }
+  - { http: 503, code: SERVER_BUSY,       app: "「잠깐만요」, Retry-After 뒤 같은 requestId로 다시", also: "DB 다중 AZ 전환 30 ~ 60초 동안(R11) — 처음부터 다시 하지 않음" }
 
 # 6-1. C3 지도 내려받기 오류 (C1 표에 더해)
 c3_errors:
@@ -110,10 +111,11 @@ sensitive:
   tap_policy:
     guide:                             # 그냥 짚기
       - 일반 버튼
-    confirm_then_guide:                # 금액 · 내용을 말하고 「네」를 들은 뒤 짚기
-      - 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크
-      - 송금 (받는 사람 · 금액을 말하고 확인, 12/3 밤)
-      - 로그인 버튼
+    # 아래 결제 · 주문 · 예매 · 송금 · 로그인은 모두 「대상 앱(코레일톡 · 카카오톡 · 배민 등)의」 화면 · 버튼. 우리 서비스에는 결제가 없음(강사님 12/4)
+    confirm_then_guide:                # 대상 앱 버튼: 금액 · 내용을 말하고 「네」를 들은 뒤 짚기
+      - 대상 앱의 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크
+      - 대상 앱의 송금 (받는 사람 · 금액을 말하고 확인, 12/3 밤)
+      - 대상 앱의 로그인 버튼
       - 되돌릴 수 없는 삭제 (장바구니 수량 1에서 빼기 · 삭제, 확인 창 없이 바로 지워짐 — 배민 12/4 실측) → C1 confirm.kind REMOVE (C1 0.8.0)
     self_input:                        # 칸을 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문 인증을 띄워 넣게 도움. 값은 읽지도 보내지도 않음
       - 비밀번호 · 카드 번호 · 인증번호 칸
