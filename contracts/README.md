@@ -9,7 +9,7 @@
 | `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 | 박준우 · 송석주 | 0.1.0 초안 |
 | `examples/korail-map/` | C3 코레일 예매 지도(설명용, 화면 9 · 선 15, 예매 · 결제는 확인 뒤 짚기) + 틀린 지도 5개 | | |
 | `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** | 파트장 세 분 | 0.1.0 초안 |
-| `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 80개 (`manifest.json`에 어느 API의 무엇인지) | | |
+| `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 82개 (`manifest.json`에 어느 API의 무엇인지) | | |
 | `examples/korail-ai/` | C2 코레일 정상 · 실패 · 틀린 예시 37개 | | |
 | `examples/kakao-list-ai/` | C2 목록 slot(카톡 `recipient`) 변경 정상 · 틀린 예시 9개 (AI-02 규칙 14) | | |
 | `examples/baemin/` | C1 배민 메뉴 옵션(next 되묻기 · 담기 · 삭제 확인) 예시 6개 (0.8.0) | | |

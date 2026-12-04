@@ -36,7 +36,8 @@ status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
 
 # 4. 이유 (C1 `reason`) ----------------------------------------------------------
 reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
-         CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED]
+         CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED,
+         NO_AI_CONSENT]   # NO_AI_CONSENT: C1 0.8.0
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
 # 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)

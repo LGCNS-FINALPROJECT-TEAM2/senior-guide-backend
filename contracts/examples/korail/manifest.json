@@ -531,5 +531,18 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "틀린 예시: 칸 글자 301자 → 300자까지(폰이 자름)"
+  },
+  {
+    "file": "ok26-intent-no-ai-consent.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.8.0) AI 국외 전송 동의 안 한 분의 첫 말"
+  },
+  {
+    "file": "ok26-intent-no-ai-consent.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "STOP + NO_AI_CONSENT — AI 안 부름, 앱은 동의 화면으로 · end(OUT_OF_SCOPE)"
   }
 ]

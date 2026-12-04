@@ -288,6 +288,7 @@ paths:
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
         - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
+        - (0.8.0) **AI 국외 전송 동의가 없으면 `STOP` + `NO_AI_CONSENT`**(말 해석도 AI라서 안내를 못 함, 12/4 결정). 서버는 AI를 부르기 전에 DB 최신 동의(`account.consent_current`)를 봐요 — 출입증 안의 값은 안 믿음. `next`도 AI를 불러야 하는 화면에서 같은 응답(지도로만 답하는 `next`는 AI를 안 부르니 그대로). 앱은 처음 로그인 때 `GET /v1/account/consents`로 미리 동의 화면을 띄워 이 응답이 거의 안 나오게 해요
       requestBody:
         required: true
         content:
@@ -480,7 +481,8 @@ components:
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
         | `CONFIRM_CHANGED` | CONFIRM | 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
         | `USER_DECLINED` | STOP | 확인에 「아니요」 — 짚지 않음. 세션 유지 |
-      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED]
+        | `NO_AI_CONSENT` | STOP | (0.8.0) AI 국외 전송(`AI_OVERSEAS_TRANSFER`)에 동의하지 않음 → 「AI 사용에 동의하셔야 안내할 수 있어요」 + 앱은 동의 화면으로. 안내 끝(폰은 `end` `OUT_OF_SCOPE`) |
+      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED, NO_AI_CONSENT]
     Goal:
       type: object
       description: 서버가 이해한 목표 (화면 표시용). `slots` 칸은 업무마다 다름
