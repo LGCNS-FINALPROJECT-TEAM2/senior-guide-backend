@@ -1,0 +1,23 @@
+{
+  "kind": "new",
+  "status": "out_of_scope",
+  "goal": null,
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": {
+    "reason": "unsupported_app",
+    "message": "그건 아직 도와드릴 수 없어요.",
+    "alternative": null
+  },
+  "notices": [],
+  "confirm": null,
+  "meta": {
+    "latency_ms": 1100,
+    "input_tokens": 2000,
+    "output_tokens": 70,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

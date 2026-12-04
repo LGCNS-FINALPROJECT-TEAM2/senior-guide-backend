@@ -1,0 +1,19 @@
+{
+  "kind": "cancel",
+  "status": "ready",
+  "goal": null,
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "안내를 그만할까요?",
+  "meta": {
+    "latency_ms": 1200,
+    "input_tokens": 2050,
+    "output_tokens": 40,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": "SCHEMA_INVALID",
+    "message": "missing field: action",
+    "retryable": true,
+    "retry_after_ms": null,
+    "upstream_status": 200
+  },
+  "meta": {
+    "latency_ms": 2400,
+    "input_tokens": 900,
+    "output_tokens": 38,
+    "model": "claude-haiku-5-5"
+  }
+}

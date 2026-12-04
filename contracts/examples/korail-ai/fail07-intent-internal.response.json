@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": "INTERNAL_ERROR",
+    "message": "unexpected exception in intent handler",
+    "retryable": false,
+    "retry_after_ms": null,
+    "upstream_status": null
+  },
+  "meta": {
+    "latency_ms": 2300,
+    "input_tokens": null,
+    "output_tokens": null,
+    "model": "claude-haiku-5-5"
+  }
+}

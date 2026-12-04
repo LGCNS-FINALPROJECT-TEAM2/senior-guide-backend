@@ -1,0 +1,17 @@
+{
+  "sessionId": "gs_7b31",
+  "requestId": "6f0d2c1e-0031",
+  "utteranceId": "utt_0031",
+  "status": "ASK",
+  "ask": {
+    "type": "QUESTION",
+    "text": "며칠에 가세요?"
+  },
+  "notices": [
+    {
+      "reason": "PAYMENT_OR_AUTH",
+      "text": "결제는 어르신이 직접 하셔야 해요. 결제 화면까지 같이 갈게요"
+    }
+  ],
+  "say": "며칠에 가세요?"
+}

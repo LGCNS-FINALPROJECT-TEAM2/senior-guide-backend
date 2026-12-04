@@ -1,0 +1,40 @@
+{
+  "kind": "modify",
+  "status": "ready",
+  "goal": {
+    "package": "com.kakao.talk",
+    "version": null,
+    "task": "send_photo",
+    "slots": {
+      "recipient": [
+        "손녀",
+        "딸"
+      ]
+    }
+  },
+  "changes": [
+    {
+      "slot": "recipient",
+      "op": "remove",
+      "before": "아들"
+    },
+    {
+      "slot": "recipient",
+      "op": "add",
+      "value": "딸"
+    }
+  ],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "아드님 대신 따님께 보낼게요. 손녀분과 따님께 보내면 되죠?",
+  "meta": {
+    "latency_ms": 1500,
+    "input_tokens": 2200,
+    "output_tokens": 110,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

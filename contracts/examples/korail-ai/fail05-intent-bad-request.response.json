@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "phase=guiding requires step",
+    "retryable": false,
+    "retry_after_ms": null,
+    "upstream_status": null
+  },
+  "meta": {
+    "latency_ms": 2,
+    "input_tokens": 0,
+    "output_tokens": 0
+  }
+}

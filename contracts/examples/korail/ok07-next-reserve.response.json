@@ -1,0 +1,15 @@
+{
+  "requestId": "6f0d2c1e-0011",
+  "snapshotId": "snap_0019",
+  "status": "STOP",
+  "target": null,
+  "say": "여기부터는 직접 해 주세요. '예매'를 누르고 결제까지 하시면 돼요",
+  "sub": "로그인 · 결제는 본인이 해요",
+  "reason": "RISK_SCREEN",
+  "source": "RULE",
+  "confidence": 1.0,
+  "timing": {
+    "serverMs": 12,
+    "aiMs": 0
+  }
+}

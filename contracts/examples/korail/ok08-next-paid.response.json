@@ -1,0 +1,13 @@
+{
+  "requestId": "6f0d2c1e-0015",
+  "snapshotId": "snap_0024",
+  "status": "DONE",
+  "target": null,
+  "say": "다 됐어요! 표는 '승차권 확인'에서 볼 수 있어요",
+  "source": "RULE",
+  "confidence": 1.0,
+  "timing": {
+    "serverMs": 15,
+    "aiMs": 0
+  }
+}

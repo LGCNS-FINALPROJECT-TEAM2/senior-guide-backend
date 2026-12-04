@@ -1,0 +1,275 @@
+[
+  {
+    "file": "ok01-intent-new.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "처음 요청 (C1 ok02와 같은 말)"
+  },
+  {
+    "file": "ok01-intent-new.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "바로 확정 — time은 선택 칸이라 안 물음(M3)",
+    "httpStatus": 200,
+    "pair": "ok01-intent-new.request.json"
+  },
+  {
+    "file": "ok02-pick-tap.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "첫 화면 (C1 ok04의 elements 중 누를 수 있는 칸)"
+  },
+  {
+    "file": "ok02-pick-tap.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "버튼 번호 하나",
+    "httpStatus": 200,
+    "pair": "ok02-pick-tap.request.json"
+  },
+  {
+    "file": "ok03-pick-by-user.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "열차 목록 — 시간을 말 안 했음"
+  },
+  {
+    "file": "ok03-pick-by-user.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "어르신이 직접 고르는 화면 (M3)",
+    "httpStatus": 200,
+    "pair": "ok03-pick-by-user.request.json"
+  },
+  {
+    "file": "ok04-intent-modify.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "안내 중 말 바꾸기"
+  },
+  {
+    "file": "ok04-intent-modify.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "changes에 바뀐 칸",
+    "httpStatus": 200,
+    "pair": "ok04-intent-modify.request.json"
+  },
+  {
+    "file": "ok05-intent-cancel.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "안내 중 그만두기"
+  },
+  {
+    "file": "ok05-intent-cancel.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "확인 뒤 서버가 C1 DONE + USER_CANCELLED",
+    "httpStatus": 200,
+    "pair": "ok05-intent-cancel.request.json"
+  },
+  {
+    "file": "ok06-intent-out-of-scope.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "범위 밖 (C1 fail05와 같은 말)"
+  },
+  {
+    "file": "ok06-intent-out-of-scope.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "서버가 C1 STOP + OUT_OF_SCOPE로",
+    "httpStatus": 200,
+    "pair": "ok06-intent-out-of-scope.request.json"
+  },
+  {
+    "file": "fail01-pick-timeout.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "F1 · F9 최대 시간 넘음 → 서버 PICK_BY_USER",
+    "httpStatus": 504
+  },
+  {
+    "file": "fail02-pick-rate-limited.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "F2 → 서버가 남은 시간 안이면 1초 뒤 1번",
+    "httpStatus": 502
+  },
+  {
+    "file": "fail03-pick-schema-invalid.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "F5 → 서버가 retry_hint 붙여 1번",
+    "httpStatus": 502
+  },
+  {
+    "file": "fail03-pick-retry.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "F5 다시 하기 요청"
+  },
+  {
+    "file": "fail04-pick-unknown.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "F6 모르겠음 — HTTP는 성공, 서버가 PICK_BY_USER + AI_UNSURE",
+    "httpStatus": 200
+  },
+  {
+    "file": "fail05-intent-bad-request.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "F7 우리 요청 잘못 → 다시 안 함, 경보",
+    "httpStatus": 400
+  },
+  {
+    "file": "fail06-pick-busy.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "F12 → 서버가 폰에 WAIT + AI_BUSY",
+    "httpStatus": 503
+  },
+  {
+    "file": "ok07-intent-modify-clarify.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "안내 중 「다른 날로 바꿀래」(새 값 없음)"
+  },
+  {
+    "file": "ok07-intent-modify-clarify.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "modify + clarify — 기존 값을 두고 changes []",
+    "pair": "ok07-intent-modify-clarify.request.json"
+  },
+  {
+    "file": "ok08-intent-oos-guiding.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "안내 중 「글자 크게 해 줘」"
+  },
+  {
+    "file": "ok08-intent-oos-guiding.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "안내 중 안내 밖 — goal을 입력 그대로 둠(C1은 GUIDE + notices)",
+    "pair": "ok08-intent-oos-guiding.request.json"
+  },
+  {
+    "file": "ok09-intent-one-at-a-time.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "한 번에 두 가지 일"
+  },
+  {
+    "file": "ok09-intent-one-at-a-time.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "하나만 ready + notices one_at_a_time(규칙 13). 다른 앱으로 저절로 바꾸지 않음",
+    "pair": "ok09-intent-one-at-a-time.request.json"
+  },
+  {
+    "file": "ok10-intent-clarify-answer.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "날짜를 되묻는 중 「모레」"
+  },
+  {
+    "file": "ok10-intent-clarify-answer.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "빠진 칸 채움 — changes에 add 하나",
+    "pair": "ok10-intent-clarify-answer.request.json"
+  },
+  {
+    "file": "fail07-intent-internal.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 500,
+    "note": "AI 서비스 코드 예외 — 500 INTERNAL_ERROR, 다시 안 함, 토큰은 모름(null)"
+  },
+  {
+    "file": "bad01-intent-set-no-before.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: set인데 before 없음",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad02-intent-oos-one-at-a-time.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: out_of_scope.reason에 one_at_a_time(알림 전용)",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad03-pick-tap-with-scroll.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: TAP인데 scroll 객체",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad04-intent-oos-guiding-goal-lost.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 안내 중 안내 밖인데 goal을 지움",
+    "pair": "ok08-intent-oos-guiding.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad05-pick-not-in-candidates.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 후보에 없는 번호를 고름",
+    "pair": "ok02-pick-tap.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad06-intent-clarify-about-not-missing.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): clarify.about이 missing에 없음",
+    "pair": "ok07-intent-modify-clarify.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad07-intent-changes-mismatch.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): changes.before가 입력 goal과 다름",
+    "pair": "ok04-intent-modify.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad08-intent-scalar-dup-change.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 한 값 slot(passengers)에 서로 다른 set 두 개(앞 것이 틀림)",
+    "pair": "ok04-intent-modify.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad09-intent-modify-clarify-drop.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 새 값 없는 modify + clarify인데 되묻는 date를 지우고 remove 기록 (준우님 PR #9 3차 리뷰)",
+    "pair": "ok07-intent-modify-clarify.request.json",
+    "expect": "semantic_fail"
+  }
+]

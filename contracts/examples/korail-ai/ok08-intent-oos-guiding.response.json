@@ -1,0 +1,33 @@
+{
+  "kind": "new",
+  "status": "out_of_scope",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": {
+    "reason": "device_setting",
+    "message": "글자 크기는 폰 설정이라 제가 바꿔 드릴 수 없어요.",
+    "alternative": null
+  },
+  "notices": [],
+  "confirm": null,
+  "meta": {
+    "latency_ms": 1200,
+    "input_tokens": 2300,
+    "output_tokens": 80,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

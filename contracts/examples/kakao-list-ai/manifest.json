@@ -1,0 +1,71 @@
+[
+  {
+    "file": "ok01-list-add-one.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "받는 사람 [손녀] + 「아들한테도」"
+  },
+  {
+    "file": "ok01-list-add-one.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "add 하나(value = 그 항목만, AI-02 규칙 14 예시 그대로)",
+    "pair": "ok01-list-add-one.request.json"
+  },
+  {
+    "file": "ok02-list-add-two.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "받는 사람 [손녀] + 두 명 더"
+  },
+  {
+    "file": "ok02-list-add-two.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "같은 목록에 add 두 개",
+    "pair": "ok02-list-add-two.request.json"
+  },
+  {
+    "file": "ok03-list-add-remove.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "받는 사람 [손녀, 아들] + 「아들 말고 딸」"
+  },
+  {
+    "file": "ok03-list-add-remove.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "같은 목록에 remove 하나 + add 하나",
+    "pair": "ok03-list-add-remove.request.json"
+  },
+  {
+    "file": "bad01-list-whole-set.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 목록 전체를 set으로 바꿈(규칙 14 금지)",
+    "pair": "ok01-list-add-one.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad02-list-wrong-then-right.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 틀린 add(딸) 뒤에 맞는 add(아들) — 마지막 것만 보면 통과해 버림",
+    "pair": "ok01-list-add-one.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad03-list-add-remove-noop.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): add · remove가 서로 지워져 실제로는 아들이 안 빠졌는데 add 아들이 없음",
+    "pair": "ok01-list-add-one.request.json",
+    "expect": "semantic_fail"
+  }
+]

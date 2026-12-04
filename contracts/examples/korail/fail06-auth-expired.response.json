@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "AUTH_EXPIRED",
+    "message": "access token expired"
+  },
+  "traceId": "tr_7d1e"
+}
