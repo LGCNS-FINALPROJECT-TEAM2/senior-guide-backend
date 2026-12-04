@@ -1,0 +1,19 @@
+{
+  "requestId": "6f0d2c1e-0012",
+  "snapshotId": "snap_0020",
+  "status": "GUIDE",
+  "target": {
+    "idx": 2,
+    "text": "예매"
+  },
+  "tapPolicy": "CONFIRM_THEN_GUIDE",
+  "confirmedId": "cf_0001",
+  "say": "'예매'를 누르세요",
+  "source": "MAP",
+  "confidence": 1.0,
+  "expectNext": "로그인",
+  "timing": {
+    "serverMs": 28,
+    "aiMs": 0
+  }
+}

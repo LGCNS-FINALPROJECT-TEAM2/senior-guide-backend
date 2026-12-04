@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.2.2
+  version: 0.3.0
   summary: 의도 파악(AI-02) · 칸 고르기 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -69,7 +69,7 @@ info:
 servers:
   - url: http://ai:8000
     description: 개발(Compose 안 이름)
-# 내부망에서만 열림 — 출입증 없음(망 분리). 최종에 서비스 사이 인증을 넣으면 여기
+# 내부망에서만 열림 — 출입증 없음(망 분리). 서비스 사이 인증을 넣으면 여기
 security: []
 
 paths:
@@ -90,7 +90,7 @@ paths:
         - 이때 세션의 `goal` · `phase` · `asked` · 진행 위치는 **바꾸지 않고**, 목표 바꾸기 · 그만두기로도 기록하지 않아요. 지나간 화면의 버튼 안내를 다시 쓰지 않아요
         - **서버는 `kind`보다 `status: out_of_scope`를 먼저 봐요.** 안내 중 안내 밖 요청은 `kind: new`로 와도(AI-02 예시와 같음) 목표 교체로 읽지 않아요
         - `alternative`가 있어도 **목표를 저절로 바꾸지 않고** 어르신께 확인(`ASK`)을 받아요
-        - 결제 화면에 왔다는 이유만으로 `payment_or_auth`를 쓰지 않아요. 그건 **결제 · 인증을 대신 해 달라는 요청**이고, 위험 화면에서 안내를 멈추는 건 서버 규칙(C1 `STOP` + `RISK_SCREEN`)이에요
+        - 결제 화면에 왔다는 이유만으로 `payment_or_auth`를 쓰지 않아요. 그건 **결제 · 인증을 대신 해 달라는 요청**이고, 결제 · 송금 · 로그인 버튼을 확인 뒤 짚거나(C1 `CONFIRM`) 못 읽는 보안 화면에서 멈추는(C1 `STOP` + `RISK_SCREEN`) 건 서버 짚기 단계 규칙이에요(설명만 고침, 칸 변경 없음)
       parameters:
         - $ref: '#/components/parameters/TraceId'
         - $ref: '#/components/parameters/JobId'
@@ -411,6 +411,11 @@ components:
         role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
         selected: { type: boolean }
         editable: { type: boolean }
+        enabled: { type: boolean, default: true, description: '(0.3.0) C1 Element.enabled 그대로. false인 칸은 pick으로 고르지 않음(회색 버튼)' }
+        checked: { type: [boolean, 'null'], description: '(0.3.0) C1 Element.checked 그대로. 체크 칸이 아니면 없음' }
+        scrollable: { type: boolean, description: '(0.3.0) C1 Element.scrollable 그대로' }
+        src: { type: string, enum: [A11Y, OCR], description: '(0.3.0) C1 Element.src 그대로' }
+        parent_idx: { type: [integer, 'null'], minimum: 0, description: '(0.3.0) C1 Element.parentIdx 그대로(OCR 칸만). AI는 OCR 칸 idx를 pick해도 되고, 서버가 parent_idx로 바꿔 짚음' }
         bounds:
           type: array
           description: '[왼, 위, 오른, 아래] — 위치 판단용. AI 서비스도 로그에 남기지 않음'
@@ -423,10 +428,10 @@ components:
       properties:
         action:
           type: string
-          enum: [TAP, SCROLL, WAIT, PICK_BY_USER, UNKNOWN]
+          enum: [TAP, SCROLL, WAIT, PICK_BY_USER, ASK, UNKNOWN]
           description: |
             `TAP` pick 칸을 누르게 · `SCROLL` 더 봐야 함 · `WAIT` 로딩 중으로 보임 ·
-            `PICK_BY_USER` 어르신이 골라야 하는 화면(좌석 · 열차 시간 등) · `UNKNOWN` 모르겠음
+            `PICK_BY_USER` 어르신이 골라야 하는 화면(좌석 · 열차 시간 등) · `ASK`(0.3.0) 화면에 필수인데 goal에 없는 정보가 있어 되물어야 함(예: 배민 필수 소스) → C1 next `ASK` · `UNKNOWN` 모르겠음
         pick: { type: [integer, 'null'], minimum: 0, description: 'TAP일 때만 candidates[].idx 중 하나 · 그 밖엔 null' }
         scroll:
           description: SCROLL일 때만 객체 · 그 밖엔 null
@@ -439,11 +444,23 @@ components:
         say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
         confidence: { type: number, minimum: 0, maximum: 1 }
         expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
+        ask:
+          description: (0.3.0) ASK일 때만 객체 · 그 밖엔 없음. 서버가 C1 `ask`로 바꿈(`question` → `text`)
+          oneOf:
+            - type: object
+              required: [slot, question]
+              properties:
+                slot: { type: string, description: '채울 slot 이름(goal.slots 키, 새 이름이면 서버가 설정의 slots 모양과 대조)' }
+                question: { type: string, maxLength: 80, description: 읽어 줄 질문 }
+                options: { type: array, maxItems: 5, items: { type: string }, description: '화면에서 읽은 고를 거리(예: 랜치 · 마요네즈)' }
+            - { type: 'null' }
         meta: { $ref: '#/components/schemas/Meta' }
       allOf:
         - if: { properties: { action: { const: TAP } } }
           then: { properties: { pick: { type: integer }, scroll: { type: 'null' } } }
         - if: { properties: { action: { const: SCROLL } } }
           then: { properties: { scroll: { type: object }, pick: { type: 'null' } } }
-        - if: { properties: { action: { enum: [WAIT, PICK_BY_USER, UNKNOWN] } } }
+        - if: { properties: { action: { enum: [WAIT, PICK_BY_USER, ASK, UNKNOWN] } } }
           then: { properties: { pick: { type: 'null' }, scroll: { type: 'null' } } }
+        - if: { properties: { action: { const: ASK } } }
+          then: { required: [ask], properties: { ask: { type: object } } }

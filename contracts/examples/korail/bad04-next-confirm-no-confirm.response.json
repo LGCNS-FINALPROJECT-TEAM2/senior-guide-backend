@@ -1,0 +1,16 @@
+{
+  "requestId": "6f0d2c1e-0014",
+  "snapshotId": "snap_0022",
+  "status": "CONFIRM",
+  "target": {
+    "idx": 4,
+    "text": "28,600원 결제"
+  },
+  "say": "28,600원 결제 버튼이에요. 누를까요?",
+  "source": "AI",
+  "confidence": 0.93,
+  "timing": {
+    "serverMs": 2480,
+    "aiMs": 2310
+  }
+}

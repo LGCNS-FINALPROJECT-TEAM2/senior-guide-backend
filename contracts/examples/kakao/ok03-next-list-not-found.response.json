@@ -1,0 +1,16 @@
+{
+  "requestId": "k0000000-0005",
+  "snapshotId": "snap_k005",
+  "status": "ASK",
+  "ask": {
+    "type": "QUESTION",
+    "text": "「아들」님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?"
+  },
+  "say": "아드님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?",
+  "source": "RULE",
+  "confidence": 1,
+  "timing": {
+    "serverMs": 40,
+    "aiMs": 0
+  }
+}

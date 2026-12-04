@@ -1,0 +1,19 @@
+{
+  "consents": [
+    {
+      "type": "AI_OVERSEAS_TRANSFER",
+      "agreed": true,
+      "termsVersion": "2026-12-01"
+    },
+    {
+      "type": "ROUTE_SHARE",
+      "agreed": true,
+      "termsVersion": "2026-12-01"
+    },
+    {
+      "type": "UTTERANCE_STORE",
+      "agreed": false,
+      "termsVersion": "2026-12-01"
+    }
+  ]
+}

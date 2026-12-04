@@ -1,0 +1,18 @@
+{
+  "requestId": "6f0d2c1e-0022",
+  "snapshotId": "snap_0022",
+  "status": "GUIDE",
+  "target": {
+    "idx": 2,
+    "text": "지문을 입력하세요."
+  },
+  "tapPolicy": "SELF_INPUT",
+  "say": "손가락을 지문 센서에 대 주세요",
+  "sub": "'취소'는 누르지 마세요",
+  "source": "RULE",
+  "confidence": 1,
+  "timing": {
+    "serverMs": 40,
+    "aiMs": 0
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "sessionId": "gs_b001",
+  "requestId": "b0000000-0005",
+  "snapshotId": "snap_b005",
+  "app": {
+    "package": "com.sampleapp",
+    "versionName": "16.33.1",
+    "versionCode": 26001179
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "장바구니",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          454,
+          102,
+          627,
+          173
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 1,
+        "text": "에그마요 (15cm)",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          90,
+          710,
+          402,
+          767
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 2,
+        "text": null,
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          711,
+          1647,
+          810,
+          1751
+        ],
+        "src": "A11Y",
+        "desc": "삭제"
+      },
+      {
+        "idx": 3,
+        "text": "1",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          840,
+          1667,
+          866,
+          1729
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 4,
+        "text": null,
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          891,
+          1647,
+          990,
+          1751
+        ],
+        "src": "A11Y",
+        "desc": "증가"
+      },
+      {
+        "idx": 5,
+        "text": "알뜰배달 주문하기",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          630,
+          2091,
+          1054,
+          2235
+        ],
+        "src": "A11Y",
+        "enabled": false
+      }
+    ]
+  },
+  "stuck": "NONE"
+}

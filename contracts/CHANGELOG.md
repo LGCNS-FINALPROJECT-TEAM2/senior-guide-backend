@@ -5,6 +5,15 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C1 앱 ↔ 서버 | 0.8.0 | 2026-12-04 | 12/4 폰 실측(코레일 · 카톡 송금 · 배민) 1묶음: `Element` `enabled` · `checked` · `scrollable` · `parentIdx`(모두 선택) · next `ASK` + `ask` · next `OPEN_APP` + `app`(다른 앱 → 목표 앱으로 돌아가기) · `confirm.kind` `REMOVE` · 413 `PAYLOAD_TOO_LARGE` · `Retry-After` 헤더 · 글자 한도 · 화면 밖 칸 빼기 · OCR 칸도 target. 깨짐 없음. 아래 「C1 0.8.0 · C2 0.3.0」 | 김우석 | 송석주 · 박준우 (대기) |
+| C2 서버 ↔ AI | 0.3.0 | 2026-12-04 | `Candidate`에 `enabled` · `checked` · `scrollable` · `src` · `parent_idx`(선택) · `PickOutput.action` + `ASK`(`ask`{slot · question · options}). ⚠ AI 출력에 새 값이라 서버가 먼저 받을 수 있어야 함 | 김우석 | 박준우 (대기) |
+| C4 공통 | 0.1.0 (문구 · 값 더함) | 2026-12-04 | `numbers_masked_patterns` · `numbers_not_masked`(날짜 · 시각 · 금액 · 열차 번호는 안 가림) · `handoff_packages` · `return_phrases` · `other_app_response` · self_input에 지문 창 · 남의 글 · 긴 글 · 잔액 · 이름 · 화면 글자 저장 금지 | 김우석 | 송석주 (대기) |
+| C1 · C4 | 0.8.0 (설명만) | 2026-12-04 | 논리 구성도 12/4 오후 반영, 모양은 그대로: 404 `SESSION_NOT_FOUND`는 세션이 정말 없을 때만 · DB 다중 AZ 전환(30 ~ 60초) 중엔 503 `SERVER_BUSY` + `Retry-After` → 같은 requestId로(시간 표 한 줄) · 출입증 없는 주소(카카오 로그인 · 갱신)는 정문 IP별 한도 R18 → 429, 정문 429는 본문 · `Retry-After`가 없을 수 있음 · 계정 ×2(같은 서명 키 · 갱신 유예 기록은 DB) · 「결제 · 예매 · 송금 · 로그인 = 대상 앱의 것」 낱말(C1 머리말 · C4 `tap_policy`) · **미리 갱신**: 켤 때 · 안내 시작 전 출입증 남은 10분 이하면 먼저 refresh(C4 `access_refresh_before` 600000, 앱 동작 · 모양 그대로) | 김우석 | 송석주 (대기) |
+| C3 커넥톰 | 0.2.0 | 2026-12-04 | 준우님 코레일 초기데이터 양식 v0.2 · 12/4 폰 실측(k01_home): 선택자 · `tokens`의 「글자」 = `text`, 비면 `desc` · 글자 칸이 `parentIdx`를 가지면 부모를 짚음 · 새 선택 칸 `text_not_has` · ⚠ 스크롤 `DOWN/UP` → `NEXT/PREV`(C1 · C2와 같은 이름, 이름 바꿈이지만 아직 쓰는 곳 없음) · `schema_version` `c3/0.2.0` · 예시 K1_MAIN을 실제 화면 글자로. 아래 「C3 0.2.0」 | 김우석 | 박준우 · 송석주 (대기) |
+| C3 커넥톰 | 0.1.0 | 2026-12-03 | 첫 지도 파일 모양(`c3-connectome.schema.json`) · 내려받기 API(`c3-maps.openapi.yaml`: 지원 앱 목록 · 앱별 지도 · ETag 304) · 코레일 예시 지도(설명용) · 뜻 검사 M1 ~ M7(`tools/check_map.py`) · 화면 위험 등급 NONE · CONFIRM(말하고 확인 뒤 짚기) · STOP. 이유는 docs/ADR-05 | 김우석 | 박준우 · 송석주 (대기) |
+| C4 공통 | 0.1.0 | 2026-12-03 | 첫 공통 파일: 상태 · 이유 · C1 HTTP 오류 · C2 오류 → C1 응답 짝 · 시간 한도 · 민감 화면(짚기 정책: 그냥 · 확인 뒤 · 칸만 · 안 짚음). C1 · C2 값은 `tools/check_common.py`로 C4와 같은지 검사 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
+| C1 앱 ↔ 서버 | 0.7.0 | 2026-12-03 | ⚠ 깨지는 변경 3개(인증 주소 · STOP 뜻 · 새 상태 `CONFIRM`): 카카오 로그인 필수 · 확인 뒤 짚기 · STOP은 못 읽는 보안 화면만 · 입력 칸 `filled`. 아래 「C1 0.7.0」 | 김우석 | 송석주 (대기) |
+| C4 공통 | 0.1.0 (값 더함) | 2026-12-03 | C1 0.7.0에 맞춰 값 목록에만 더함: `status` + `CONFIRM` · `reason` + `CONFIRM_CHANGED` · `USER_DECLINED` · `c1_errors` + 401 `KAKAO_AUTH_FAILED` · `REFRESH_INVALID`. 다른 내용은 그대로(판 번호를 올릴지는 우석님) | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C2 서버 ↔ AI | 0.2.2 | 2026-12-03 | 준우님 PR #9 3차 리뷰 1: 새 값 없는 modify + clarify에서 되묻는 slot 보존 뜻 검사 S8(모양은 그대로). 아래 「C2 0.2.2 · C1 0.6.1」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.6.1 | 2026-12-03 | 준우님 PR #9 3차 리뷰 2: GUIDE 설명을 next · intent로 나눔 · 재시도 「원인별」 지움(설명만). 아래 「C2 0.2.2 · C1 0.6.1」 | 김우석 | 송석주 (대기) |
 | C1 앱 ↔ 서버 | 0.6.0 | 2026-12-03 | 석주님 「C1 백엔드 협의사항」(12/3) 3 · 4번: GUIDE는 target · scroll 중 정확히 하나 · feedback `relatedRequestId`(필수) · 다시 보내기는 같은 requestId(서버가 중복 처리 안 함). 아래 「C1 0.6.0」 | 김우석 | 송석주 (대기) |
@@ -13,6 +22,54 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C3 0.2.0: 바뀐 점 (12/4)
+| # | 고친 것 | 근거 |
+|---|---|---|
+| 1 | 선택자 `text` · `text_has` · `text_not_has`와 화면 판별 `tokens`의 「글자」 = C1 `Element.text`, 비어 있으면 `desc` | 코레일 첫 화면 누르는 칸 이름이 desc에만 있음(「출발역 서울 선택됨」 · 「가는날, … 버튼」 · 「인원, 어른 1명, 버튼」), 준우님 11/25 녹화도 「출발역선택」 = content-desc |
+| 2 | 글자가 맞은 칸이 `parentIdx`(C1 0.8.0)를 가지면 짚는 칸 · role은 부모 | 「열차 조회」 글자 칸은 `clickable=false`, 누르는 건 부모 View |
+| 3 | 새 선택 칸 `text_not_has` | 「출발역」만 찾으면 「출발역과 도착역 바꾸기」도 잡힘(준우님 양식 작업 메모) |
+| 4 | ⚠ `Edge.scroll` `DOWN/UP` → `NEXT/PREV` | C1 · C2 `scroll.dir`와 이름 하나로. 예시 · 양식에 실제 SCROLL 선이 아직 없어 바꿔도 깨지는 곳 없음 |
+| 5 | 예시 `ok01-korail-map.json` K1_MAIN: `required_text` 「어디로 떠나볼까요?」 · tokens `TEXT:` 3개(준우님 양식 그대로) · 출발 · 도착 · 날짜 · 인원 · 열차 조회 선택자를 실제 글자로 · 「열차 조회」 영역 bottom → main | 12/4 `lab/api_walk/korail/k01_home` · 준우님 양식 K1_MAIN(스키마 · M1 ~ M7 통과) |
+- 남은 것(정하지 않음): 이미 고른 값 건너뛰기(`skip_if` 없음) · `min_margin` null 판정 · 1 · 2위 점수 기록 · 「어디까지(도착 지점)」 칸 위치 — 준우님과
+
+## C1 0.8.0 · C2 0.3.0: 바뀐 점 (12/4 폰 실측, 근거는 PR 설명)
+모두 **선택 칸 · 설명 · 새 값 더하기**라 `/v1` 그대로예요(C2 `action` 새 값은 서버가 먼저 받을 수 있어야 함).
+| # | 고친 것 | 실측 근거 |
+|---|---|---|
+| 1 | `Element.enabled`(없으면 true) · `checked`(체크 칸만) · `scrollable` | 회색 버튼: 코레일 「예매」 · 「N원 결제」 · 「로그인」, 배민 「담기」 · 「주문하기」, 카톡 「전송」. 코레일 결제 동의는 체크 표시가 없어 결제 버튼 `enabled`로만 앎 |
+| 2 | `Element.parentIdx`(OCR 칸만, A11Y 칸이면 스키마로 막음) → 서버는 target에 버튼 idx | 코레일 열차 목록 버튼 5개 접근성 글자 0 |
+| 3 | next `ASK` + `ask`(intent와 같은 `Ask`), 대답은 intent로. ASK면 target · scroll 없음 | 배민 필수 소스 안 고름 · 코레일 창측/내측 |
+| 4 | `screen.elements` 설명: 넓이 0 · 화면 밖 칸은 앱이 뺌 / 접근성에 없는 버튼은 OCR 칸(`clickable: true`)으로 보내고 target이 될 수 있음 | 배민 장바구니 화면 밖 칸 30여 개 · OCR 칸 target은 접근성에 없는 버튼 대비책(배민 「N원 담기」는 uiautomator에만 없고 우리 시험 앱 접근성엔 있음, 12/4 G16 확인) |
+| 5 | C2 `Candidate` 같은 칸(`parent_idx`) · `PickOutput.action: ASK` + `ask` | 위 1 ~ 3을 AI가 보고 판단 |
+| 6 | C4 가릴 숫자 모양 목록 · 안 가릴 것(날짜 · 시각 · 금액 · 열차 번호) | 문구가 넓어 앱마다 다르게 가릴 수 있음 |
+| 6-2 | **다른 앱이 앞에 있을 때(G4)**: C4 `handoff_packages`(카카오페이 웹 · 카카오페이 앱 · 삼성 지문 창) · `return_phrases` · `other_app_response`. 거쳐 가는 앱 = 평소처럼 판단, 지문 창 = `SELF_INPUT`(안내 글자), 「돌아가 주세요」 · 그 밖의 앱 = next `OPEN_APP` + `app.package`(목표 앱, `source: RULE`). 뒤로 가기는 안 짚음. next `OPEN_APP`이면 `app` 필수 · target · scroll 없음 | 코레일 결제 · 카톡 송금 package 3번 바뀜 · 「주문 화면으로 돌아가주세요」 · 뒤로 가기로 결제 실패 |
+| 6-3 | **남의 글 · 잔액 · 이름 가리기(G8 · G14)**: C4 `others_text_masked`(카톡 rid `message` · `lastMessage` → `[대화 N자]`, 그 줄 desc 안 같은 글도 · 배민 desc 「별점 」 → `[리뷰 N자]`) · `long_text_cap`(60자 넘으면 앞 20자 + `…(N자)`) · `balance_masked`(「잔액」 금액 → `[잔액]`) · `names`(보냄 · 저장 · 로그 안 함) · `screen_text_stored_on_server: false`. 새 검사 `tools/check_privacy.py`(P1 ~ P3, `expect: privacy_fail`) | 카톡 채팅 목록 미리보기 최대 500자 · 말풍선 501자 · 배민 리뷰 원문 · 카카오머니 잔액 |
+| 6-4 | **결제 실패 · 긴 목록 · 되돌릴 수 없는 삭제(G13 · G15 · G18)**: C4 `failure_phrases` · `payment_failed_response`(next `ASK` 다시 할지, `source: RULE`, 저절로 다시 결제 안 함) · `list_scroll`(5번 · 끝 판정 → 이름 찾기면 `ASK`, 아니면 `PICK_BY_USER`) · `confirm.kind` + `REMOVE`(C4 확인 뒤 짚기에 한 줄). C4 stop/self_input 문구: 키 글자만 없는 비밀번호 판(카카오페이)은 self_input | 코레일 결제 실패 창 · 카톡 친구 가상 목록 · 배민 수량 1 「삭제」 확인 창 없음 · 카카오페이 비밀번호 판 |
+| 6-5 | **작은 빈칸(G5 · G6 · G7 · G9 · G10)**: refresh 같은 표 10초 안 다시 → 방금 준 답 그대로(C4 `refresh_reuse_grace`), 그 뒤면 도난 → 표 모두 끊음 · 카카오 확인 늦으면 같은 카카오 토큰 한 번 다시 OK / feedback 401 → refresh 뒤 한 번만 · end 뒤 · 세션 없음 → 202 받고 버림 / 시작 전 「아니요」 → `ASK` QUESTION(같은 세션 · AI 안 부름) / `Element.text` · `desc` 최대 300자 · 제어 문자 지움 · `IntentInput.text` maxLength 500(설명에만 있던 것을 스키마로) · 본문 256KB 넘으면 ⚠ **새 오류 413 `PAYLOAD_TOO_LARGE`**(intent · next, 앱은 400처럼) · C4 `request_limits` / 429 · 503에 `Retry-After`(초) 헤더, 없으면 10초 | 표 B 빈칸 10칸 중 나머지(②feedback · ③④refresh · ④kakao · ⑥feedback · ⑦intent NO · ⑧feedback · ⑨크기) · 배민 가게 소개 desc 272자 |
+| 6-6 | **계정 주소 3개(12/4 우석님 「지금 넣기」)**: `POST /v1/auth/logout`(출입증 없이 새로 받기 표로 확인, 모르는 표도 204) · `GET` · `PUT /v1/account/consents`(항목 `AI_OVERSEAS_TRANSFER` · `ROUTE_SHARE` · `UTTERANCE_STORE` + `termsVersion`, 보낸 항목만 바꿈, 원문 저장 철회 = `utterance_log` 바로 지움) · `DELETE /v1/account`(204 · 여러 번 같음 · **카카오 연결 끊기도 부름**, 안 되면 할 일 표). 새 오류 코드 없음. 설정(`/v1/account/settings`)은 서버에 둘지(B2) 정한 뒤 | API 명세표 v1.1 미결 「계정 주소 4개」 · 보안 뼈대 「카카오 연결 끊기 추천: 부름」 |
+| 6-7 | **새 이유 `NO_AI_CONSENT`(STOP)**: AI 국외 전송 동의가 없으면 intent(와 AI가 필요한 next)는 `STOP` + `NO_AI_CONSENT` → 앱은 동의 화면, 안내 끝. 서버는 AI 부르기 전 DB 최신 동의 확인. **설정(호칭 · 글씨 · 소리)은 폰에만** → `/v1/account/settings` 안 만듦(12/4 우석님) | 팀장 원칙 「개인화 정보는 폰에만」 · 말 해석도 AI라 동의 없이는 안내 불가 |
+| 7 | 예시: `korail/ok18`(좌석 1개 · 예매 회색) · `ok19`(열차 OCR + parentIdx) · `ok20`(지문 창) · `ok21`(돌아가 주세요 → OPEN_APP) · `ok22`(다른 앱) · `bad08`(next OPEN_APP인데 app 없음) · 새 `kakao/`(ok01 채팅 목록 가림 · ok02 송금 잔액 가림 · ok03 목록 끝 → ASK · bad01 대화 원문 · bad02 잔액 원문) · `korail/ok23`(결제 실패 → ASK) · `baemin/ok03`(CONFIRM REMOVE) · `korail/ok24`(시작 전 아니요) · `ok25`(refresh 다시 보내기 = 같은 답) · `ok26`(AI 동의 없음 → STOP NO_AI_CONSENT) · `bad09`(칸 글자 301자) · `bad06`(next ASK인데 ask 없음) · `bad07`(A11Y 칸에 parentIdx) · 새 `baemin/`(ok01 next ASK 소스 · ok02 담기 켜짐) · 새 `baemin-ai/`(ok01 pick ASK · bad01) · 새 `account/`(로그아웃 · 동의 처음 · 처음 상태 · 원문 저장 철회 · 틀린 예시 3) | — |
+- 합친 것: PR #9의 016165b(C1 0.6.1 · C2 0.2.2)를 이 브랜치에 합침. 충돌 3곳은 둘 다 살림(상태 표 GUIDE = next · intent 나눔 + `tapPolicy`)
+
+## C1 0.7.0: 0.6.0에서 바뀐 점 (12/3 밤 팀 확정 · 우진님 인프라 리뷰)
+아직 머지 전 초안이라 `/v2` 없이 판만 올려요. ⚠ = 깨지는 변경
+1. ⚠ **인증 주소**: `POST /v1/auth/device`(기기 출입증) 지움 → **`POST /v1/auth/kakao`**(② 계정 서비스, 요청 `kakaoAccessToken` · `appVersion` → 응답 `accountId` · `accessToken` · `refreshToken` · `expiresIn`) · **`POST /v1/auth/refresh`**(요청 `refreshToken` → 새 `accessToken` + 새 `refreshToken`, 쓸 때마다 바꾸고 옛것 폐기). 두 주소만 출입증 없이 부름. 기간(추천 1시간 · 30일)은 미확정이라 `expiresIn`만
+2. **오류 코드 2개 새로**: 401 `KAKAO_AUTH_FAILED`(카카오 토큰 확인 실패) · 401 `REFRESH_INVALID`(새로 받기 표 만료 · 이미 씀) → 둘 다 카카오 로그인부터 다시. 카카오 장애는 503 `SERVER_BUSY`(다시 해도 됨)
+3. **401 `AUTH_EXPIRED` 뒤**: refresh → **같은 `requestId`로 같은 동작 다시**. `fail06` 설명 고침
+4. ⚠ **새 상태 `CONFIRM`(확인 뒤 짚기, `next`에서만)**: `target`(아직 강조 안 함) + `confirm`{`confirmId` · `say` · `kind`(`PAY` · `ORDER` · `BOOK` · `AGREE` · `TRANSFER` · `LOGIN`) · `amount`? · `recipient`?(TRANSFER면 둘 다 필수) · `expiresInMs`?}. intent 응답은 `CONFIRM` 못 씀(스키마로 막음)
+5. **`next` 요청 `confirmation`{`confirmId`, `answer`: `YES` · `NO`}**: 대답을 들은 뒤 지금 화면을 다시 읽어 새 `snapshotId` · 새 `requestId`로
+6. **「네」 뒤 대조**: 서버가 확인 때 기억한 대상 칸 글자 · 역할 · 금액 · 받는 사람 · 화면 지문이 지금 화면과 모두 같을 때만 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` / 다르면 다시 `CONFIRM`(새 `confirmId`) + 새 이유 **`CONFIRM_CHANGED`** / `NO`면 `STOP` + 새 이유 **`USER_DECLINED`**(세션 유지) / `confirmId` 없음 · 이미 씀 · 만료(2분)면 처음처럼 `CONFIRM`(이유 없음)
+7. **짚기 단계는 `source`와 상관없이**(`MAP` · `AI` · `RULE`): 지도에서 찾은 버튼도 AI와 똑같이 검사(우진님 리뷰). 설명에 C4 `tap_policy` ↔ C1 응답 표
+8. **GUIDE에 `tapPolicy`**(`GUIDE` · `CONFIRM_THEN_GUIDE` · `SELF_INPUT`, 기본 `GUIDE`) · `confirmedId`. 이름은 C4 `tap_policy` 키와 같게(`check_common.py`가 대조). `SELF_INPUT` = 비밀번호 · 카드 번호 · 인증번호 칸만 짚고 앱이 자동완성 · 지문
+9. ⚠ **`STOP` + `RISK_SCREEN` 뜻 좁힘**: 「예매 · 결제 · 로그인 · 인증 화면」 → **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면). 예매 · 결제 · 로그인은 `CONFIRM`. 0.4.0 3번을 바꿈
+10. **입력 칸 `Element.filled`**(선택): 로그인 · 결제 화면 입력 칸 · 비밀번호 · 카드 · 인증번호 칸은 값 대신 이것만, 보내면 `text`는 null(스키마로 막음). 칸 이름(힌트)은 `desc`에
+11. 시간 표에 「확인 유효 2분」(설정값)
+12. 예시: `ok01-auth` → `ok01-auth-kakao` · 새 `ok13-auth-refresh` · `ok07-next-reserve`를 STOP → **CONFIRM(BOOK, source MAP)** · 새 `ok14-next-reserve-yes` · `ok15-next-login-password`(SELF_INPUT · filled) · `ok16-next-pay-confirm`(PAY 28,600원, source AI) · `ok17-next-pay-yes` · `fail12-next-pay-changed`(57,200원 → CONFIRM_CHANGED) · `fail13-next-pay-no`(USER_DECLINED) · `fail14-next-secure-screen`(RISK_SCREEN) · `fail15-auth-kakao-failed` · `fail16-auth-refresh-invalid` · 틀린 예시 `bad04`(CONFIRM인데 confirm 없음) · `bad05`(filled + text 값). `ok08` requestId만 뒤로. 토큰 값은 모두 `fake-...`
+13. ⚠ 석주님 확인: 폰 지도로 안내하다 확인 뒤 짚기 칸(C3 `risk: CONFIRM`)에 닿으면 **강조 전에 서버 `next`를 불러** `CONFIRM`을 받기로 적음(폰 혼자 확인하지 않음 — 금액 · 받는 사람 대조를 서버 한 곳에서)
+
+- 설명만 고침(칸 · 값 변경 없음): C4 `sensitive` 주석의 「다음 판」 두 곳 → C1 0.7.0 기준 · C2 `/ai/v1/intent` 설명의 「위험 화면 = STOP」 문장 → 「확인 뒤 짚기(CONFIRM) · 보안 화면만 STOP」
+- C4 `c2_errors`의 `INTERNAL_ERROR`(AI 서비스 코드 예외) 줄을 C2에 맞춤: 「retryable이면 1번 · F14 · WAIT」 → **「다시 안 함 · 경보 · 회로 차단 횟수에 셈 · F7」, next = `PICK_BY_USER` · intent = `ASK` · `AI_UNAVAILABLE`**(같은 입력이면 같은 오류라서. F14는 안내 서버 자체 오류 = C1 HTTP 500). 준우님 실패 · 타임아웃 ADR 리뷰 중 발견
 
 ## C2 0.2.2 · C1 0.6.1: 바뀐 점 (준우님 PR #9 3차 리뷰, 22d83ff 기준)
 계약 모양(칸 · 타입 · 필수)은 둘 다 그대로예요. 뜻 검사 · 설명 · 예시만.
