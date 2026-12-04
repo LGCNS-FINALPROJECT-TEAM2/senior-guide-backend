@@ -262,5 +262,14 @@
     "note": "틀린 예시(뜻): 한 값 slot(passengers)에 서로 다른 set 두 개(앞 것이 틀림)",
     "pair": "ok04-intent-modify.request.json",
     "expect": "semantic_fail"
+  },
+  {
+    "file": "bad09-intent-modify-clarify-drop.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 새 값 없는 modify + clarify인데 되묻는 date를 지우고 remove 기록 (준우님 PR #9 3차 리뷰)",
+    "pair": "ok07-intent-modify-clarify.request.json",
+    "expect": "semantic_fail"
   }
 ]
