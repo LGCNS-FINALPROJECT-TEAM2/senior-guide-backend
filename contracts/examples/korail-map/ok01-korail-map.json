@@ -1,5 +1,5 @@
 {
-  "schema_version": "c3/0.1.0",
+  "schema_version": "c3/0.2.0",
   "package": "com.korail.talk",
   "category": "TRANSPORT_BOOKING",
   "map_version": 1,
@@ -46,17 +46,15 @@
     },
     {
       "key": "K1_MAIN",
-      "name": "승차권 예매 메인(편도 · 출발 · 도착 · 날짜 · 인원 · 열차 조회)",
+      "name": "승차권 예매 메인(조회 조건 입력)",
       "match": {
         "required_text": [
-          "승차권 예매"
+          "어디로 떠나볼까요?"
         ],
         "tokens": [
-          "TAB:편도",
-          "TAB:왕복",
-          "BUTTON:출발",
-          "BUTTON:도착",
-          "BUTTON:열차 조회"
+          "TEXT:어디로 떠나볼까요?",
+          "TEXT:열차 조회",
+          "TEXT:나의 티켓"
         ]
       },
       "risk": "NONE"
@@ -162,11 +160,12 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text": "출발",
+        "text_has": "출발역",
+        "text_not_has": "바꾸기",
         "region": "main",
         "pick": "only"
       },
-      "say": "'출발'을 누르세요",
+      "say": "'출발역'을 누르세요",
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -193,11 +192,12 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text": "도착",
+        "text_has": "도착역",
+        "text_not_has": "바꾸기",
         "region": "main",
         "pick": "only"
       },
-      "say": "'도착'을 누르세요",
+      "say": "'도착역'을 누르세요",
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -224,7 +224,7 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text_has": "출발일",
+        "text_has": "가는날",
         "region": "main",
         "pick": "only"
       },
@@ -256,7 +256,7 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text_has": "어른",
+        "text_has": "인원,",
         "region": "main",
         "pick": "only"
       },
@@ -307,7 +307,7 @@
       "selector": {
         "role": "BUTTON",
         "text": "열차 조회",
-        "region": "bottom",
+        "region": "main",
         "pick": "only"
       },
       "say": "'열차 조회'를 누르세요",

@@ -8,6 +8,7 @@
 | C1 앱 ↔ 서버 | 0.8.0 | 2026-12-04 | 12/4 폰 실측(코레일 · 카톡 송금 · 배민) 1묶음: `Element` `enabled` · `checked` · `scrollable` · `parentIdx`(모두 선택) · next `ASK` + `ask` · next `OPEN_APP` + `app`(다른 앱 → 목표 앱으로 돌아가기) · `confirm.kind` `REMOVE` · 413 `PAYLOAD_TOO_LARGE` · `Retry-After` 헤더 · 글자 한도 · 화면 밖 칸 빼기 · OCR 칸도 target. 깨짐 없음. 아래 「C1 0.8.0 · C2 0.3.0」 | 김우석 | 송석주 · 박준우 (대기) |
 | C2 서버 ↔ AI | 0.3.0 | 2026-12-04 | `Candidate`에 `enabled` · `checked` · `scrollable` · `src` · `parent_idx`(선택) · `PickOutput.action` + `ASK`(`ask`{slot · question · options}). ⚠ AI 출력에 새 값이라 서버가 먼저 받을 수 있어야 함 | 김우석 | 박준우 (대기) |
 | C4 공통 | 0.1.0 (문구 · 값 더함) | 2026-12-04 | `numbers_masked_patterns` · `numbers_not_masked`(날짜 · 시각 · 금액 · 열차 번호는 안 가림) · `handoff_packages` · `return_phrases` · `other_app_response` · self_input에 지문 창 · 남의 글 · 긴 글 · 잔액 · 이름 · 화면 글자 저장 금지 | 김우석 | 송석주 (대기) |
+| C3 커넥톰 | 0.2.0 | 2026-12-04 | 준우님 코레일 초기데이터 양식 v0.2 · 12/4 폰 실측(k01_home): 선택자 · `tokens`의 「글자」 = `text`, 비면 `desc` · 글자 칸이 `parentIdx`를 가지면 부모를 짚음 · 새 선택 칸 `text_not_has` · ⚠ 스크롤 `DOWN/UP` → `NEXT/PREV`(C1 · C2와 같은 이름, 이름 바꿈이지만 아직 쓰는 곳 없음) · `schema_version` `c3/0.2.0` · 예시 K1_MAIN을 실제 화면 글자로. 아래 「C3 0.2.0」 | 김우석 | 박준우 · 송석주 (대기) |
 | C3 커넥톰 | 0.1.0 | 2026-12-03 | 첫 지도 파일 모양(`c3-connectome.schema.json`) · 내려받기 API(`c3-maps.openapi.yaml`: 지원 앱 목록 · 앱별 지도 · ETag 304) · 코레일 예시 지도(설명용) · 뜻 검사 M1 ~ M7(`tools/check_map.py`) · 화면 위험 등급 NONE · CONFIRM(말하고 확인 뒤 짚기) · STOP. 이유는 docs/ADR-05 | 김우석 | 박준우 · 송석주 (대기) |
 | C4 공통 | 0.1.0 | 2026-12-03 | 첫 공통 파일: 상태 · 이유 · C1 HTTP 오류 · C2 오류 → C1 응답 짝 · 시간 한도 · 민감 화면(짚기 정책: 그냥 · 확인 뒤 · 칸만 · 안 짚음). C1 · C2 값은 `tools/check_common.py`로 C4와 같은지 검사 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.7.0 | 2026-12-03 | ⚠ 깨지는 변경 3개(인증 주소 · STOP 뜻 · 새 상태 `CONFIRM`): 카카오 로그인 필수 · 확인 뒤 짚기 · STOP은 못 읽는 보안 화면만 · 입력 칸 `filled`. 아래 「C1 0.7.0」 | 김우석 | 송석주 (대기) |
@@ -20,6 +21,16 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C3 0.2.0: 바뀐 점 (12/4)
+| # | 고친 것 | 근거 |
+|---|---|---|
+| 1 | 선택자 `text` · `text_has` · `text_not_has`와 화면 판별 `tokens`의 「글자」 = C1 `Element.text`, 비어 있으면 `desc` | 코레일 첫 화면 누르는 칸 이름이 desc에만 있음(「출발역 서울 선택됨」 · 「가는날, … 버튼」 · 「인원, 어른 1명, 버튼」), 준우님 11/25 녹화도 「출발역선택」 = content-desc |
+| 2 | 글자가 맞은 칸이 `parentIdx`(C1 0.8.0)를 가지면 짚는 칸 · role은 부모 | 「열차 조회」 글자 칸은 `clickable=false`, 누르는 건 부모 View |
+| 3 | 새 선택 칸 `text_not_has` | 「출발역」만 찾으면 「출발역과 도착역 바꾸기」도 잡힘(준우님 양식 작업 메모) |
+| 4 | ⚠ `Edge.scroll` `DOWN/UP` → `NEXT/PREV` | C1 · C2 `scroll.dir`와 이름 하나로. 예시 · 양식에 실제 SCROLL 선이 아직 없어 바꿔도 깨지는 곳 없음 |
+| 5 | 예시 `ok01-korail-map.json` K1_MAIN: `required_text` 「어디로 떠나볼까요?」 · tokens `TEXT:` 3개(준우님 양식 그대로) · 출발 · 도착 · 날짜 · 인원 · 열차 조회 선택자를 실제 글자로 · 「열차 조회」 영역 bottom → main | 12/4 `lab/api_walk/korail/k01_home` · 준우님 양식 K1_MAIN(스키마 · M1 ~ M7 통과) |
+- 남은 것(정하지 않음): 이미 고른 값 건너뛰기(`skip_if` 없음) · `min_margin` null 판정 · 1 · 2위 점수 기록 · 「어디까지(도착 지점)」 칸 위치 — 준우님과
 
 ## C1 0.8.0 · C2 0.3.0: 바뀐 점 (12/4 폰 실측, 근거는 PR 설명)
 모두 **선택 칸 · 설명 · 새 값 더하기**라 `/v1` 그대로예요(C2 `action` 새 값은 서버가 먼저 받을 수 있어야 함).
