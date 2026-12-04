@@ -47,11 +47,22 @@ timeouts_ms:
   job_deadline:         { value: 15000,   owner: 안내 서버, then: "next → PICK_BY_USER, intent → ASK (둘 다 AI_RETRY_EXHAUSTED)" }
   same_screen_idle:     { value: 45000,   owner: 앱,       then: "stuck: TIMEOUT으로 새 작업" }
   session_idle:         { value: 1800000, owner: 안내 서버, then: "세션 지움 → 404 SESSION_NOT_FOUND" }
+  refresh_reuse_grace:  { value: 10000,   owner: 계정 서비스, then: "같은 refreshToken이 이 안에 다시 오면 방금 준 답 그대로, 뒤면 도난 → 계정 표 모두 끊고 401 REFRESH_INVALID (C1 0.8.0)" }
+  retry_after_default:  { value: 10000,   owner: 앱,       then: "429 · 503에 Retry-After가 없을 때 (C1 0.8.0)" }
   ai_call_max:          { value: 15000,   owner: AI 서비스, then: "X-Timeout-Ms 상한" }
 retries:
   ai_sdk_auto_retry: 0                 # AI 서비스 안 SDK(max_retries=0). 다시 할지는 서버 한 곳에서
   server_ai_retry_per_job: 1           # retryable=true이고 마감 안일 때만
   circuit_breaker: { window_calls: 20, failure_rate: 0.5, open_ms: 30000 }   # ADR-02 E3, 실측 뒤 고침
+
+# 5-2. 긴 목록 넘기기 (C1 0.8.0, 12/4 카톡 친구 목록 = 보이는 칸만 노드) -----------------
+list_scroll:
+  max_per_search: 5                    # 같은 것을 찾으며 scroll을 준 횟수(서버가 세션에서 셈, 찾으면 0으로)
+  end_when: "scroll 뒤 화면의 글자가 넘기기 전과 같음(목록 끝)"
+  then_list_slot: { c1_status: ASK, ask: "「○○」님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?" }   # 받는 사람처럼 이름으로 찾는 경우
+  then_other: { c1_status: PICK_BY_USER, c1_reason: AI_UNSURE }
+
+request_limits: { body_kb: 256, elements: 300, element_text_chars: 300, utterance_chars: 500 }   # C1 0.8.0
 
 # 6. C1 HTTP 오류 (앱 ↔ 서버) ------------------------------------------------------
 # AI 문제는 여기 없음: AI가 늦거나 틀려도 C1은 HTTP 200 + status + reason
@@ -62,6 +73,7 @@ c1_errors:
   - { http: 401, code: REFRESH_INVALID,   app: "카카오 로그인부터 다시 (C1 /v1/auth/refresh 실패)" }
   - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
+  - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0)" }
   - { http: 429, code: RATE_LIMITED,      app: "Retry-After 뒤 다시" }
   - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
   - { http: 503, code: SERVER_BUSY,       app: "「잠시 문제가 있어요」, Retry-After 뒤 다시" }
@@ -101,16 +113,59 @@ sensitive:
       - 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크
       - 송금 (받는 사람 · 금액을 말하고 확인, 12/3 밤)
       - 로그인 버튼
+      - 되돌릴 수 없는 삭제 (장바구니 수량 1에서 빼기 · 삭제, 확인 창 없이 바로 지워짐 — 배민 12/4 실측) → C1 confirm.kind REMOVE (C1 0.8.0)
     self_input:                        # 칸을 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문 인증을 띄워 넣게 도움. 값은 읽지도 보내지도 않음
       - 비밀번호 · 카드 번호 · 인증번호 칸
+      - 지문 · 생체 인증 창의 안내 글자(「지문을 입력하세요」, 입력 칸 없음) — 짚고 「손가락을 센서에 대 주세요」 (C1 0.8.0, 12/4 실측)
+      - 숫자 키 글자만 없는 비밀번호 판(카카오페이: 키 10개 글자 없음 · 「6자리 중 N자리 입력됨」은 읽힘, 12/4 실측) — 안내 글자를 짚음
     stop:                              # 짚지 않음 → STOP + RISK_SCREEN 「여기부터는 직접 해 주세요」
-      - 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면)
+      - 글자를 못 읽는 보안 화면(화면 전체를 못 읽는 보안 키패드 · 캡처 막힌 화면). 키 글자만 없고 안내 · 진행이 읽히면 self_input
   # C1 0.7.0: confirm_then_guide = C1 `CONFIRM` → 「네」 뒤 화면 · 금액 · 받는 사람이 그대로면 GUIDE(tapPolicy CONFIRM_THEN_GUIDE) / self_input = GUIDE(tapPolicy SELF_INPUT). 지도 · AI 어디서 찾았든 같음
+  # (C1 0.8.0) 다른 앱이 앞에 있을 때 — next 요청의 app.package가 목표 앱(goal.package)과 다르면
+  handoff_packages:                    # 결제 · 송금 · 인증 중 정상으로 거쳐 가는 앱. 여기 있으면 평소처럼 판단(지도 · AI · 짚기 단계)
+    - { package: com.kakao.talk,       what: "카카오페이 결제 웹(코레일 등에서 넘어옴)", seen: 2026-12-04, only_when: "화면에 「카카오페이」 글자(결제 웹만. 카톡 대화 · 알림으로 연 채팅방은 아님). activity 이름으로 좁힐지 확인 필요" }
+    - { package: com.kakaopay.app,     what: "카카오페이 송금 · 결제 앱", seen: 2026-12-04 }
+    - { package: com.samsung.android.biometrics.app.setting, what: "삼성 지문 · 생체 인증 창 → self_input", seen: 2026-12-04 }
+    # 새 결제 · 인증 앱은 실측 뒤 여기 한 줄 (토스 · 네이버페이 · 카드사 앱 등 확인 필요)
+  return_phrases:                      # 거쳐 가는 앱이 원래 앱으로 돌아가라고 할 때(이 글자가 화면에 있으면 AI 안 부름, source RULE)
+    - 주문 화면으로 돌아가
+    - 앱으로 돌아가
+  other_app_response: { c1_status: OPEN_APP, app_package: goal.package, source: RULE, say: "「(앱 이름)으로 돌아갈게요」" }
+  # 목표 앱도 handoff_packages도 아니면(알림 · 홈 · 다른 앱) → other_app_response. handoff 앱에서 return_phrases가 보여도 → other_app_response
+  # 뒤로 가기는 짚지 않음: 카카오페이 「돌아가 주세요」 화면에서 뒤로 가기 → 결제 안 끝남(12/4 실측)
+  # (C1 0.8.0) 결제 실패 — 12/4 코레일 실측 「결제가 정상적으로 완료되지 않았습니다. 결제 내역을 확인하신 후 다시 시도해 주세요」
+  failure_phrases:                     # 화면에 이 글자가 있으면 AI 안 부름(source RULE)
+    - 결제가 정상적으로 완료되지 않았
+    - 결제에 실패
+    - 결제가 취소되었
+  payment_failed_response: { c1_status: ASK, ask: "결제가 안 됐어요. 다시 해 볼까요?", options: [다시 하기, 그만하기], source: RULE }
+  # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOPPED). 저절로 다시 결제하지 않음
   risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
   c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림
   login_payment_input_fields: { send: filled_only }  # 로그인 · 결제 화면(CONFIRM)의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
   password_field: { send_text: false, send_length: false } # C1 Element: 비밀번호 칸이면 text = null. 「비밀번호 보기」를 눌러도 원문이 오니(코레일 12/3 실측) 표시(isPassword)로 버림
-  numbers_masked_on_phone: "[가림]"     # 카드 · 전화 · 계좌 같은 숫자 모양은 폰에서 가린 뒤 보냄
+  numbers_masked_on_phone: "[가림]"     # 아래 모양만 폰에서 가린 뒤 보냄
+  numbers_masked_patterns:             # (C1 0.8.0) 가릴 모양 목록. 시제품 mask.py와 같음
+    - 전화 (01X-XXXX-XXXX · 0XX-XXX-XXXX, 띄어쓰기 · 점 포함)
+    - 카드 · 계좌처럼 긴 번호 (숫자 4 + 2~4 + 4 + 3~4 묶음, 별표 섞임 포함)
+  numbers_not_masked:                  # 날짜 · 시각을 가리면 코레일 날짜 · 열차를 못 고름
+    - 날짜 (YYYY년 · YYYY.MM.DD · M월 D일)
+    - 시각 (HH:MM)
+    - 금액 (N,NNN원) — 결제 · 보낼 금액은 그대로. 단 「잔액」 금액은 아래 balance_masked
+    - 열차 · 좌석 번호 (KTX 101 · 13A)
+  # (C1 0.8.0) 남의 글 · 잔액 · 이름 — 12/4 실측(카톡 채팅 목록 미리보기 최대 500자 · 말풍선 501자 · 배민 리뷰 · 카카오머니 잔액). 앱이 보내기 전에 가림
+  others_text_masked:                  # 남의 대화 · 리뷰 글 → 길이만 남김
+    format: "[대화 {n}자]"            # 리뷰는 "[리뷰 {n}자]"
+    by_app:                            # 칸 이름(resource-id) 또는 desc 시작 글자로 찾음. 실측 뒤 한 줄씩 더함
+      - { package: com.kakao.talk, resource_ids: [message, lastMessage], also: "그 칸을 담은 줄(채팅방 줄)의 desc 안 같은 글도 가림", seen: 2026-12-04 }
+      - { package: com.sampleapp,  desc_starts_with: "별점 ", what: 리뷰, seen: 2026-12-04 }
+  long_text_cap:                       # 목록에 없는 앱의 안전망: 입력 칸 · 비밀번호 칸이 아닌 칸의 text · desc가 길면 자름
+    over_chars: 60
+    keep_chars: 20
+    format: "{앞 20자}…({n}자)"        # 예: 메뉴 설명 · 가게 공지도 잘림(버튼 이름 · 금액 · 날짜는 보통 60자 안)
+  balance_masked: "[잔액]"            # 「잔액」 글자와 붙은 금액만(예: 「카카오머니 잔액 21,600원」 → 「카카오머니 잔액 [잔액]」). 보낼 금액 · 결제 금액은 그대로
+  names: { send: true, stored_on_server: false, logged: false }   # 받는 사람 · 친구 · 채팅방 이름은 보냄(받는 사람 고르기 · CONFIRM TRANSFER recipient). 서버는 세션 메모리에만
+  screen_text_stored_on_server: false  # 화면 글자(이름 포함)는 세션 동안 메모리만. DB · 로그엔 idx · role · 글자 길이만 (말 원문은 동의자 utterance_log 따로, ADR-04)
   bounds_stored_on_server: false       # 좌표는 받기만, 저장 · 로그 안 함
-  sent_outside: "Anthropic API: 화면 글자 · 목표 (가린 뒤). 화면 사진 · 소리는 보내지 않음"
+  sent_outside: "Anthropic API: 화면 글자 · 목표 (가린 뒤, 화면에 보이는 이름 포함 → 국외 이전 동의 문구에 넣기). 화면 사진 · 소리는 보내지 않음"

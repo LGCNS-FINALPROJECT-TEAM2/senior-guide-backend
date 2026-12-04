@@ -1,0 +1,98 @@
+{
+  "sessionId": "gs_k001",
+  "requestId": "k0000000-0002",
+  "snapshotId": "snap_k002",
+  "app": {
+    "package": "com.kakaopay.app",
+    "versionName": "1.0",
+    "versionCode": 1
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "국민 [가림]",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          347,
+          463,
+          733,
+          520
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 1,
+        "text": "아들에게",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          405,
+          565,
+          675,
+          667
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 2,
+        "text": "10,000원",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          470,
+          790,
+          610,
+          852
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 3,
+        "text": "잔액 [잔액] / 부족금액 자동충전",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          250,
+          850,
+          831,
+          910
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 4,
+        "text": "10,000원 확인",
+        "role": "BUTTON",
+        "clickable": true,
+        "bounds": [
+          45,
+          2051,
+          1035,
+          2220
+        ],
+        "src": "A11Y"
+      }
+    ]
+  },
+  "stuck": "NONE"
+}

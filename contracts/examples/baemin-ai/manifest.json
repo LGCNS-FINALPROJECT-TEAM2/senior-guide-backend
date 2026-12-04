@@ -1,0 +1,24 @@
+[
+  {
+    "file": "ok01-pick-ask-sauce.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(C2 0.3.0) 후보에 enabled · checked · src (담기 = 회색)"
+  },
+  {
+    "file": "ok01-pick-ask-sauce.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok01-pick-ask-sauce.request.json",
+    "note": "필수 소스가 goal에 없음 → ASK"
+  },
+  {
+    "file": "bad01-pick-ask-no-ask.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀린 예시: ASK인데 ask 없음"
+  }
+]

@@ -1,0 +1,83 @@
+{
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {
+      "menu": [
+        "에그마요 (15cm)"
+      ]
+    }
+  },
+  "step": "other",
+  "candidates": [
+    {
+      "idx": 2,
+      "text": "(썹픽) 플랫브레드 +0원",
+      "role": "OTHER",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        0,
+        1465,
+        1080,
+        1651
+      ],
+      "src": "A11Y",
+      "checked": true,
+      "desc": null
+    },
+    {
+      "idx": 4,
+      "text": "(썹픽) 랜치 +0원",
+      "role": "OTHER",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        0,
+        1720,
+        1080,
+        1850
+      ],
+      "src": "A11Y",
+      "checked": false,
+      "desc": null
+    },
+    {
+      "idx": 5,
+      "text": "마요네즈 +0원",
+      "role": "OTHER",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        0,
+        1850,
+        1080,
+        1980
+      ],
+      "src": "A11Y",
+      "checked": false,
+      "desc": null
+    },
+    {
+      "idx": 6,
+      "text": "7,200원 담기",
+      "role": "BUTTON",
+      "enabled": false,
+      "bounds": [
+        377,
+        2096,
+        1052,
+        2237
+      ],
+      "src": "A11Y",
+      "desc": null
+    }
+  ],
+  "info": [
+    "에그마요 (15cm)",
+    "빵 선택 · 필수",
+    "소스 선택 · 필수 · 최대 3개 선택"
+  ],
+  "history": []
+}
