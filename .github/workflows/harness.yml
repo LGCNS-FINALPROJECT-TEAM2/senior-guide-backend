@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compose 설정 확인 및 모의 서비스 실행
         run: |
           docker compose config --quiet
@@ -68,7 +68,7 @@ jobs:
     name: secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: gitleaks 설치
@@ -96,10 +96,10 @@ jobs:
         run: |
           fail=0
           case "$BRANCH" in dependabot/*) echo "의존성 자동 PR은 형식 검사 제외"; exit 0;; esac
-          if ! printf '%s' "$BRANCH" | grep -Eq '^(feat|fix|refactor|docs|test|chore)/[0-9]+(\.[0-9]+){1,2}-[a-z0-9][a-z0-9-]*$'; then
-            echo "::error::브랜치 이름 형식: 종류/WBS번호-영문-설명 (예: feat/2.3.1-refund-api). 지금: $BRANCH"; fail=1
+          if ! printf '%s' "$BRANCH" | grep -Eq '^(feat|fix|refactor|docs|test|chore)/[0-9]+(\.[0-9]+){1,2}(-[0-9]+)?-[a-z][a-z0-9-]*$'; then
+            echo "::error::브랜치 이름 형식: 종류/WBS번호-영문-설명 (예: feat/2.3.1-refund-api 또는 feat/2.3.1-2-refund-validation). 지금: $BRANCH"; fail=1
           fi
-          if ! printf '%s' "$TITLE" | grep -Eq '^\[[0-9]+(\.[0-9]+){1,2}\] .+'; then
+          if ! printf '%s' "$TITLE" | grep -Eq '^\[[0-9]+(\.[0-9]+){1,2}(-[0-9]+)?\] .+'; then
             echo "::error::PR 제목 형식: [WBS번호] 한 줄 설명 (예: [2.3.1] 환불 API 구현). 지금: $TITLE"; fail=1
           fi
           if ! printf '%s' "$BODY" | grep -Eiq '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+'; then
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: 문서 문장 점검 (AGENTS.md 4절, 경고만)
