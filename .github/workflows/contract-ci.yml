@@ -47,7 +47,7 @@ jobs:
           node-version: '22.23.2'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12.10'
+          python-version: '3.12.16'
       - name: 계약 검사 도구 설치
         run: python3 -m pip install 'PyYAML==6.0.3' 'jsonschema==4.26.0'
       - name: C1~C4 계약과 예시 검사

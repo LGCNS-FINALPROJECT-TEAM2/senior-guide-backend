@@ -26,7 +26,7 @@
 
 ## 로컬에서 CI와 같은 검사 실행
 
-Node.js 22.23.2와 Python 3.12.10을 준비하고 아래 명령을 저장소 루트에서 실행합니다.
+Node.js 22.23.2와 Python 3.12.16을 준비하고 아래 명령을 저장소 루트에서 실행합니다.
 
 ```bash
 python3 -m pip install 'PyYAML==6.0.3' 'jsonschema==4.26.0'
