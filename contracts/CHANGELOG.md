@@ -39,6 +39,7 @@
 | D5 | C1-13 `goal` = task · slots | 그대로 + 응답 `sessionId`(새 세션을 열었을 때만) | 새 세션 번호를 앱에 알릴 칸이 없었음 |
 | D6 | C1-14 steps = frameSig · 누른 칸 틀 정보 · 결과 · ms | 틀 정보 = role · cls · rid · `region`(TOP · MIDDLE · BOTTOM) · 결과에 `ASKED` · `GAVE_UP` 더함 [안] | 좌표 대신 세 칸 · ADR-08 「되묻기 답 · 포기」를 담으려고 |
 | D7 | ADR-13 확인 의견에선 사진 한도 2.5MB | **문안대로 2MB** | 12/7 우석님 결정 |
+| D8 | (문안에 없음) | `STOP` + `RISK_SCREEN` 뒤 다시 `next` = **보호 화면을 벗어난 게 확인될 때만**(옛: 화면이 바뀌면). `USER_DECLINED`는 그대로 | 1.9.15 팀 합의(12/7, 앱 파트): 인증 대기 `WAITING_AUTH`는 계약대로 `RISK_SCREEN`일 때만 들어가고, 화면 바뀜은 재개 확인 신호로만 씀 |
 
 - **아직 확인 필요**: `external_ai: false`인데 결정 모델이 intent를 못 풀 때 C2 응답 모양(AI 파트) · `userContext` 모양(앱 · AI, ADR-19) · 최소 지원 판 · AI 한도 값(V-64) · 사진 크기(V-80)
 - **CI**: 이 브랜치의 `harness.yml`엔 계약 검사가 없음(우진님 `test/5.1.3-contract-ci-actions`가 합쳐지면 돎). 로컬 검사는 아래 「검사」 전부 통과

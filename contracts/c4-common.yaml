@@ -180,7 +180,7 @@ sensitive:
     - 결제가 취소되었
   payment_failed_response: { c1_status: ASK, ask: "결제가 안 됐어요. 다시 해 볼까요?", options: [다시 하기, 그만하기], source: RULE }
   # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOPPED). 저절로 다시 결제하지 않음
-  risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때
+  risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때. 다시 next = 보호 화면을 벗어난 게 확인될 때만(C1 STOP 줄, 1.9.15 합의 12/7)
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
   c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림
   login_payment_input_fields: { send: filled_only }  # 로그인 · 결제 화면(CONFIRM)의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
