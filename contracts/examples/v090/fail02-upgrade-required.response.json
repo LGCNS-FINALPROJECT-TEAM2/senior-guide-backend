@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "UPGRADE_REQUIRED",
+    "message": "X-App-Version below minimum"
+  },
+  "traceId": "tr_90426"
+}

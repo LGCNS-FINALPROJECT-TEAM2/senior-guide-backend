@@ -4,18 +4,21 @@
 
 | 파일 | 계약 | 주인 · 승인 | 상태 |
 |---|---|---|---|
-| `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (카카오 로그인 · 시작 · 다음 · 결과 · 끝). 0.7.0: 카카오 인증 · 확인 뒤 짚기(`CONFIRM`) · STOP은 못 읽는 보안 화면만 | 김우석 · 송석주 | 0.7.0 초안 |
-| `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기) | 김우석 · 박준우 | 0.2.1 초안 |
-| `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 | 박준우 · 송석주 | 0.2.0 초안 |
+| `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (카카오 로그인 · 시작 · 다음 · 결과 · 끝). 0.7.0: 카카오 인증 · 확인 뒤 짚기(`CONFIRM`) · STOP은 못 읽는 보안 화면만 · 0.9.0: 사진 요청 · 사용 기록 · 앱 판 | 김우석 · 송석주 | 0.9.0 초안 |
+| `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기 · 처음 보는 화면 분석) | 김우석 · 박준우 | 0.4.0 초안 |
+| `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 · 앱 지원 단계 | 박준우 · 송석주 | 0.3.0 초안 |
 | `examples/korail-map/` | C3 코레일 예매 지도(설명용, 화면 9 · 선 15, 예매 · 결제는 확인 뒤 짚기) + 틀린 지도 5개 | | |
-| `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** | 파트장 세 분 | 0.1.0 초안 |
+| `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** · 하위 호환 · AI 한도 | 파트장 세 분 | 0.2.0 초안 |
 | `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 82개 (`manifest.json`에 어느 API의 무엇인지) | | |
 | `examples/korail-ai/` | C2 코레일 정상 · 실패 · 틀린 예시 37개 | | |
 | `examples/kakao-list-ai/` | C2 목록 slot(카톡 `recipient`) 변경 정상 · 틀린 예시 9개 (AI-02 규칙 14) | | |
 | `examples/baemin/` | C1 배민 메뉴 옵션(next 되묻기 · 담기 · 삭제 확인) 예시 6개 (0.8.0) | | |
 | `examples/baemin-ai/` | C2 배민 pick ASK 예시 3개 (0.3.0) | | |
 | `examples/kakao/` | C1 카톡 예시 8개(가리기 · 목록 끝, 틀린 예시 2) (0.8.0) | | |
-| `examples/account/` | C1 로그아웃 · 동의 예시 9개(틀린 예시 3) (0.8.0) | | |
+| `examples/account/` | C1 로그아웃 · 동의 예시 9개(틀린 예시 3) (0.8.0, 0.9.0에 네 항목) | | |
+| `examples/v090/` | C1 0.9.0 새 칸 예시 23개: 사진 요청 한 바퀴 · 사진 못 보냄 · LEARN · choices · scroll AUTO · 미동의 GUIDE · goal로 다시 열기 · AI 한도 · traces 두 번 · 413 · 426 · 틀린 예시 4 | | |
+| `examples/v040-ai/` | C2 0.4.0 예시 12개: analyze 요청 · 응답 · label · does 후보 · alt_pick · DONE · external_ai false · user_context · 틀린 예시 3 | | |
+| `examples/apps/` | C3 0.3.0 `GET /v1/apps/{package}` 예시 7개(지원 단계 다섯 · 틀린 예시 2) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
 | `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S8 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
 | `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) 단위 시험 19개 | | |
@@ -43,6 +46,9 @@ python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml co
 python contracts/tools/check_examples.py contracts/c2-server-ai.openapi.yaml contracts/examples/baemin-ai
 python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/kakao
 python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/account
+python contracts/tools/check_examples.py contracts/c1-app-server.openapi.yaml contracts/examples/v090
+python contracts/tools/check_examples.py contracts/c2-server-ai.openapi.yaml contracts/examples/v040-ai
+python contracts/tools/check_examples.py contracts/c3-maps.openapi.yaml contracts/examples/apps
 python contracts/tools/check_privacy.py contracts/c4-common.yaml contracts/examples/korail contracts/examples/baemin contracts/examples/kakao
 #    일부러 틀린 예시(manifest의 expect)는 검사가 잡아야 통과
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: C3 커넥톰 지도 내려받기 (폰 앱 ↔ 운영 서버)
-  version: 0.2.0
+  version: 0.3.0
   description: |
     폰이 지원 앱 목록과 앱별 지도(발행된 판)를 받아 가는 API예요. 정문이 `/v1/maps/*`를 ② 운영으로 보내요(ADR-01, 어르신 요청 길 밖). 지도 파일 모양은 `c3-connectome.schema.json`.
     공통 규칙(출입증 · `X-Trace-Id` · 오류 본문 · 모르는 칸 무시)은 C1과 같아요(`c4-common.yaml`).
@@ -17,6 +17,15 @@ info:
     - 앱마다 `map_version`이 하나. 발행(운영 서비스)할 때마다 +1, `ETag` = `"<package>-v<map_version>"`
     - 안내 서버도 같은 판을 메모리에 두고 1분마다 판 번호를 확인, **검사를 통과한 판만** 교체(실패면 옛 판 유지)
     - 판이 바뀌어도 화면 `key`는 그대로라, 진행 중 안내는 새 판으로 이어져요
+
+    ## (0.3.0) 처음 보는 앱 — `GET /v1/apps/{package}` (ADR-18 · ADR-09)
+    - 폰이 **목록에 없는 앱**을 처음 만나면 이것부터 불러요. 답 = 카테고리 · 지원 단계(`support`)
+    - 판정 원본은 운영 서비스의 「패키지 → 카테고리」 표. **답은 안내 서비스가 그 DB 표를 읽어서 줘요**(어르신 요청 길이라 운영이 죽어도 답함, ADR-18 확인 12/7). 정문은 `/v1/apps/*`를 ① 안내로 보내요
+    - 표에 아직 없는 앱이면 `CHECKING` + `retry_after_ms`(운영이 판정하는 중) — 폰은 그동안 그 앱을 「아직 안내 안 하는 앱」처럼 다루고 뒤에 다시 물어요
+    - 「배우는 중」 표시는 `support: LEARNING`일 때만(C1 `source: LEARN`과 짝)
+
+    ## 지키는 규칙 (0.3.0에 적음, 원래 규칙 그대로)
+    - **발행 파일에는 서버 안 후보 상태(분석 중 · 후보 · 틀림 의심)를 넣지 않아요.** 학습 캐시(`guide.learn_cache`)는 서버 안에만 있고, 검토를 통과한 선만 발행 판에 들어가요
 servers:
   - url: http://localhost:8080
     description: 개발(Compose)
@@ -76,6 +85,27 @@ paths:
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /v1/apps/{package}:
+    get:
+      operationId: getAppSupport
+      summary: (0.3.0) 앱 하나가 지원 앱인지 · 어느 단계인지 (안내 서비스가 답함)
+      parameters:
+        - name: package
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '200':
+          description: 지원 단계. 모르는 앱도 404가 아니라 200(`EXCLUDED` · `NOT_YET` · `CHECKING`)
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppSupport' }
+        '401': { $ref: '#/components/responses/Error' }
+        '426': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -104,7 +134,7 @@ components:
             properties:
               package: { type: string }
               name: { type: string, description: 어르신께 보여 줄 앱 이름 }
-              category: { enum: [MESSENGER, TRANSPORT_BOOKING, FOOD_ORDER] }
+              category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK] }
               map_version: { type: ['integer', 'null'], minimum: 1, description: 'null = 지원 앱이지만 지도가 아직 없음(전부 AI)' }
               app_version_range:
                 type: ['object', 'null']
@@ -112,6 +142,25 @@ components:
                 properties:
                   from: { type: string }
                   to: { type: ['string', 'null'] }
+    AppSupport:
+      type: object
+      additionalProperties: false
+      required: [package, category, support]
+      properties:
+        package: { type: string }
+        category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: 모르면 null }
+        support:
+          type: string
+          enum: [SUPPORTED, LEARNING, NOT_YET, EXCLUDED, CHECKING]
+          description: |
+            `SUPPORTED` 지도 있음 · `LEARNING` 지원 카테고리인데 지도 없음(학습 캐시로 안내, 「배우는 중」) · `NOT_YET` 아직 검증 안 한 카테고리 ·
+            `EXCLUDED` 영구 제외(은행 · 증권 · 투자 등) · `CHECKING` (0.3.0 우리 추가) 표에 아직 없어 운영이 판정 중 → `retry_after_ms` 뒤 다시
+        reason: { type: ['string', 'null'], maxLength: 200, description: '(0.3.0 우리 추가) EXCLUDED · NOT_YET일 때 어르신께 읽어 줄 이유(예: 「은행 앱은 안전을 위해 안내하지 않아요」)' }
+        retry_after_ms: { type: integer, minimum: 1000, description: CHECKING일 때만 }
+      allOf:
+        - if: { properties: { support: { const: CHECKING } } }
+          then: { required: [retry_after_ms] }
+          else: { not: { required: [retry_after_ms] } }
     ErrorResponse:
       type: object
       required: [error, traceId]
@@ -122,6 +171,6 @@ components:
           properties:
             code:
               type: string
-              enum: [BAD_REQUEST, AUTH_EXPIRED, MAP_NOT_FOUND, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
+              enum: [BAD_REQUEST, AUTH_EXPIRED, MAP_NOT_FOUND, UPGRADE_REQUIRED, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
             message: { type: string }
         traceId: { type: string }

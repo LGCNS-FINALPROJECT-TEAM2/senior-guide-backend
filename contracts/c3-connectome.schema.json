@@ -7,9 +7,9 @@
   "additionalProperties": false,
   "required": ["schema_version", "package", "map_version", "published_at", "app_version_range", "match_defaults", "features", "screens", "edges"],
   "properties": {
-    "schema_version": { "const": "c3/0.2.0" },
+    "schema_version": { "const": "c3/0.3.0" },
     "package": { "type": "string", "pattern": "^[a-zA-Z][\\w.]*$", "description": "안드로이드 패키지 이름" },
-    "category": { "enum": ["MESSENGER", "TRANSPORT_BOOKING", "FOOD_ORDER"], "description": "지원 앱 카테고리(ADR-03)" },
+    "category": { "enum": ["COMMUNICATION", "TRAVEL_AND_LOCAL", "FOOD_AND_DRINK"], "description": "지원 앱 카테고리(ADR-03 · ADR-18). 0.3.0부터 구글 플레이 카테고리 이름 그대로(옛 MESSENGER · TRANSPORT_BOOKING · FOOD_ORDER)" },
     "map_version": { "type": "integer", "minimum": 1, "description": "앱별 판 번호. 발행할 때마다 +1" },
     "published_at": { "type": "string", "format": "date-time" },
     "app_version_range": { "$ref": "#/$defs/VersionRange", "description": "이 판이 맞는 앱 버전 전체 범위. 선 · 화면마다 더 좁은 범위를 둘 수 있음" },
@@ -130,7 +130,7 @@
         "confirm": { "type": "boolean", "description": "true면 say를 먼저 말하고 어르신이 「네」 한 뒤 짚음. CONFIRM 화면에서 나가는 TAP은 꼭 true" },
         "valid": { "$ref": "#/$defs/VersionRange" },
         "status": { "enum": ["ACTIVE", "STALE"], "description": "발행 파일엔 ACTIVE · STALE만(후보는 서버에만)" },
-        "source": { "enum": ["manual", "crowd"] }
+        "source": { "enum": ["manual", "crowd", "ai"], "description": "manual 사람이 그림 · crowd 사용 기록 · ai (0.3.0) 처음 분석(C2 /analyze) 후보에서 온 선 — 검토 · 사용 기록으로 맞춘 뒤에만 발행" }
       },
       "allOf": [
         { "if": { "properties": { "action": { "const": "TAP" } } }, "then": { "required": ["selector"] } },

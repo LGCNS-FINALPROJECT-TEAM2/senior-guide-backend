@@ -1,0 +1,37 @@
+{
+  "traceId": "3c9a7e21-5d4b-4f6a-9b2e-1a2b3c4d5e6f",
+  "package": "com.korail.talk",
+  "versionName": "6.4.0",
+  "task": "book_ticket",
+  "endType": "COMPLETED",
+  "steps": [
+    {
+      "frameSig": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "element": {
+        "role": "BUTTON",
+        "cls": "Button",
+        "rid": "com.korail.talk:id/btn_search",
+        "region": "BOTTOM"
+      },
+      "result": "MOVED",
+      "ms": 4200
+    },
+    {
+      "frameSig": "9f2c4a1e7b3d5c6a8e0f1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+      "element": {
+        "role": "BUTTON",
+        "cls": "Button",
+        "rid": "com.korail.talk:id/btn_window",
+        "region": "MIDDLE"
+      },
+      "result": "MOVED",
+      "ms": 6800
+    },
+    {
+      "frameSig": "9f2c4a1e7b3d5c6a8e0f1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+      "element": null,
+      "result": "ASKED",
+      "ms": 5100
+    }
+  ]
+}

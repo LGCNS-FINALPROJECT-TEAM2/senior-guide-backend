@@ -5,6 +5,10 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C1 앱 ↔ 서버 | 0.9.0 | 2026-12-07 | 5.4.3 팀장 문안 C1-1 ~ 14(모두 선택 칸 · 값 추가 · 새 주소): `Element` `rid` · `cls` · status `NEED_IMAGE` · next `image` · `imageUnavailable` · `frameSig` · `goal` · 응답 `sessionId` · `choices` · `scroll.mode` · source `LEARN` · reason `AI_LIMIT` · 동의 `SCREEN_IMAGE`(네 항목) · intent `userContext` · 새 `POST /v1/guide/traces` · 모든 요청 `X-App-Version` + 426 `UPGRADE_REQUIRED`. ⚠ **뜻 변경**: `NO_AI_CONSENT` STOP → 외부 AI 없이 이어 감(C1-9) · 동의 항목 설명(C1-11) · `snapshotId` 뜻(C4-1). 아래 「C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0」 | 김우석 | 송석주 · 박준우 · 김우석 (대기) |
+| C2 서버 ↔ AI | 0.4.0 | 2026-12-07 | C2-1 ~ 8: 새 `POST /ai/v1/analyze`(처음 보는 화면 분석) · `Candidate` `rid` · `cls` · `label` · `does` · `PickOutput` `alt_pick` · action `DONE` · `external_ai` · intent `user_context` | 김우석 | 박준우 (대기) |
+| C3 커넥톰 | 0.3.0 | 2026-12-07 | ⚠ **뜻 변경**(C3-1): category 값 → 구글 플레이 이름 `COMMUNICATION` · `TRAVEL_AND_LOCAL` · `FOOD_AND_DRINK`(지금 데이터는 예시뿐) · `schema_version` `c3/0.3.0` · Edge source + `ai` · 새 `GET /v1/apps/{package}`(SUPPORTED · LEARNING · NOT_YET · EXCLUDED + 우리 추가 `CHECKING`) · 지키는 규칙(발행 파일에 후보 상태 없음) 적음 | 김우석 | 박준우 · 송석주 (대기) |
+| C4 공통 | 0.2.0 | 2026-12-07 | ⚠ **뜻 변경**(C4-1): `ids.snapshotId` · 새 `frame_sig` · `status` + `NEED_IMAGE` · `reason` + `AI_LIMIT` · `c1_errors` + 426 · `compat`(C4-3) · `ai_limit`(C4-4) · `request_limits.image_body_kb` 2048 · `no_ai_consent_response` · 가리기 `rid_masked: false` · `image` · `sent_outside` 사진 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.8.0 | 2026-12-04 | 12/4 폰 실측(코레일 · 카톡 송금 · 배민) 1묶음: `Element` `enabled` · `checked` · `scrollable` · `parentIdx`(모두 선택) · next `ASK` + `ask` · next `OPEN_APP` + `app`(다른 앱 → 목표 앱으로 돌아가기) · `confirm.kind` `REMOVE` · 413 `PAYLOAD_TOO_LARGE` · `Retry-After` 헤더 · 글자 한도 · 화면 밖 칸 빼기 · OCR 칸도 target. 깨짐 없음. 아래 「C1 0.8.0 · C2 0.3.0」 | 김우석 | 송석주 · 박준우 (대기) |
 | C2 서버 ↔ AI | 0.3.0 | 2026-12-04 | `Candidate`에 `enabled` · `checked` · `scrollable` · `src` · `parent_idx`(선택) · `PickOutput.action` + `ASK`(`ask`{slot · question · options}). ⚠ AI 출력에 새 값이라 서버가 먼저 받을 수 있어야 함 | 김우석 | 박준우 (대기) |
 | C4 공통 | 0.1.0 (문구 · 값 더함) | 2026-12-04 | `numbers_masked_patterns` · `numbers_not_masked`(날짜 · 시각 · 금액 · 열차 번호는 안 가림) · `handoff_packages` · `return_phrases` · `other_app_response` · self_input에 지문 창 · 남의 글 · 긴 글 · 잔액 · 이름 · 화면 글자 저장 금지 | 김우석 | 송석주 (대기) |
@@ -22,6 +26,22 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0: 바뀐 점 (12/7, 업무 5.4.3)
+원본 = 팀장 문안(12/6, 워크스페이스 5.4.3 댓글 3개). 넣은 칸 · 값은 문안 그대로이고, **문안과 다르게 한 곳**만 아래에 적어요(판정 = 이 PR의 파트장 셋).
+
+| # | 문안 | 이 PR | 이유 |
+|---|---|---|---|
+| D1 | C4-1 `snapshotId` = 「틀 변화 때만 새 값」 | **새로 물을 때마다 새 값**, `WAIT` · `NEED_IMAGE` 다시 보내기만 같은 값. 틀이 같은지는 `frameSig`로 | 같은 틀에서 글자만 바뀐 두 물음의 늦은 답이 섞이지 않게(F10). ADR-07 확인 의견(12/7) |
+| D2 | C1-9 `NO_AI_CONSENT` = GUIDE · PICK_BY_USER | + `choices`(결정 모델이 두 곳으로 좁힘) · intent `ASK`(못 알아들음) | 미동의 분의 말을 못 풀 때 답 모양이 없었음. C4 `no_ai_consent_response` 표 |
+| D3 | C3-3 support 넷 · 판정 원본 = 운영 표 | + `CHECKING` + `retry_after_ms` + `reason`(읽어 줄 이유) · 답하는 곳 = **안내**(운영 DB 표를 읽음) | 표에 없는 앱의 답이 없었음 · 어르신 요청 길이라 운영이 죽어도 답하게. ADR-18 확인 의견 |
+| D4 | (문안에 없음) | C4 `rid_masked: false` | rid는 틀 서명 · 학습 캐시 키라 가리면 못 씀. 사용자 정보가 든 ID만 폰이 null |
+| D5 | C1-13 `goal` = task · slots | 그대로 + 응답 `sessionId`(새 세션을 열었을 때만) | 새 세션 번호를 앱에 알릴 칸이 없었음 |
+| D6 | C1-14 steps = frameSig · 누른 칸 틀 정보 · 결과 · ms | 틀 정보 = role · cls · rid · `region`(TOP · MIDDLE · BOTTOM) · 결과에 `ASKED` · `GAVE_UP` 더함 [안] | 좌표 대신 세 칸 · ADR-08 「되묻기 답 · 포기」를 담으려고 |
+| D7 | ADR-13 확인 의견에선 사진 한도 2.5MB | **문안대로 2MB** | 12/7 우석님 결정 |
+
+- **아직 확인 필요**: `external_ai: false`인데 결정 모델이 intent를 못 풀 때 C2 응답 모양(AI 파트) · `userContext` 모양(앱 · AI, ADR-19) · 최소 지원 판 · AI 한도 값(V-64) · 사진 크기(V-80)
+- **CI**: 이 브랜치의 `harness.yml`엔 계약 검사가 없음(우진님 `test/5.1.3-contract-ci-actions`가 합쳐지면 돎). 로컬 검사는 아래 「검사」 전부 통과
 
 ## C3 0.2.0: 바뀐 점 (12/4)
 | # | 고친 것 | 근거 |

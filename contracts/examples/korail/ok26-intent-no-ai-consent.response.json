@@ -2,7 +2,11 @@
   "sessionId": "gs_2601",
   "requestId": "6f0d2c1e-2601",
   "utteranceId": "utt_2601",
-  "status": "STOP",
+  "status": "ASK",
   "reason": "NO_AI_CONSENT",
-  "say": "AI 사용에 동의하셔야 안내해 드릴 수 있어요. 동의 화면을 보여 드릴게요"
+  "ask": {
+    "type": "QUESTION",
+    "text": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
+  },
+  "say": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
 }

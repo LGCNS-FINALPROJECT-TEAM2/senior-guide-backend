@@ -536,13 +536,13 @@
     "file": "ok26-intent-no-ai-consent.request.json",
     "operationId": "guideIntent",
     "kind": "request",
-    "note": "(0.8.0) AI 국외 전송 동의 안 한 분의 첫 말"
+    "note": "(0.8.0 → 0.9.0) AI 국외 전송 동의를 안 한 분의 첫 말"
   },
   {
     "file": "ok26-intent-no-ai-consent.response.json",
     "operationId": "guideIntent",
     "kind": "response",
     "httpStatus": 200,
-    "note": "STOP + NO_AI_CONSENT — AI 안 부름, 앱은 동의 화면으로 · end(OUT_OF_SCOPE)"
+    "note": "(0.9.0 뜻 변경) 외부 AI 동의 없음 — STOP 대신 국내 결정 모델로 해석, 못 알아들어 ASK + NO_AI_CONSENT"
   }
 ]

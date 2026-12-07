@@ -9,21 +9,21 @@
     "file": "ok02-consents-first.request.json",
     "operationId": "accountConsentsPut",
     "kind": "request",
-    "note": "첫 동의 화면: 국외 전송 · 경로 나누기 동의, 원문 저장은 안 함(기본 끔)"
+    "note": "첫 동의 화면: 국외 전송 동의 · 경로 나누기 · 사진 설정 켬, 원문 저장은 안 함(기본 끔)"
   },
   {
     "file": "ok02-consents-first.response.json",
     "operationId": "accountConsentsPut",
     "kind": "response",
     "httpStatus": 200,
-    "note": "세 항목 전체 상태"
+    "note": "(0.9.0) 네 항목 전체 상태"
   },
   {
     "file": "ok03-consents-get-new.response.json",
     "operationId": "accountConsentsGet",
     "kind": "response",
     "httpStatus": 200,
-    "note": "처음 로그인한 분: 아무것도 안 고름 → 앱이 동의 화면을 띄움"
+    "note": "(0.9.0) 처음 로그인한 분: 동의 항목은 false · 설정 항목(ROUTE_SHARE · SCREEN_IMAGE)은 기본 true, 모두 updatedAt null"
   },
   {
     "file": "ok04-utterance-withdraw.request.json",

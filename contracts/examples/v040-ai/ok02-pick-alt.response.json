@@ -1,0 +1,16 @@
+{
+  "action": "PICK_BY_USER",
+  "pick": null,
+  "scroll": null,
+  "say": "창측과 내측 중 골라 주세요",
+  "confidence": 0.55,
+  "expect_next": null,
+  "alt_pick": null,
+  "meta": {
+    "latency_ms": 2100,
+    "input_tokens": 1000,
+    "output_tokens": 50,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai05-v0.1"
+  }
+}
