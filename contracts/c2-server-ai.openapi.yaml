@@ -528,11 +528,12 @@ components:
             version_name: { type: string }
             version_code: { type: integer }
             category: { type: [string, 'null'], enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: C3 category. 모르면 null }
-        frame_sig: { type: string, maxLength: 64, description: 'C4 frame_sig' }
+        frame_sig: { type: string, maxLength: 64, pattern: '^[0-9a-f]{64}$', description: 'C4 frame_sig' }
         image:
           type: object
           description: C1 next.image와 같은 모양(snake 그대로 — 칸 이름이 한 단어라 같음)
           required: [format, data, width, height, masked]
+          additionalProperties: false   # (0.4.0 리뷰) 개인정보 필드라 모르는 칸은 거절(C4 privacy_closed)
           properties:
             format: { type: string, enum: [jpeg, webp] }
             data: { type: string, contentEncoding: base64 }
