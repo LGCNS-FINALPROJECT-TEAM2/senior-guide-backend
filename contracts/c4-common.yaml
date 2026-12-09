@@ -17,6 +17,7 @@ naming:
   enum_values_c2: lower_snake      # C2 안 값(kind · status · reason). 단 role · action은 UPPER (C1과 같은 뜻)
   date: YYYY-MM-DD
   unknown_fields: ignore           # 받는 쪽은 모르는 칸을 무시 → 칸 더하기는 깨지는 변경이 아님
+  privacy_closed: [C1 next.image, C1 traces 본문 · steps · element, C2 analyze image]   # (0.2.0 리뷰) 개인정보가 섞일 수 있는 곳은 예외: 모르는 칸이 오면 400(additionalProperties: false)
 
 # 2. 추적 번호 · 헤더 ----------------------------------------------------------
 ids:
@@ -47,7 +48,7 @@ reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UN
          NO_AI_CONSENT, AI_LIMIT]   # NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
-# 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
+# 「판단 작업 하나」 = next는 같은 물음(snapshotId), intent는 같은 발언(utteranceId)
 timeouts_ms:
   server_answer_budget: { value: 8000,    owner: 안내 서버, then: "WAIT + AI_TIMEOUT (AI 호출은 끊지 않음)" }
   phone_wait:           { value: 10000,   owner: 앱,       then: "폰이 끊고 「잠시 문제가 있어요」 → 다시 요청" }
@@ -113,7 +114,7 @@ c1_errors:
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
   - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0). image가 실린 next(2MB 넘음)만 사진 없이 imageUnavailable: CAPTURE_FAILED로 한 번 다시 (0.2.0)" }
   - { http: 426, code: UPGRADE_REQUIRED,  app: "「새 판으로 업데이트해 주세요」 + 스토어로, 다시 보내지 않음 (0.2.0, compat)" }
-  - { http: 429, code: RATE_LIMITED,      app: "「잠시 뒤 다시 해 볼게요」, Retry-After 뒤 다시(없으면 10초)", from: "안내 계정별 한도(R7) · 정문 IP별 한도(R18, 출입증 없는 주소). 정문 429는 본문 · Retry-After가 없을 수 있음" }
+  - { http: 429, code: RATE_LIMITED,      app: "「잠시 뒤 다시 해 볼게요」, Retry-After 뒤 다시(없으면 10초)", from: "안내 계정별 한도(R7) · IP별 한도(출입증 없는 주소 포함, 안내 서비스 안 필터 V-67 · ai_limit.ip_limit과 같음). 본문 · Retry-After를 늘 붙임" }
   - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
   - { http: 503, code: SERVER_BUSY,       app: "「잠깐만요」, Retry-After 뒤 같은 requestId로 다시", also: "DB 다중 AZ 전환 30 ~ 60초 동안(R11) — 처음부터 다시 하지 않음" }
 

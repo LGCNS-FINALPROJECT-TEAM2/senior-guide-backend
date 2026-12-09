@@ -5,8 +5,8 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
-| C1 앱 ↔ 서버 | 0.9.0 | 2026-12-07 | 5.4.3 팀장 문안 C1-1 ~ 14(모두 선택 칸 · 값 추가 · 새 주소): `Element` `rid` · `cls` · status `NEED_IMAGE` · next `image` · `imageUnavailable` · `frameSig` · `goal` · 응답 `sessionId` · `choices` · `scroll.mode` · source `LEARN` · reason `AI_LIMIT` · 동의 `SCREEN_IMAGE`(네 항목) · intent `userContext` · 새 `POST /v1/guide/traces` · 모든 요청 `X-App-Version` + 426 `UPGRADE_REQUIRED`. ⚠ **뜻 변경**: `NO_AI_CONSENT` STOP → 외부 AI 없이 이어 감(C1-9) · 동의 항목 설명(C1-11) · `snapshotId` 뜻(C4-1). 아래 「C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0」 | 김우석 | 송석주 · 박준우 · 김우석 (대기) |
-| C2 서버 ↔ AI | 0.4.0 | 2026-12-07 | C2-1 ~ 8: 새 `POST /ai/v1/analyze`(처음 보는 화면 분석) · `Candidate` `rid` · `cls` · `label` · `does` · `PickOutput` `alt_pick` · action `DONE` · `external_ai` · intent `user_context` | 김우석 | 박준우 (대기) |
+| C1 앱 ↔ 서버 | 0.9.0 | 2026-12-07 | 5.4.3 팀장 문안 C1-1 ~ 14(모두 선택 칸 · 값 추가 · 새 주소): `Element` `rid` · `cls` · status `NEED_IMAGE` · next `image` · `imageUnavailable` · `frameSig` · `goal` · 응답 `sessionId` · `choices` · `scroll.mode` · source `LEARN` · reason `AI_LIMIT` · 동의 `SCREEN_IMAGE`(네 항목) · intent `userContext` · 새 `POST /v1/guide/traces` · 모든 요청 `X-App-Version` + 426 `UPGRADE_REQUIRED`. ⚠ **뜻 변경**: `NO_AI_CONSENT` STOP → 외부 AI 없이 이어 감(C1-9) · 동의 항목 설명(C1-11) · `snapshotId` 뜻(C4-1). 아래 「C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0」 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
+| C2 서버 ↔ AI | 0.4.0 | 2026-12-07 | C2-1 ~ 8: 새 `POST /ai/v1/analyze`(처음 보는 화면 분석) · `Candidate` `rid` · `cls` · `label` · `does` · `PickOutput` `alt_pick` · action `DONE` · `external_ai` · intent `user_context`. ⚠ AI 출력에 새 값(`DONE` · `alt_pick`)이라 서버가 먼저 받을 수 있어야 함 | 김우석 | 박준우 (대기) |
 | C3 커넥톰 | 0.3.0 | 2026-12-07 | ⚠ **뜻 변경**(C3-1): category 값 → 구글 플레이 이름 `COMMUNICATION` · `TRAVEL_AND_LOCAL` · `FOOD_AND_DRINK`(지금 데이터는 예시뿐) · `schema_version` `c3/0.3.0` · Edge source + `ai` · 새 `GET /v1/apps/{package}`(SUPPORTED · LEARNING · NOT_YET · EXCLUDED + 우리 추가 `CHECKING`) · 지키는 규칙(발행 파일에 후보 상태 없음) 적음 | 김우석 | 박준우 · 송석주 (대기) |
 | C4 공통 | 0.2.0 | 2026-12-07 | ⚠ **뜻 변경**(C4-1): `ids.snapshotId` · 새 `frame_sig` · `status` + `NEED_IMAGE` · `reason` + `AI_LIMIT` · `c1_errors` + 426 · `compat`(C4-3) · `ai_limit`(C4-4) · `request_limits.image_body_kb` 2048 · `no_ai_consent_response` · 가리기 `rid_masked: false` · `image` · `sent_outside` 사진 | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.8.0 | 2026-12-04 | 12/4 폰 실측(코레일 · 카톡 송금 · 배민) 1묶음: `Element` `enabled` · `checked` · `scrollable` · `parentIdx`(모두 선택) · next `ASK` + `ask` · next `OPEN_APP` + `app`(다른 앱 → 목표 앱으로 돌아가기) · `confirm.kind` `REMOVE` · 413 `PAYLOAD_TOO_LARGE` · `Retry-After` 헤더 · 글자 한도 · 화면 밖 칸 빼기 · OCR 칸도 target. 깨짐 없음. 아래 「C1 0.8.0 · C2 0.3.0」 | 김우석 | 송석주 · 박준우 (대기) |
@@ -28,6 +28,8 @@
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
 
 ## C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0: 바뀐 점 (12/7, 업무 5.4.3)
+
+> **리뷰 반영(12/9, 팀장 리뷰 1 ~ 4 · 10 ~ 12)**: C1-15 설명(탈퇴 · 동의 철회 = 계정 서비스는 지울 일만, 운영 정리 작업이 지움) · 개인정보 필드 닫음(C1 `next.image` · `traces` 본문 · steps · element, C2 `analyze.image`에 `additionalProperties: false`, C4 `privacy_closed`) · `image`와 `imageUnavailable` 함께 금지 · `frameSig` · `frame_sig` hex 64자 pattern · C4 429 출처 = 안내 서비스 안 필터(V-67) · 옛 snapshotId 문구 · 예시 검사기 `strict()`가 `type: [object, null]`도 닫음 · 플랫폼 승인자 김우진(12/9 파트장 변경). 판 번호는 그대로(머지 전)
 원본 = 팀장 문안(12/6, 워크스페이스 5.4.3 댓글 3개). 넣은 칸 · 값은 문안 그대로이고, **문안과 다르게 한 곳**만 아래에 적어요(판정 = 이 PR의 파트장 셋).
 
 | # | 문안 | 이 PR | 이유 |
