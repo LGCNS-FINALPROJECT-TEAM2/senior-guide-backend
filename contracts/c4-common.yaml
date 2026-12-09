@@ -125,8 +125,9 @@ c3_errors:
 # 서버가 따르는 표. 「다시」는 작업 하나에 최대 1번, 15초 마감 안에서만.
 # c1_* 은 다시 해도 안 됐을 때(또는 다시 안 할 때) 폰에 주는 값.
 # next와 intent가 다르면 둘 다 적음.
+# 8초 WAIT + AI_TIMEOUT은 오류 코드가 아니라 서버 시계 규칙(timeouts_ms.server_answer_budget): AI가 아직 처리 중이면 폰엔 WAIT, 서버는 같은 호출을 계속 기다림.
 c2_errors:
-  - { code: MODEL_TIMEOUT,         http: 504, failure: F1,  server: "끊지 않고 기다림 (같은 작업이면 늦은 답 재사용)", c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: MODEL_TIMEOUT,         http: 504, failure: F1,  server: "같은 작업은 다시 안 부름 → 최종 실패 (X-Timeout-Ms = 15초 마감까지 남은 시간이라 504면 마감에 닿음, C2와 같음)", c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_RETRY_EXHAUSTED }
   - { code: UPSTREAM_RATE_LIMITED, http: 502, failure: F2,  server: "retry_after_ms 뒤 1번",       c1_status: WAIT, c1_reason: AI_TIMEOUT }
   - { code: UPSTREAM_OVERLOADED,   http: 502, failure: F3,  server: "짧게 기다린 뒤 1번",           c1_status: WAIT, c1_reason: AI_TIMEOUT }
   - { code: UPSTREAM_ERROR,        http: 502, failure: F3,  server: "1번",                         c1_status: WAIT, c1_reason: AI_TIMEOUT }
