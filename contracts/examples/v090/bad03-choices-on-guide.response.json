@@ -1,0 +1,19 @@
+{
+  "requestId": "6f0d2c1e-9103",
+  "snapshotId": "5b0e1c2a-0005-4a00-9000-000000000005",
+  "status": "GUIDE",
+  "target": {
+    "idx": 1,
+    "text": "창측"
+  },
+  "scroll": null,
+  "choices": [
+    {
+      "idx": 1
+    },
+    {
+      "idx": 2
+    }
+  ],
+  "source": "AI"
+}

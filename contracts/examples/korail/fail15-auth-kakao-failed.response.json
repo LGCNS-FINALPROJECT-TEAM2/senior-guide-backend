@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "KAKAO_AUTH_FAILED",
+    "message": "kakao token check failed"
+  },
+  "traceId": "tr_7d21"
+}

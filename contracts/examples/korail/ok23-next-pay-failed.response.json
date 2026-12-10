@@ -1,0 +1,20 @@
+{
+  "requestId": "6f0d2c1e-0026",
+  "snapshotId": "snap_0026",
+  "status": "ASK",
+  "ask": {
+    "type": "QUESTION",
+    "text": "결제가 안 됐어요. 다시 해 볼까요?",
+    "options": [
+      "다시 하기",
+      "그만하기"
+    ]
+  },
+  "say": "결제가 안 됐어요. 다시 해 볼까요?",
+  "source": "RULE",
+  "confidence": 1,
+  "timing": {
+    "serverMs": 30,
+    "aiMs": 0
+  }
+}

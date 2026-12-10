@@ -1,0 +1,84 @@
+[
+  {
+    "file": "ok01-analyze.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.4.0) 처음 보는 화면 분석 — 사진 + 후보, 사용자 말 · 목표 · 사용자 번호 없음(data는 가짜 짧은 값)"
+  },
+  {
+    "file": "ok01-analyze.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "note": "(0.4.0) 화면 · 칸 뜻 · 선 후보(to 비움). 트리에 없는 칸은 idx null + box",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok02-pick-learn-labels.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.4.0) 학습 캐시에 분석이 있어 서버가 label · does · rid · cls를 채움"
+  },
+  {
+    "file": "ok02-pick-alt.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "PICK_BY_USER — 고를 둘은 alt_pick 없이 서버 규칙(좌석)",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok03-pick-tap-alt.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "(0.4.0) 확신 중간 — alt_pick 2. 서버가 C1 choices [1, 2] + PICK_BY_USER + AI_UNSURE로 바꿈",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok04-pick-done.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "(0.4.0 [안]) 학습 캐시의 그 화면 step done + 목표 task 맞음 → 서버가 C1 DONE",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok05-pick-no-external.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.4.0 [안]) 외부 AI 전송 동의 없음 — external_ai false"
+  },
+  {
+    "file": "ok05-pick-no-external.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "(0.4.0) 결정 모델도 못 고름 → UNKNOWN(토큰 0). 서버는 C1 PICK_BY_USER + NO_AI_CONSENT",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok06-intent-user-context.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.4.0 [안]) user_context 실린 의도 파악 — 저장 · 로그 금지, 모양 미정"
+  },
+  {
+    "file": "bad01-analyze-no-box.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "note": "트리에 없는 칸(idx null)인데 box 없음 → 틀림",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad02-analyze-with-goal.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "analyze에 목표를 실음 → 틀림(엄격 모드)",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad03-pick-done-with-pick.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "DONE인데 pick 번호 → 틀림",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  }
+]

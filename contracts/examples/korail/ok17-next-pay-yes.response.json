@@ -1,0 +1,19 @@
+{
+  "requestId": "6f0d2c1e-0015",
+  "snapshotId": "snap_0023",
+  "status": "GUIDE",
+  "target": {
+    "idx": 4,
+    "text": "28,600원 결제"
+  },
+  "tapPolicy": "CONFIRM_THEN_GUIDE",
+  "confirmedId": "cf_0002",
+  "say": "'28,600원 결제'를 누르세요",
+  "source": "RULE",
+  "confidence": 1.0,
+  "expectNext": "결제 완료",
+  "timing": {
+    "serverMs": 22,
+    "aiMs": 0
+  }
+}

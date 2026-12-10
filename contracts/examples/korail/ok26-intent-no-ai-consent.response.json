@@ -1,0 +1,12 @@
+{
+  "sessionId": "gs_2601",
+  "requestId": "6f0d2c1e-2601",
+  "utteranceId": "utt_2601",
+  "status": "ASK",
+  "reason": "NO_AI_CONSENT",
+  "ask": {
+    "type": "QUESTION",
+    "text": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
+  },
+  "say": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
+}

@@ -1,0 +1,69 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0026",
+  "snapshotId": "snap_0026",
+  "app": {
+    "package": "com.korail.talk",
+    "versionName": "7.1.4",
+    "versionCode": 70100400
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "결제가 정상적으로 완료되지 않았습니다.",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          100,
+          1000,
+          980,
+          1080
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 1,
+        "text": "결제 내역을 확인하신 후 다시 시도해 주세요.",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          100,
+          1090,
+          980,
+          1150
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 2,
+        "text": "확인",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          100,
+          1300,
+          980,
+          1430
+        ],
+        "src": "A11Y"
+      }
+    ]
+  },
+  "stuck": "NONE"
+}

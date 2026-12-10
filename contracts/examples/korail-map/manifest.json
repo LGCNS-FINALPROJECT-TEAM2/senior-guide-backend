@@ -1,0 +1,32 @@
+[
+  {
+    "file": "ok01-korail-map.json",
+    "expect": "pass",
+    "note": "코레일 예매 지도 첫 판(설명용, 실제 녹화로 만든 것 아님)"
+  },
+  {
+    "file": "bad01-edge-unknown-screen.json",
+    "expect": "fail",
+    "note": "선이 없는 화면을 가리킴"
+  },
+  {
+    "file": "bad02-tap-on-risk-screen.json",
+    "expect": "fail",
+    "note": "STOP 화면(못 읽는 보안 화면)에서 짚는 선"
+  },
+  {
+    "file": "bad03-unknown-slot.json",
+    "expect": "fail",
+    "note": "업무에 없는 빈칸 {seat_class}"
+  },
+  {
+    "file": "bad04-coordinates-in-selector.json",
+    "expect": "fail",
+    "note": "선택자에 좌표(모양 검사에서 걸림)"
+  },
+  {
+    "file": "bad05-confirm-missing.json",
+    "expect": "fail",
+    "note": "결제 화면(CONFIRM)에서 확인 없이 짚는 선"
+  }
+]

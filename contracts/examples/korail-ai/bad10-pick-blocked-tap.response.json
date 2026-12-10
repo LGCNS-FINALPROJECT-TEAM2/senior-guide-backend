@@ -1,0 +1,19 @@
+{
+  "action": "TAP",
+  "pick": 4,
+  "scroll": null,
+  "say": "이 열차를 누르세요",
+  "confidence": 0.8,
+  "expect_next": null,
+  "blocked": {
+    "reason": "sold_out",
+    "message": "이 열차는 매진이에요"
+  },
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 940,
+    "output_tokens": 40,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

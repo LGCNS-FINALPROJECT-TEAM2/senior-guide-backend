@@ -1,0 +1,19 @@
+{
+  "action": "UNKNOWN",
+  "pick": null,
+  "scroll": null,
+  "say": null,
+  "confidence": 0.92,
+  "expect_next": null,
+  "blocked": {
+    "reason": "sold_out",
+    "message": "이 열차는 매진이에요"
+  },
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 940,
+    "output_tokens": 40,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

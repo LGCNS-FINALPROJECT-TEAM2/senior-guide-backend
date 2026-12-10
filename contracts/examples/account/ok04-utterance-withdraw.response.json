@@ -1,0 +1,28 @@
+{
+  "consents": [
+    {
+      "type": "AI_OVERSEAS_TRANSFER",
+      "agreed": true,
+      "termsVersion": "2026-12-01",
+      "updatedAt": "2026-12-07T10:00:00+09:00"
+    },
+    {
+      "type": "ROUTE_SHARE",
+      "agreed": true,
+      "termsVersion": "2026-12-01",
+      "updatedAt": "2026-12-07T10:00:00+09:00"
+    },
+    {
+      "type": "UTTERANCE_STORE",
+      "agreed": false,
+      "termsVersion": "2026-12-01",
+      "updatedAt": "2026-12-07T10:00:00+09:00"
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": true,
+      "termsVersion": "2026-12-07",
+      "updatedAt": "2026-12-07T10:00:00+09:00"
+    }
+  ]
+}

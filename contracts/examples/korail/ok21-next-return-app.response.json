@@ -1,0 +1,16 @@
+{
+  "requestId": "6f0d2c1e-0023",
+  "snapshotId": "snap_0023",
+  "status": "OPEN_APP",
+  "app": {
+    "package": "com.korail.talk"
+  },
+  "say": "코레일톡으로 돌아갈게요",
+  "sub": "돌아가면 결제가 끝나요",
+  "source": "RULE",
+  "confidence": 1,
+  "timing": {
+    "serverMs": 35,
+    "aiMs": 0
+  }
+}

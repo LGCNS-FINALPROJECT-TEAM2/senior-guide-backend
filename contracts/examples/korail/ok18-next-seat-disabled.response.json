@@ -1,0 +1,18 @@
+{
+  "requestId": "6f0d2c1e-0018",
+  "snapshotId": "snap_0018",
+  "status": "GUIDE",
+  "target": {
+    "idx": 2,
+    "text": "13B"
+  },
+  "say": "옆자리 '13B'도 눌러 주세요",
+  "sub": "2자리를 골라야 '예매'가 눌려요",
+  "source": "AI",
+  "confidence": 0.9,
+  "expectNext": "좌석 2개 고름",
+  "timing": {
+    "serverMs": 2050,
+    "aiMs": 1900
+  }
+}

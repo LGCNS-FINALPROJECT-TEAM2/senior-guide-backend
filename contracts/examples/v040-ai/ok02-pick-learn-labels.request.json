@@ -1,0 +1,77 @@
+{
+  "goal": {
+    "package": "com.korail.talk",
+    "version": "6.4.0",
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-09"
+    }
+  },
+  "step": "other",
+  "candidates": [
+    {
+      "idx": 1,
+      "text": "창측",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": "com.korail.talk:id/btn_window",
+      "cls": "Button",
+      "bounds": [
+        40,
+        350,
+        1040,
+        480
+      ],
+      "label": "창측",
+      "does": "창가 자리로 고름"
+    },
+    {
+      "idx": 2,
+      "text": "내측",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": "com.korail.talk:id/btn_aisle",
+      "cls": "Button",
+      "bounds": [
+        40,
+        500,
+        1040,
+        630
+      ],
+      "label": "내측",
+      "does": "복도 쪽 자리로 고름"
+    },
+    {
+      "idx": 3,
+      "text": "선택 완료",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": "com.korail.talk:id/btn_done",
+      "cls": "Button",
+      "bounds": [
+        40,
+        650,
+        1040,
+        780
+      ],
+      "label": "선택 완료",
+      "does": "고른 자리로 결제 화면에 감"
+    }
+  ],
+  "info": [
+    "좌석 선택"
+  ],
+  "history": [
+    {
+      "picked": "좌석 선택"
+    }
+  ]
+}
