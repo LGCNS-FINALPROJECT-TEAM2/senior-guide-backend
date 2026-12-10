@@ -5,7 +5,7 @@
   "reason": "RISK_SCREEN",
   "target": null,
   "say": "이 화면은 제가 읽을 수 없어요. 여기는 직접 해 주세요",
-  "sub": "끝나고 화면이 바뀌면 다시 짚어 드려요",
+  "sub": "다 하시고 이 화면을 벗어나면 다시 짚어 드려요",
   "source": "RULE",
   "confidence": 1.0,
   "timing": {

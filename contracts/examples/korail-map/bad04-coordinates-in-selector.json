@@ -1,7 +1,7 @@
 {
-  "schema_version": "c3/0.2.0",
+  "schema_version": "c3/0.3.0",
   "package": "com.korail.talk",
-  "category": "TRANSPORT_BOOKING",
+  "category": "TRAVEL_AND_LOCAL",
   "map_version": 1,
   "published_at": "2026-12-09T09:00:00+09:00",
   "app_version_range": {

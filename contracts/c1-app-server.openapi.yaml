@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.8.0
-  summary: 카카오 로그인 · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기) · 결과 알리기 · 끝
+  version: 0.9.0
+  summary: 카카오 로그인 · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
     서로 다르면 이 파일이 맞고 코드를 고쳐요.
@@ -22,26 +22,49 @@ info:
     | 로그인 · 출입증 | **카카오 로그인 필수**(가입 없이 시작 없음). 앱이 카카오 SDK로 받은 토큰을 `POST /v1/auth/kakao`(② 계정 서비스)에 보내 출입증(`accessToken`) · 새로 받기 표(`refreshToken`)를 받음. 그 뒤 모든 요청에 `Authorization: Bearer <accessToken>`. 예외(출입증 없이 부름): `POST /v1/auth/kakao` · `POST /v1/auth/refresh` |
     | 출입증 만료 | 401 `AUTH_EXPIRED` → 앱이 `POST /v1/auth/refresh` 뒤 **같은 `requestId`로 같은 동작을 다시**(처리 전에 막힌 요청이라 두 번 처리 아님). refresh가 401 `REFRESH_INVALID`면 카카오 로그인부터 다시. 기간(출입증 · 새로 받기 표)은 설정값이라 계약엔 `expiresIn`(초)만 |
     | 미리 갱신 | (0.8.0) 앱은 **켤 때 · 안내를 시작하기 전에** 출입증 남은 시간이 **10분 이하**(C4 `access_refresh_before`)면 먼저 `POST /v1/auth/refresh`를 불러요. 어르신은 앱을 가끔 켜서 켤 때마다 출입증이 끝나 있으므로, 안내 중간에 401 → 갱신을 거치지 않게 하려는 것. 남은 시간은 받은 `expiresIn`과 받은 시각으로 앱이 셈. 미리 갱신이 실패해도(429 · 503) 안내는 그대로 시작하고, 401이 오면 위 「출입증 만료」대로 |
-    | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(화면마다, 폰이 만듦, 화면이 바뀌면 새 값) |
+    | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(판단 작업 하나, 폰이 만든 UUID — (0.9.0) **폰이 서버에 새로 물을 때마다 새 값**, 같은 판단을 이어 묻는 `WAIT` · `NEED_IMAGE` 뒤 다시 보내기에서만 같은 값. C4 `ids.snapshotId`) |
+    | 틀 서명 | (0.9.0) `frameSig` = 화면 **틀**(늘 같은 자리의 고정 칸)의 서명(SHA-256 hex, C4 `frame_sig`). 「AI에 새로 물을지」는 폰이 틀 변화로 정하고, 서버는 이 값으로 학습 캐시 · 사용 기록을 찾아요. `snapshotId`와 따로 보냄 |
     | 다시 보내기 · 중복 | 응답을 못 받아 **같은 요청을 다시 보낼 땐 같은 `requestId`**. 서버는 같은 `sessionId` + `requestId`를 세션 동안 기억해서 **이미 답했으면 그 답을 그대로**, 아직 처리 중이면 `WAIT`(`retryAfterMs`)로 답해요(두 번 처리 안 함). 새로 묻는 것(WAIT 뒤 다시 묻기 포함)은 새 `requestId`. `feedback`은 다시 보내지 않음 |
-    | 크기 | (0.8.0) 본문 256KB까지(넘으면 413 `PAYLOAD_TOO_LARGE`) · 화면 칸 300개 · 칸 글자 300자 · 말 500자 |
+    | 크기 | (0.8.0) 본문 256KB까지(넘으면 413 `PAYLOAD_TOO_LARGE`) · 화면 칸 300개 · 칸 글자 300자 · 말 500자. (0.9.0) **`image`가 실린 `next`만 2MB**(C4 `request_limits.image_body_kb`, 후보 값) |
+    | 앱 판 | (0.9.0) 앱은 **모든 요청에 `X-App-Version`**(versionCode)을 붙여요. 서버는 최소 지원 판(운영 설정) 아래면 426 `UPGRADE_REQUIRED` → 앱은 「새 판으로 업데이트해 주세요」. 헤더가 없으면 막지 않음. 유저테스트 앱 첫 배포(1.0.0)부터 켬(C4 `compat`) |
+    | 모르는 값 | (0.9.0) 앱은 모르는 `status` · `reason` 값을 받으면 「잠시 문제가 있어요」로 처리하고 멈추지 않아요(값을 더해도 옛 앱이 깨지지 않게, C4 `compat`) |
     | 추적 | 모든 응답 헤더 `X-Trace-Id`. 오류 본문에도 `traceId` |
     | AI 문제 | AI가 늦거나 틀려도 **HTTP 200** + `status` + `reason`. 앱은 `status` 하나만 보면 돼요 |
-    | 개인정보 | 화면 사진 · 소리 · **비밀번호 · 카드 번호 · 인증번호 칸 글자**는 보내지 않음(`text: null`). **로그인 · 결제 화면의 입력 칸**(아이디 · 이름 · 전화번호 등)은 값 대신 `filled: true/false`만(C4 `login_payment_input_fields: filled_only`). 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음. **(0.8.0) 남의 대화 · 리뷰 글은 `[대화 N자]` · `[리뷰 N자]`, 목록에 없는 앱도 60자 넘는 글은 앞 20자만, 「잔액」 금액은 `[잔액]`**(C4 `others_text_masked` · `long_text_cap` · `balance_masked`). 받는 사람 · 친구 이름은 보내지만 서버는 화면 글자를 저장 · 로그에 남기지 않음(C4 `names` · `screen_text_stored_on_server`) |
+    | 개인정보 | 소리 · 화면 사진(단 (0.9.0) 서버가 `NEED_IMAGE`로 달라고 한 처음 보는 화면만, 폰에서 가린 뒤 · 외부 AI 동의와 `SCREEN_IMAGE` 설정이 켜졌을 때만) · **비밀번호 · 카드 번호 · 인증번호 칸 글자**는 보내지 않음(`text: null`). **로그인 · 결제 화면의 입력 칸**(아이디 · 이름 · 전화번호 등)은 값 대신 `filled: true/false`만(C4 `login_payment_input_fields: filled_only`). 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음. **(0.8.0) 남의 대화 · 리뷰 글은 `[대화 N자]` · `[리뷰 N자]`, 목록에 없는 앱도 60자 넘는 글은 앞 20자만, 「잔액」 금액은 `[잔액]`**(C4 `others_text_masked` · `long_text_cap` · `balance_masked`). 받는 사람 · 친구 이름은 보내지만 서버는 화면 글자를 저장 · 로그에 남기지 않음(C4 `names` · `screen_text_stored_on_server`) |
 
     ## 결과 상태 `status`
     | 값 | 앱이 할 일 |
     |---|---|
-    | `GUIDE` | **`next`의 GUIDE**: `target`(누를 칸) 또는 `scroll`(넘기기) 중 **정확히 하나**가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기라고 안내하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」). **`intent`의 GUIDE**: 안내 중 안내 밖 말에만 오는 「이어 가기」 신호 — `target` · `scroll` 없이 `notices`만 옴 → 알림을 읽고 지금 화면으로 `next` |
+    | `GUIDE` | **`next`의 GUIDE**: `target`(누를 칸) 또는 `scroll`(넘기기) 중 **정확히 하나**가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기기(`scroll.mode` `AUTO` = 도토리가 천천히 밀어 찾음 · 어르신이 만지면 바로 멈춤, `USER` = 「아래로 밀어 주세요」만, 0.9.0)를 하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」). **`intent`의 GUIDE**: 안내 중 안내 밖 말에만 오는 「이어 가기」 신호 — `target` · `scroll` 없이 `notices`만 옴 → 알림을 읽고 지금 화면으로 `next` |
     | `CONFIRM` | (`next`에서만) **확인 뒤 짚기.** `target`은 짚을 칸이지만 **아직 강조하지 않음.** `confirm.say`(예: 「28,600원 결제 버튼이에요. 누를까요?」)를 읽고 「네 / 아니요」를 받아 **지금 화면을 다시 읽어** `next`(새 `snapshotId` · 새 `requestId` + `confirmation`)로 보냄 |
     | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄(`intent` · `next` 둘 다, `next`의 `ask`는 0.8.0). 시작 전 「맞으세요?」(`ask.type: CONFIRM`)에 **「아니요」(BUTTON `NO`)면 `ASK` QUESTION 「어떻게 바꿀까요?」**(같은 세션 · AI 안 부름, 0.8.0). `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶(`intent` · `next` 둘 다). `next`에서는 **목표 앱으로 돌아가기**(0.8.0, 아래 「다른 앱이 앞에 있을 때」): 이미 떠 있는 앱을 앞으로 가져오기(처음부터 다시 열지 않음) |
-    | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌 |
+    | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌. (0.9.0) **`choices`(두 곳)가 오면 두 곳을 같이 강조하고 「둘 중 어느 거예요?」** · `AI_LIMIT`이면 오늘 AI 한도를 넘어 직접 고르기 |
+    | `NEED_IMAGE` | (0.9.0, `next`에서만) **처음 보는 화면이라 사진이 한 번 필요.** 보낼 수 있으면 지금 화면을 찍어 가린 뒤 **같은 `snapshotId` · 새 `requestId`**로 `image`를 붙여 `next`를 다시. 못 보내면(동의 없음 · 설정 끔 · 결제 · 인증 화면 · 캡처 막힘 · 실패) 같은 방법으로 `imageUnavailable`을 붙여 다시. `target` · `scroll` 없음 |
     | `WAIT` | 「잠깐만요」. **`retryAfterMs` 뒤 같은 것을 다시 물음** — `next`는 같은 `snapshotId` + `stuck: WAITING`, `intent`는 같은 `utteranceId` + `stuck: WAITING`(둘 다 새 `requestId`). 화면이 바뀌면 바로 새 `next` |
-    | `STOP` | 강조 멈춤. `reason`이 `RISK_SCREEN`(**글자를 못 읽는 보안 화면만**: 보안 키패드 · 캡처 막힌 화면) · `USER_DECLINED`(확인에 「아니요」)면 **세션은 이어짐** — 화면이 바뀌면 다시 `next`. `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`) |
+    | `STOP` | 강조 멈춤. `reason`이 `RISK_SCREEN`(**글자를 못 읽는 보안 화면만**: 보안 키패드 · 캡처 막힌 화면) · `USER_DECLINED`(확인에 「아니요」)면 **세션은 이어짐**. 다시 `next`를 보내는 때: `USER_DECLINED` = 화면이 바뀌면 / **`RISK_SCREEN` = 세션이 살아 있고 보호 화면을 벗어난 게 확인될 때만**(새로 읽은 화면이 보안 키패드 · 캡처 막힌 화면이 아님). 「다 했어요」나 화면 바뀜은 그 확인을 시작하는 신호일 뿐이고, 확인이 안 되면 기다림(앱 `WAITING_AUTH`, 1.9.15 합의 12/7). `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`) |
     | `DONE` | 「다 됐어요」 표시 → `end`(`COMPLETED` 또는 `USER_STOP`) |
 
     **`notices`(알림)**: `intent` 응답에 올 수 있어요. 이번 말 중 **처리하지 않은 부분**(예: 「글자 크기 키워 줘」는 폰 설정이라 못 도움 · 여러 일을 한 번에 말해 하나만 먼저 함)을 `text` 그대로 읽어 주고, **하던 안내는 그대로 이어가요.** `status`를 바꾸지 않아요.
+
+    **외부 AI 동의가 없을 때** (0.9.0 · ADR-15 · C4 `no_ai_consent_response`)
+    `AI_OVERSEAS_TRANSFER`에 동의하지 않아도 **안내는 이어 가요**(0.8.0의 `STOP`은 없앰). 외부 AI 대신 지도 · 국내 결정 모델로 판단하고, `reason: NO_AI_CONSENT`는 「외부 AI 없이 판단 중」이라는 표시예요. 앱은 동의 화면으로 보내지 않아요
+    | 상황 | 응답 |
+    |---|---|
+    | 지도(커넥톰)에 있는 화면 | 평소대로 `GUIDE`(`source: MAP`, `reason` 없음) |
+    | 지도 밖, 결정 모델이 한 곳을 찾음 | `GUIDE` + `reason: NO_AI_CONSENT` |
+    | 지도 밖, 그럴듯한 곳이 둘 | `PICK_BY_USER` + `reason: NO_AI_CONSENT` + `choices`(두 곳) 「둘 중 어느 거예요?」 |
+    | 지도 밖, 못 찾음 | `PICK_BY_USER` + `reason: NO_AI_CONSENT` 「직접 골라 주세요」 |
+    | 말을 못 알아들음(`intent`) | `ASK` + `reason: NO_AI_CONSENT` 「다시 한 번 말씀해 주세요」 |
+    - 서버는 AI를 부르기 전에 DB 최신 동의(`account.consent_current`)를 봐요(출입증 안의 값은 안 믿음). 사진도 보내지 않으니 `NEED_IMAGE`는 오지 않음
+    - ⚠ 확인 필요(AI 파트): 의도 파악을 결정 모델로 할 때 실패하면 C2에서 어떤 값으로 오는지
+
+    **처음 보는 화면 사진** (0.9.0 · ADR-13 · C2 `/ai/v1/analyze`)
+    1. 지도에도 학습 캐시에도 없는 화면(`frameSig`로 찾음)이고, 글자 · OCR로 못 정하면 서버가 `NEED_IMAGE`
+    2. 폰은 사진을 긴 변 1280px · JPEG 품질 70(후보)으로 줄이고 입력 칸 값 · 비밀번호 칸 · 화면 속 개인정보를 가린 뒤 `image`(`masked: true`)로 보냄. 결제 · 인증 화면 · 캡처 막힌 화면은 보내지 않고 `imageUnavailable`
+    3. 서버는 처음 분석(C2 analyze)을 하고 결과를 학습 캐시에 저장 → 같은 화면은 누구든 다시 사진을 달라고 하지 않음. 같은 화면을 여러 사람이 동시에 보내도 분석은 한 번
+    4. 사진이 실린 `next`는 같은 판단 작업이라 **마감(15초)은 처음 요청부터** 세요. 사진은 분석 뒤 저장하지 않아요
+    5. 2MB를 넘으면 413 → 앱은 사진 없이 `imageUnavailable: CAPTURE_FAILED`로 다시 보냄
 
     **다른 앱이 앞에 있을 때** (0.8.0 · C4 `handoff_packages` · `return_phrases` · `other_app_response`, 12/4 실측)
     `next` 요청의 `app.package`가 목표 앱(`goal.package`)과 다를 때 서버가 정해요. 앱은 package가 바뀌어도 평소처럼 `next`를 불러요(폰 지도는 목표 앱에서만 씀)
@@ -76,7 +99,7 @@ info:
     | `guide` | 일반 버튼 | `GUIDE` + `tapPolicy: GUIDE` |
     | `confirm_then_guide` | 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크 · 송금 · 로그인 · 되돌릴 수 없는 삭제(0.8.0) 버튼 | 먼저 `CONFIRM`(`confirm.kind` = `PAY` · `ORDER` · `BOOK` · `AGREE` · `TRANSFER` · `LOGIN`) → 「네」 + 같은 화면이면 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` |
     | `self_input` | 비밀번호 · 카드 번호 · 인증번호 칸 · 지문 · 생체 인증 창(0.8.0) | `GUIDE` + `tapPolicy: SELF_INPUT`: 칸만 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문을 띄움. 지문 창은 안내 글자를 짚고 「손가락을 센서에 대 주세요」. 값은 읽지도 보내지도 않음 |
-    | `stop` | 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면) | `STOP` + `RISK_SCREEN`(세션 유지) |
+    | `stop` | 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면) | `STOP` + `RISK_SCREEN`(세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`) |
 
     **확인 뒤 짚기 흐름**
     1. 서버가 `CONFIRM`을 줄 때 **기억하는 것**: `confirmId` · 대상 칸의 글자 · 역할 · 금액(`amount`) · 받는 사람(`recipient`) · 화면 지문(같은 앱 · 같은 화면인지 가르는 값. 시계 · 남은 좌석처럼 계속 바뀌는 글자는 뺌, 계산은 서버 구현)
@@ -97,7 +120,7 @@ info:
     | `WAIT` 뒤 다시 묻기 | 3초(`retryAfterMs`) | 같은 작업을 `stuck: WAITING`으로 |
     | 전체 마감 | 15초 | 서버가 **작업을 처음 받은 때부터**. 다시 하기 · `AI_BUSY` 뒤 자리 잡기 · `WAITING` 재조회를 **모두 포함**(재조회가 마감을 새로 시작하지 않음). 넘으면 `next`는 `PICK_BY_USER`, `intent`는 `ASK`(둘 다 `AI_RETRY_EXHAUSTED`) |
     | 같은 화면 그대로 | 45초 | 어르신이 아무것도 안 누르면 `stuck: TIMEOUT`으로 다시 물음(새 작업) |
-    | 세션 만료 | 30분 | 요청이 없으면 서버가 지움 → `404 SESSION_NOT_FOUND` |
+    | 세션 만료 | 30분 | 요청이 없으면 서버가 지움 → `404 SESSION_NOT_FOUND`. (0.9.0) 단 `next`에 `goal`을 실어 보내면 404 대신 그 목표로 새 세션을 열어 이어 감 |
     | DB 전환 | 30 ~ 60초 | DB 다중 AZ 전환 중 세션을 못 읽으면 **404가 아니라 503 `SERVER_BUSY`** + `Retry-After` → 앱은 「잠깐만요」 뒤 **같은 `requestId`로** 다시(처음부터 다시 아님) |
     | 확인 유효 | 2분 | `CONFIRM`의 `confirmId`가 유효한 시간(`confirm.expiresInMs`). 넘으면 다시 `CONFIRM` |
 
@@ -126,6 +149,7 @@ paths:
     post:
       tags: [auth]
       operationId: authKakao
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 카카오 로그인 → 출입증 받기 (② 계정 서비스)
       description: |
         앱을 처음 켤 때 · 새로 받기 표도 만료됐을 때(refresh가 401 `REFRESH_INVALID`) 불러요. **카카오 로그인을 안 하면 쓸 수 없어요.**
@@ -150,6 +174,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthTokenResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/KakaoAuthFailed' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -158,6 +183,7 @@ paths:
     post:
       tags: [auth]
       operationId: authRefresh
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 출입증 새로 받기 (② 계정 서비스)
       description: |
         다른 API가 401 `AUTH_EXPIRED`를 주면 불러요. 그 뒤 **막혔던 동작을 같은 `requestId`로 다시** 보내요.
@@ -183,6 +209,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuthTokenResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/RefreshInvalid' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -191,6 +218,7 @@ paths:
     post:
       tags: [auth]
       operationId: authLogout
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: (0.8.0) 로그아웃 — 이 폰의 새로 받기 표 끊기 (② 계정 서비스)
       description: |
         설정 화면 [로그아웃]에서 불러요. 서버는 보낸 `refreshToken`(과 그 표에서 이어진 표)을 못 쓰게 해요. **이 폰만** 끊고 다른 폰은 그대로예요.
@@ -209,6 +237,7 @@ paths:
           description: 끊음 (본문 없음, 모르는 표여도 같음)
           headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -217,8 +246,9 @@ paths:
     get:
       tags: [account]
       operationId: accountConsentsGet
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: (0.8.0) 지금 동의 상태 보기 (② 계정 서비스)
-      description: '설정 화면 · 로그인 직후에 불러 동의 화면을 띄울지 정해요. 한 번도 고르지 않은 항목은 `agreed: false` · `updatedAt: null`'
+      description: '설정 화면 · 로그인 직후에 불러 동의 화면을 띄울지 정해요. 한 번도 고르지 않은 항목은 `updatedAt: null`이고 `agreed`는 기본값(동의 항목 false · 설정 항목 true, 0.9.0)'
       responses:
         '200':
           description: 동의 상태
@@ -227,21 +257,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConsentState' }
         '401': { $ref: '#/components/responses/AuthExpired' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
     put:
       tags: [account]
       operationId: accountConsentsPut
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: (0.8.0) 동의 · 철회 기록 (② 계정 서비스)
       description: |
         동의 화면 · 설정에서 고른 것을 보내요. **보낸 항목만** 바꾸고 안 보낸 항목은 그대로예요(같은 값을 다시 보내도 같은 결과).
-        - 항목: `AI_OVERSEAS_TRANSFER` AI(해외 서버)로 받아쓴 말 · 가린 화면 글자 보내기(개인정보 보호법 제28조의8 국외 이전) ·
-          `ROUTE_SHARE` 개인 값 뺀 성공 경로를 지도 후보로 나누기 · `UTTERANCE_STORE` 숫자 가린 말 원문을 서버에 30일(제15조, 기본 끔, ADR-04)
+        - 항목 (0.9.0 · ADR-15: 동의 둘 · 설정 둘, 어느 것을 거부해도 안내는 씀):
+          `AI_OVERSEAS_TRANSFER` **선택 동의** — AI(해외 서버)로 받아쓴 말 · 가린 화면 글자 · 가린 화면 사진 보내기(개인정보 보호법 제28조의8 국외 이전). 거부하면 외부 AI 없이 안내(공통 규칙 「외부 AI 동의가 없을 때」) ·
+          `ROUTE_SHARE` **설정(기본 켬)** — 개인 값 뺀 경로 구조(틀 서명 · 누른 칸의 틀 정보 · 순서 · 결과)를 지도 후보로 나누기. 처리방침에 알리고 설정에서 끔. 끄면 `traces`를 모으지 않음 ·
+          `UTTERANCE_STORE` **선택 동의(기본 끔)** — 숫자 가린 말 원문을 서버에 30일(제15조, ADR-04) ·
+          `SCREEN_IMAGE` **설정(기본 켬)** — 처음 보는 화면 사진 보내기(`NEED_IMAGE`). `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄
         - `termsVersion` = 어르신이 본 동의 문구의 판. 서버는 항목 · 판 · 시각을 남겨요(누가 어느 문구에 언제 동의했나)
         - **`UTTERANCE_STORE` 철회 → 그 계정 `utterance_log`를 바로 지우고 저장을 멈춤.** 저장할 땐 언제나 DB 최신 동의를 봐서(ADR-04 P10) 옛 출입증으로도 더 저장되지 않아요
         - 바꾼 뒤 출입증 안의 동의 값(담기로 하면)은 다음 `/v1/auth/refresh` 때 새로 바뀌어요. 저장 기준은 출입증이 아니라 DB라서 앱이 바로 refresh할 필요는 없어요
-        - ⚠ 확인 필요: `AI_OVERSEAS_TRANSFER`를 안 한 분의 안내 동작(추천: 지도에 있는 화면만 안내, AI가 필요한 화면은 `PICK_BY_USER`) · 이유 코드를 새로 둘지
+        - (0.9.0) 「설정」 두 항목도 같은 주소로 기록해요(항목 · 판 · 시각이 남아야 처리방침 고지 · 끄기를 증명할 수 있음). 한 번도 고르지 않은 설정 항목은 `GET`에서 기본값(`agreed: true`) · `updatedAt: null`
       requestBody:
         required: true
         content:
@@ -256,6 +291,7 @@ paths:
               schema: { $ref: '#/components/schemas/ConsentState' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/AuthExpired' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -264,6 +300,7 @@ paths:
     delete:
       tags: [account]
       operationId: accountDelete
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: (0.8.0) 탈퇴 (② 계정 서비스)
       description: |
         설정 [탈퇴]에서 **앱이 두 번 확인한 뒤** 불러요(「정말 그만 쓰실까요? 기록이 모두 지워져요」).
@@ -278,6 +315,7 @@ paths:
           description: 지움 (본문 없음). 카카오 연결 끊기 · 운영 쪽 정리는 서버가 이어서 함
           headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
         '401': { $ref: '#/components/responses/AuthExpired' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -286,6 +324,7 @@ paths:
     post:
       tags: [guide]
       operationId: guideIntent
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 시작 — 목표 말하기 · 되묻기 대답 · 안내 중 말 바꾸기
       description: |
         - 첫 요청은 `sessionId: null` → 서버가 만들어 돌려줌
@@ -295,7 +334,8 @@ paths:
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
         - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
-        - (0.8.0) **AI 국외 전송 동의가 없으면 `STOP` + `NO_AI_CONSENT`**(말 해석도 AI라서 안내를 못 함, 12/4 결정). 서버는 AI를 부르기 전에 DB 최신 동의(`account.consent_current`)를 봐요 — 출입증 안의 값은 안 믿음. `next`도 AI를 불러야 하는 화면에서 같은 응답(지도로만 답하는 `next`는 AI를 안 부르니 그대로). 앱은 처음 로그인 때 `GET /v1/account/consents`로 미리 동의 화면을 띄워 이 응답이 거의 안 나오게 해요
+        - (0.9.0, 뜻 변경 · ADR-15) **AI 국외 전송 동의가 없어도 안내해요.** 0.8.0의 `STOP` + `NO_AI_CONSENT`는 없앰. 서버는 국내 결정 모델로 해석하고(C2 `external_ai: false`), 못 알아들으면 `ASK` + `NO_AI_CONSENT`(공통 규칙 「외부 AI 동의가 없을 때」). 서버는 AI를 부르기 전에 DB 최신 동의(`account.consent_current`)를 봐요 — 출입증 안의 값은 안 믿음
+        - (0.9.0) `userContext`: 폰이 개인화 기록을 요약한 비식별 값(ADR-19). 서버는 C2 의도 파악에만 넘기고 저장 · 로그에 남기지 않음
       requestBody:
         required: true
         content:
@@ -312,6 +352,7 @@ paths:
         '401': { $ref: '#/components/responses/AuthExpired' }
         '404': { $ref: '#/components/responses/SessionNotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -320,12 +361,16 @@ paths:
     post:
       tags: [guide]
       operationId: guideNext
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 다음 — 이 화면에서 누를 칸 하나
       description: |
         폰 지도에 없는 화면일 때 · `WAIT` 뒤 `retryAfterMs` · 같은 화면 45초 · [다시 해 볼게요] · **`CONFIRM`에 대답을 받았을 때**(`confirmation`) 불러요.
         서버는 **보안 화면 규칙 → 공용 지도 → AI** 순서로 칸을 찾고, **어디서 찾았든 짚기 단계 검사**(위 「짚기 단계」)를 거쳐 `GUIDE` · `CONFIRM` · `STOP`을 정해요. 응답에는 좌표 없이 번호(`target.idx`)만.
         폰 지도로 안내하던 중에도 **확인 뒤 짚기 칸**(C3 `risk: CONFIRM` 화면)에 닿으면 폰은 강조 전에 이 API를 불러 서버의 `CONFIRM`을 받아요.
         폰은 응답 `snapshotId`가 지금 화면과 다르면 표시하지 않아요(늦은 답 버리기 두 겹).
+        - (0.9.0) 처음 보는 화면이면 `NEED_IMAGE` → `image`(또는 `imageUnavailable`)를 붙여 다시(공통 규칙 「처음 보는 화면 사진」). `image`가 실린 요청만 본문 2MB
+        - (0.9.0) `frameSig`를 같이 보내면 서버가 학습 캐시(발행 전 후보)로 답할 수 있어요 → `source: LEARN`
+        - (0.9.0) 세션이 없을 때(30분 지남 등) `goal`이 실려 있으면 404 대신 그 목표로 새 세션을 열고 응답 `sessionId`로 알려 줘요. 없으면 지금처럼 404
       requestBody:
         required: true
         content:
@@ -343,6 +388,7 @@ paths:
         '404': { $ref: '#/components/responses/SessionNotFound' }
         '409': { $ref: '#/components/responses/StaleSnapshot' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -351,6 +397,7 @@ paths:
     post:
       tags: [guide]
       operationId: guideFeedback
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 결과 알리기 — 누른 뒤 어떻게 됐나 (비동기)
       description: |
         서버는 받자마자 202를 돌려주고 저장은 따로 해요. 앱은 기다리지 않고, 실패해도 다시 보내지 않아요.
@@ -368,6 +415,35 @@ paths:
           headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/AuthExpired' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServerBusy' }
+
+  /v1/guide/traces:
+    post:
+      tags: [guide]
+      operationId: guideTraces
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
+      summary: (0.9.0) 사용 기록 묶음 — 안내 한 번의 경로 구조 (비동기)
+      description: |
+        안내 한 번이 끝나면 폰이 Outbox에 묶음 하나를 쌓아 두고 **다음 연결 때 한 번** 보내요(ADR-10 · 15). 받는 곳은 운영 서비스(커넥톰 후보 · 헤맨 경로 가중치).
+        - **같은 `traceId`를 두 번 보내도 한 번만 저장**(DB 키). 그래서 응답을 못 받았으면 같은 묶음을 다시 보내도 돼요. 두 번째도 202
+        - 글자 · 사진 · 입력값 · 이름은 없음(틀 서명 · 누른 칸의 틀 정보 · 결과 · 시간만). 서버는 계정 번호 대신 가명(`contributor_hash`)으로 모아요
+        - `ROUTE_SHARE` 설정을 끈 분은 보내지 않아요(서버도 끈 계정 것은 버림)
+        - `feedback`은 지금처럼 다시 보내지 않음(이 주소와 따로)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TraceBatch' }
+      responses:
+        '202':
+          description: 받음 (본문 없음, 이미 받은 traceId여도 같음)
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/AuthExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/ServerBusy' }
 
@@ -375,6 +451,7 @@ paths:
     post:
       tags: [guide]
       operationId: guideEnd
+      parameters: [ { $ref: '#/components/parameters/AppVersion' } ]
       summary: 끝 — 안내 한 건 마치기
       description: |
         `DONE`을 받은 뒤 · [그만] 버튼 · 앱을 떠나 돌아오지 않을 때 불러요. 서버는 세션을 닫고 결과를 기록해요.
@@ -397,6 +474,7 @@ paths:
               schema: { $ref: '#/components/schemas/EndResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/AuthExpired' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/ServerError' }
         '503': { $ref: '#/components/responses/ServerBusy' }
@@ -407,6 +485,14 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
+  parameters:
+    AppVersion:
+      name: X-App-Version
+      in: header
+      required: false
+      description: (0.9.0) 앱 versionCode. 서버는 최소 지원 판(운영 설정, 값 미정) 아래면 426 `UPGRADE_REQUIRED`. 없으면 막지 않음(C4 `compat`)
+      schema: { type: integer, minimum: 1 }
 
   headers:
     TraceId:
@@ -440,7 +526,10 @@ components:
       headers: { Retry-After: { $ref: '#/components/headers/RetryAfter' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PayloadTooLarge:
-      description: (0.8.0) 본문이 256KB(C4 `request_limits`)를 넘음 → 개발 오류, 400처럼 다시 보내지 않고 로그
+      description: '(0.8.0) 본문이 256KB(C4 `request_limits`)를 넘음 → 개발 오류, 400처럼 다시 보내지 않고 로그. (0.9.0) `image`가 실린 `next`는 2MB까지 — 넘으면 앱은 사진 없이 `imageUnavailable: CAPTURE_FAILED`로 한 번 다시'
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    UpgradeRequired:
+      description: '(0.9.0) 앱 판(`X-App-Version`)이 최소 지원 판 아래(`UPGRADE_REQUIRED`) → 「새 판으로 업데이트해 주세요」 + 스토어로. 다시 보내지 않음'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     ServerError:
       description: 서버 오류 → 「잠시 문제가 있어요」
@@ -464,13 +553,15 @@ components:
       maxLength: 64
     SnapshotId:
       type: string
-      description: 화면 번호 (폰이 만듦, 화면이 바뀌면 새 값)
+      description: |
+        물음 번호 (폰이 만드는 UUID, 서명 값 아님). (0.9.0) **새로 물을 때마다 새 값**, `WAIT` 뒤 다시 묻기 · `NEED_IMAGE` 뒤 사진을 붙여 다시 보내기만 같은 값.
+        늦은 응답 버리기(ADR-02 F10)의 키. 화면 틀이 같은지는 `frameSig`로 따로 봄(C4 `ids.snapshotId` · `frame_sig`)
       minLength: 1
       maxLength: 64
     Status:
       type: string
-      enum: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
-      description: '`CONFIRM`(확인 뒤 짚기)은 `next`에서만 와요'
+      enum: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE, NEED_IMAGE]
+      description: '`CONFIRM`(확인 뒤 짚기) · `NEED_IMAGE`(0.9.0, 이 화면 사진을 한 번 보내 달라)는 `next`에서만 와요. 앱은 모르는 값을 받으면 「잠시 문제가 있어요」(C4 `compat`)'
     Reason:
       type: string
       description: |
@@ -483,13 +574,14 @@ components:
         | `AI_UNAVAILABLE` | PICK_BY_USER | AI가 계속 실패해 잠시 안 부름(회로 차단) |
         | `AI_UNSURE` | PICK_BY_USER | AI 답이 검사를 못 넘음 · 확신 낮음 |
         | `CLARIFY_LIMIT` | PICK_BY_USER | 되묻기 상한 넘음 |
-        | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지. 예매 · 결제 · 로그인 화면은 이 값이 아니라 `CONFIRM` |
+        | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`(위 `STOP` 줄). 예매 · 결제 · 로그인 화면은 이 값이 아니라 `CONFIRM` |
         | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
         | `CONFIRM_CHANGED` | CONFIRM | 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
         | `USER_DECLINED` | STOP | 확인에 「아니요」 — 짚지 않음. 세션 유지 |
-        | `NO_AI_CONSENT` | STOP | (0.8.0) AI 국외 전송(`AI_OVERSEAS_TRANSFER`)에 동의하지 않음 → 「AI 사용에 동의하셔야 안내할 수 있어요」 + 앱은 동의 화면으로. 안내 끝(폰은 `end` `OUT_OF_SCOPE`) |
-      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED, NO_AI_CONSENT]
+        | `NO_AI_CONSENT` | GUIDE · PICK_BY_USER · ASK | (0.9.0 뜻 변경 · ADR-15) AI 국외 전송(`AI_OVERSEAS_TRANSFER`)에 동의하지 않아 **외부 AI 없이 판단 중**. STOP 안 함 · 앱은 동의 화면으로 보내지 않고 안내를 이어 감(공통 규칙 「외부 AI 동의가 없을 때」). 0.8.0의 「STOP · 안내 끝」은 없앰 |
+        | `AI_LIMIT` | PICK_BY_USER | (0.9.0 · 이름 [안]) 계정별 AI 호출 한도를 넘어 AI를 부르지 않음(C4 `ai_limit`). 지도 안 화면은 세지 않고 막지 않음 |
+      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED, NO_AI_CONSENT, AI_LIMIT]
     Goal:
       type: object
       description: 서버가 이해한 목표 (화면 표시용). `slots` 칸은 업무마다 다름
@@ -510,7 +602,7 @@ components:
           properties:
             code:
               type: string
-              enum: [BAD_REQUEST, AUTH_EXPIRED, KAKAO_AUTH_FAILED, REFRESH_INVALID, SESSION_NOT_FOUND, STALE_SNAPSHOT, PAYLOAD_TOO_LARGE, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
+              enum: [BAD_REQUEST, AUTH_EXPIRED, KAKAO_AUTH_FAILED, REFRESH_INVALID, SESSION_NOT_FOUND, STALE_SNAPSHOT, PAYLOAD_TOO_LARGE, UPGRADE_REQUIRED, RATE_LIMITED, SERVER_ERROR, SERVER_BUSY]
             message: { type: string, description: 개발자용 설명 (어르신께 그대로 보여 주지 않음) }
         traceId: { type: string }
 
@@ -544,8 +636,10 @@ components:
     # ---------- account (0.8.0) ----------
     ConsentType:
       type: string
-      enum: [AI_OVERSEAS_TRANSFER, ROUTE_SHARE, UTTERANCE_STORE]
-      description: AI 국외 전송 · 성공 경로 나누기 · 말 원문 서버 저장(30일)
+      enum: [AI_OVERSEAS_TRANSFER, ROUTE_SHARE, UTTERANCE_STORE, SCREEN_IMAGE]
+      description: |
+        (0.9.0 · ADR-15) `AI_OVERSEAS_TRANSFER` 선택 동의(거부해도 안내) · `ROUTE_SHARE` 설정(기본 켬, 처리방침 고지, 끄면 경로를 모으지 않음) ·
+        `UTTERANCE_STORE` 선택 동의(기본 끔, 30일) · `SCREEN_IMAGE` 설정(기본 켬, 처음 보는 화면 사진. `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄)
     ConsentUpdate:
       type: object
       required: [consents]
@@ -553,7 +647,7 @@ components:
         consents:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           items:
             type: object
             required: [type, agreed, termsVersion]
@@ -567,7 +661,9 @@ components:
       properties:
         consents:
           type: array
-          description: 세 항목 모두 늘 들어 있음
+          description: 네 항목 모두 늘 들어 있음 (0.9.0)
+          minItems: 4
+          maxItems: 4
           items:
             type: object
             required: [type, agreed, termsVersion, updatedAt]
@@ -603,6 +699,11 @@ components:
           type: array
           description: 지원 앱 중 깔린 것의 패키지 이름
           items: { type: string }
+        userContext:
+          type: [object, 'null']
+          description: |
+            (0.9.0 · ADR-19 · [안]) 폰이 개인화 기록(P1 ~ P4)을 요약한 비식별 값. 의도 파악에만 쓰고 서버 · AI는 저장하지 않으며 로그에도 남기지 않음.
+            모양 · 길이는 미정(앱 · AI 파트) — 정해질 때까지 칸 이름만 둠
       if:
         properties: { stuck: { const: WAITING } }
         required: [stuck]
@@ -704,6 +805,36 @@ components:
         requestId: { $ref: '#/components/schemas/RequestId' }
         snapshotId: { $ref: '#/components/schemas/SnapshotId' }
         authEpoch: { type: integer, minimum: 0, description: '인증 화면을 지난 횟수 (선택)' }
+        frameSig:
+          type: string
+          maxLength: 64
+          description: (0.9.0 · [안]) 틀 서명 — 틀 요소의 role · cls · rid · 영역을 정규화한 SHA-256 hex(C4 `frame_sig`). 학습 캐시 · 사용 기록을 정확 일치로 찾는 키. `snapshotId`와 따로
+        goal:
+          type: [object, 'null']
+          description: |
+            (0.9.0 · SFR-030 · [안]) 지금 목표의 사본(민감 값 없음). 서버 세션이 없으면(30분 지남 등) 404 대신 이 값과 `app.package`로 새 세션을 열어 이어 감
+          required: [task]
+          properties:
+            task: { type: string, examples: [book_ticket] }
+            slots: { type: object, additionalProperties: true }
+        image:
+          type: [object, 'null']
+          description: |
+            (0.9.0 · ADR-13 · 15) 처음 보는 화면 사진. **직전 응답이 `NEED_IMAGE`일 때만**, 같은 `snapshotId` · 새 `requestId`로.
+            폰에서 입력 칸 값 · 비밀번호 칸 · 화면 속 개인정보를 가린 뒤만(`masked: true`). 긴 변 1280px · JPEG 품질 70 [후보]. 이 요청만 본문 2MB(V-80)
+          required: [format, data, width, height, masked]
+          properties:
+            format: { type: string, enum: [jpeg, webp] }
+            data: { type: string, contentEncoding: base64, description: 사진 바이트를 base64로 }
+            width: { type: integer, minimum: 1 }
+            height: { type: integer, minimum: 1 }
+            masked: { const: true, description: 폰에서 가린 뒤에만 보냄 }
+        imageUnavailable:
+          type: string
+          enum: [CONSENT_OFF, SETTING_OFF, RISK_SCREEN, SECURE_SCREEN, CAPTURE_FAILED]
+          description: |
+            (0.9.0) `NEED_IMAGE`를 받았지만 사진을 못 보낼 때. 서버는 사진 없이 판단.
+            `CONSENT_OFF` 외부 AI 전송 동의 없음 · `SETTING_OFF` 설정에서 끔 · `RISK_SCREEN` 대상 앱의 결제 · 인증 화면 · `SECURE_SCREEN` 캡처가 막힌 화면 · `CAPTURE_FAILED` 캡처 실패 · 2MB 넘음
         app:
           type: object
           required: [package, versionName, versionCode]
@@ -753,6 +884,8 @@ components:
       required: [idx, role, clickable, src]
       properties:
         idx: { type: integer, minimum: 0, description: 이 화면 안 번호. 응답 target.idx가 이걸 가리킴 }
+        rid: { type: [string, 'null'], maxLength: 200, description: '(0.9.0 · ADR-12) 접근성 viewIdResourceName 그대로. 없으면 null. ID 이름에 사용자 정보가 들어가면 폰이 null로(C4 가리기 — 보통 rid는 안 가림)' }
+        cls: { type: [string, 'null'], maxLength: 100, description: '(0.9.0) 클래스 이름 마지막 부분(예: Button · EditText · RecyclerView)' }
         text: { type: [string, 'null'], maxLength: 300, description: '(0.8.0) 300자까지(넘으면 폰이 자름 — 보통은 C4 long_text_cap 60자에서 먼저 잘림). 제어 문자(줄바꿈 · 탭 제외)는 폰에서 지움' }
         desc: { type: [string, 'null'], maxLength: 300, description: 'contentDescription. text와 같은 한도' }
         role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
@@ -806,6 +939,9 @@ components:
       properties:
         requestId: { $ref: '#/components/schemas/RequestId' }
         snapshotId: { $ref: '#/components/schemas/SnapshotId' }
+        sessionId:
+          allOf: [ { $ref: '#/components/schemas/SessionId' } ]
+          description: (0.9.0) 요청 `goal`로 새 세션을 열었을 때만. 앱은 다음 요청부터 이 값을 씀
         status: { $ref: '#/components/schemas/Status' }
         target:
           description: GUIDE일 때 누를 칸 · CONFIRM일 때 확인 뒤 짚을 칸(아직 강조 안 함). 좌표 없음
@@ -823,6 +959,11 @@ components:
               required: [dir]
               properties:
                 dir: { type: string, enum: [NEXT, PREV] }
+                mode:
+                  type: string
+                  enum: [AUTO, USER]
+                  default: AUTO
+                  description: '(0.9.0 · ADR-14) 없으면 AUTO. `AUTO` 도토리가 천천히 밀어 찾음(어르신이 만지면 바로 멈춤, 누르기 아님) · `USER` 「아래로 밀어 주세요」만 안내'
             - { type: 'null' }
         say: { type: string, description: '읽어 줄 짧은 말. CONFIRM이면 `confirm.say`를 읽음' }
         sub: { type: string, description: 보조 글자 }
@@ -849,7 +990,19 @@ components:
             - { $ref: '#/components/schemas/Ask' }
         reason: { $ref: '#/components/schemas/Reason' }
         retryAfterMs: { type: integer, minimum: 0, description: WAIT일 때 같은 화면으로 다시 물을 때까지 (처음 값 3000) }
-        source: { type: string, enum: [MAP, AI, RULE], description: 'MAP 공용 지도 · AI · RULE 위험 화면 · 로딩 규칙' }
+        choices:
+          type: array
+          description: |
+            (0.9.0 · ADR-08) 그럴듯한 두 곳. `PICK_BY_USER` + `AI_UNSURE`(또는 `NO_AI_CONSENT`)일 때만. 앱은 둘을 같이 강조하고 「둘 중 어느 거예요?」
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            required: [idx]
+            properties:
+              idx: { type: integer, minimum: 0 }
+              text: { type: [string, 'null'] }
+        source: { type: string, enum: [MAP, AI, RULE, LEARN], description: 'MAP 공용 지도 · AI · RULE 위험 화면 · 로딩 규칙 · LEARN (0.9.0) 발행 전 학습 캐시 후보로 짚음(앱은 확신 기준을 보수적으로). 「배우는 중」 표시는 `GET /v1/apps` `support: LEARNING`일 때만' }
         confidence: { type: number, minimum: 0, maximum: 1, description: MAP · RULE은 1 }
         expectNext: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
         timing:
@@ -889,6 +1042,15 @@ components:
             description: (0.8.0) next의 ASK = 되묻기. ask가 꼭 있고 짚을 칸 · 넘기기는 없음
             required: [ask]
             properties: { target: { type: 'null' }, scroll: { type: 'null' } }
+        - if: { properties: { status: { const: NEED_IMAGE } } }
+          then:
+            description: (0.9.0) NEED_IMAGE = 이 화면 사진을 한 번 보내 달라. 짚을 칸 · 넘기기 · 고를 둘은 없음
+            properties: { target: { type: 'null' }, scroll: { type: 'null' }, choices: false }
+        - if: { required: [choices] }
+          then:
+            description: (0.9.0) choices는 PICK_BY_USER + AI_UNSURE · NO_AI_CONSENT일 때만
+            required: [reason]
+            properties: { status: { const: PICK_BY_USER }, reason: { enum: [AI_UNSURE, NO_AI_CONSENT] } }
     Confirm:
       type: object
       description: |
@@ -908,6 +1070,37 @@ components:
             description: 송금은 받는 사람 · 금액을 꼭 말함 (12/3 밤 결정)
             required: [amount, recipient]
             properties: { amount: { type: string }, recipient: { type: string } }
+
+    # ---------- traces (0.9.0) ----------
+    TraceBatch:
+      type: object
+      description: (0.9.0 · ADR-10 · 15 · [안]) 안내 한 번의 경로 구조. 글자 · 사진 · 입력값 · 이름 없음
+      required: [traceId, package, versionName, task, endType, steps]
+      properties:
+        traceId: { type: string, format: uuid, description: '묶음 번호(UUID). DB 키라 두 번 보내도 한 번만 저장' }
+        package: { type: string }
+        versionName: { type: string }
+        task: { type: string, examples: [book_ticket] }
+        endType: { type: string, enum: [COMPLETED, USER_STOP, LEFT_APP, OUT_OF_SCOPE], description: '`end`의 endType과 같은 값' }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [frameSig, result, ms]
+            properties:
+              frameSig: { type: string, maxLength: 64 }
+              element:
+                type: [object, 'null']
+                description: 누른 칸의 틀 정보(글자 없음). 누르지 않은 단계는 null
+                properties:
+                  role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
+                  cls: { type: [string, 'null'], maxLength: 100 }
+                  rid: { type: [string, 'null'], maxLength: 200 }
+                  region: { type: string, enum: [TOP, MIDDLE, BOTTOM], description: 화면 세 칸 중 어디(좌표 대신) }
+              result: { type: string, enum: [MOVED, WRONG_TAP, SAME_SCREEN, NOT_WORKING, LEFT_APP, ASKED, GAVE_UP], description: 'feedback 결과 값 + `ASKED` 되묻기 답 · `GAVE_UP` 포기(ADR-08)' }
+              ms: { type: integer, minimum: 0, description: 이 단계에 걸린 시간 }
 
     # ---------- feedback ----------
     FeedbackRequest:

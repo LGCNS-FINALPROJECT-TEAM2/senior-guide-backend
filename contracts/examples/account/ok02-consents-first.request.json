@@ -14,6 +14,11 @@
       "type": "UTTERANCE_STORE",
       "agreed": false,
       "termsVersion": "2026-12-01"
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": true,
+      "termsVersion": "2026-12-07"
     }
   ]
 }

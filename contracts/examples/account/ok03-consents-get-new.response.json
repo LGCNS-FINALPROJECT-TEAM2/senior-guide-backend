@@ -8,13 +8,19 @@
     },
     {
       "type": "ROUTE_SHARE",
-      "agreed": false,
+      "agreed": true,
       "termsVersion": null,
       "updatedAt": null
     },
     {
       "type": "UTTERANCE_STORE",
       "agreed": false,
+      "termsVersion": null,
+      "updatedAt": null
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": true,
       "termsVersion": null,
       "updatedAt": null
     }

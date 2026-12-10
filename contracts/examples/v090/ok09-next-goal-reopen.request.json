@@ -1,0 +1,84 @@
+{
+  "sessionId": "gs_expired",
+  "requestId": "6f0d2c1e-9009",
+  "snapshotId": "5b0e1c2a-0009-4a00-9000-000000000009",
+  "app": {
+    "package": "com.korail.talk",
+    "versionName": "6.4.0",
+    "versionCode": 640
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "좌석 선택",
+        "role": "TEXT",
+        "clickable": false,
+        "src": "A11Y",
+        "rid": "com.korail.talk:id/title",
+        "cls": "TextView",
+        "bounds": [
+          40,
+          200,
+          1040,
+          330
+        ]
+      },
+      {
+        "idx": 1,
+        "text": "창측",
+        "role": "BUTTON",
+        "clickable": true,
+        "src": "A11Y",
+        "rid": "com.korail.talk:id/btn_window",
+        "cls": "Button",
+        "bounds": [
+          40,
+          350,
+          1040,
+          480
+        ]
+      },
+      {
+        "idx": 2,
+        "text": "내측",
+        "role": "BUTTON",
+        "clickable": true,
+        "src": "A11Y",
+        "rid": "com.korail.talk:id/btn_aisle",
+        "cls": "Button",
+        "bounds": [
+          40,
+          500,
+          1040,
+          630
+        ]
+      },
+      {
+        "idx": 3,
+        "text": "선택 완료",
+        "role": "BUTTON",
+        "clickable": true,
+        "src": "A11Y",
+        "rid": "com.korail.talk:id/btn_done",
+        "cls": "Button",
+        "bounds": [
+          40,
+          650,
+          1040,
+          780
+        ]
+      }
+    ]
+  },
+  "stuck": "NONE",
+  "goal": {
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-09"
+    }
+  }
+}

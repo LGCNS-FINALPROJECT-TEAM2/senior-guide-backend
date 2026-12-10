@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.1.0 (2026-12-03, 김우석) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.2.0 (2026-12-07, 김우석 · 5.4.3, 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.1.0
+version: 0.2.0
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -22,9 +22,16 @@ naming:
 ids:
   sessionId:  { where: C1 본문, made_by: 서버, meaning: 안내 한 건 }
   requestId:  { where: C1 본문, made_by: 폰, meaning: 요청마다 UUID }
-  snapshotId: { where: C1 본문, made_by: 폰, meaning: 화면마다. 화면이 바뀌면 새 값 }
+  snapshotId: { where: C1 본문, made_by: 폰, meaning: "새로 물을 때마다 새 UUID(서명 값 아님). WAIT 뒤 다시 묻기 · NEED_IMAGE 뒤 사진 붙여 다시 보내기만 같은 값. 늦은 응답 버리기(ADR-02 F10)의 키 (0.2.0, ADR-07 확인 12/7)" }
+  frameSig:   { where: "C1 next 본문 · C2 frame_sig", made_by: 폰, meaning: "틀 서명 (아래 frame_sig)" }
   utteranceId: { where: C1 본문, made_by: 폰, meaning: 어르신 발언 하나 }
+# (0.2.0 · ADR-07) 틀 서명. snapshotId와 따로 보냄
+frame_sig:
+  what: "틀 요소(늘 같은 자리의 고정 요소)의 role · cls · rid · 영역을 정규화해 만든 SHA-256 hex (64자)"
+  use: "정확 일치 해시 — 학습 캐시(guide.learn_cache) · 사용 기록(traces)의 키. 비슷함 점수는 폰 안 틀 변화 판정에만"
+  made_by: "앱 파트 (만드는 법), 안정성 확인 = V-18"
 headers:
+  X-App-Version: { where: C1 요청 전부, meaning: "앱 versionCode (0.2.0, 아래 compat)" }
   X-Trace-Id:   { where: [C1 응답, C2 요청], meaning: 폰 요청 하나를 끝까지 잇는 번호 (로그 · 감시에서 묶기) }
   X-Job-Id:     { where: C2 요청, meaning: 판단 작업 하나 (같은 화면 · 같은 발언) }
   X-Request-Id: { where: C2 요청, meaning: AI 호출마다 }
@@ -32,12 +39,12 @@ headers:
   X-Timeout-Ms: { where: C2 요청, meaning: 이 호출에 쓸 수 있는 최대 시간. 넘으면 AI가 504 MODEL_TIMEOUT, max: 15000 }
 
 # 3. 결과 상태 (C1 `status`) ----------------------------------------------------
-status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE]
+status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE, NEED_IMAGE]   # NEED_IMAGE: 0.2.0 (C1 0.9.0, ADR-13)
 
 # 4. 이유 (C1 `reason`) ----------------------------------------------------------
 reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
          CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED,
-         NO_AI_CONSENT]   # NO_AI_CONSENT: C1 0.8.0
+         NO_AI_CONSENT, AI_LIMIT]   # NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
 # 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
@@ -64,7 +71,36 @@ list_scroll:
   then_list_slot: { c1_status: ASK, ask: "「○○」님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?" }   # 받는 사람처럼 이름으로 찾는 경우
   then_other: { c1_status: PICK_BY_USER, c1_reason: AI_UNSURE }
 
-request_limits: { body_kb: 256, elements: 300, element_text_chars: 300, utterance_chars: 500 }   # C1 0.8.0
+request_limits: { body_kb: 256, image_body_kb: 2048, elements: 300, element_text_chars: 300, utterance_chars: 500 }   # C1 0.8.0 · image_body_kb: 0.2.0, image가 실린 next만 2MB [후보 · V-80]
+
+# 5-1. (0.2.0 · 멘토님 12/6 · [안]) API 하위 호환 — 유저테스트용 앱을 처음 배포하는 판(1.0.0)부터
+compat:
+  from_app_version: 1.0.0
+  in_v1: "선택 필드 · 열거값 추가만. 필드 삭제 · 이름 변경 · 뜻 변경은 /v2 경로를 새로 만들고, /v1은 최소 지원 판 아래 앱이 없어질 때까지 둠"
+  app_unknown_field: ignore
+  app_unknown_status_or_reason: "「잠시 문제가 있어요」 (열거값이 늘어도 옛 앱이 멈추지 않게)"
+  header: X-App-Version            # versionCode, 모든 C1 요청
+  no_header: "막지 않음 (지금 앱 · 시험 도구)"
+  below_min: { http: 426, code: UPGRADE_REQUIRED }
+  min_supported_version_code: null # 운영 설정, 값 미정(김우석)
+
+# 5-2. (0.2.0 · 멘토님 12/6 · ADR-16 다시 볼 조건 · [안]) 계정별 AI 호출 한도
+ai_limit:
+  counts: "외부 AI를 부를 수 있는 요청만 — 지도 밖 next · 처음 보는 화면 분석. 지도 안 화면 안내는 세지 않고 막지 않음"
+  per: 계정
+  over: { http: 200, c1_status: PICK_BY_USER, c1_reason: AI_LIMIT }
+  value: null                      # 미정 · V-64
+  where: "안내 서비스 안 필터 (앞단 아님). 세는 곳 = 안내 파드 메모리(F46), 파드 두 개면 계정이 어느 파드로 가느냐에 따라 최대 두 배까지 셀 수 있음"
+  ip_limit: "IP별 429 RATE_LIMITED는 그대로 (안내 서비스 안 필터, V-67)"
+
+# 5-3. (0.2.0 · ADR-15) 외부 AI 전송 동의가 없을 때 — STOP 안 함, 외부 AI 없이 이어 감
+no_ai_consent_response:
+  - { when: "지도에 있는 화면",                  c1_status: GUIDE, c1_reason: null, source: MAP }
+  - { when: "국내 결정 모델로 고름",              c1_status: GUIDE, c1_reason: NO_AI_CONSENT, source: AI }
+  - { when: "결정 모델이 두 곳으로 좁힘",          c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT, choices: 2 }
+  - { when: "결정 모델도 못 고름",                c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT }
+  - { when: "말(intent)을 못 알아들음",           c1_status: ASK, c1_reason: NO_AI_CONSENT }
+  # C2: 서버가 external_ai: false로 보냄. NEED_IMAGE는 주지 않음(사진은 외부 AI로만 감). ⚠ 결정 모델이 intent를 못 풀 때 C2 응답 모양은 AI 파트 확인 필요
 
 # 6. C1 HTTP 오류 (앱 ↔ 서버) ------------------------------------------------------
 # AI 문제는 여기 없음: AI가 늦거나 틀려도 C1은 HTTP 200 + status + reason
@@ -75,7 +111,8 @@ c1_errors:
   - { http: 401, code: REFRESH_INVALID,   app: "카카오 로그인부터 다시 (C1 /v1/auth/refresh 실패)" }
   - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent", only_when: "세션이 정말 없음(30분 만료 · end 뒤). DB 전환 · 접속 불가로 못 읽으면 503" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
-  - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0)" }
+  - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0). image가 실린 next(2MB 넘음)만 사진 없이 imageUnavailable: CAPTURE_FAILED로 한 번 다시 (0.2.0)" }
+  - { http: 426, code: UPGRADE_REQUIRED,  app: "「새 판으로 업데이트해 주세요」 + 스토어로, 다시 보내지 않음 (0.2.0, compat)" }
   - { http: 429, code: RATE_LIMITED,      app: "「잠시 뒤 다시 해 볼게요」, Retry-After 뒤 다시(없으면 10초)", from: "안내 계정별 한도(R7) · 정문 IP별 한도(R18, 출입증 없는 주소). 정문 429는 본문 · Retry-After가 없을 수 있음" }
   - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
   - { http: 503, code: SERVER_BUSY,       app: "「잠깐만요」, Retry-After 뒤 같은 requestId로 다시", also: "DB 다중 AZ 전환 30 ~ 60초 동안(R11) — 처음부터 다시 하지 않음" }
@@ -88,8 +125,9 @@ c3_errors:
 # 서버가 따르는 표. 「다시」는 작업 하나에 최대 1번, 15초 마감 안에서만.
 # c1_* 은 다시 해도 안 됐을 때(또는 다시 안 할 때) 폰에 주는 값.
 # next와 intent가 다르면 둘 다 적음.
+# 8초 WAIT + AI_TIMEOUT은 오류 코드가 아니라 서버 시계 규칙(timeouts_ms.server_answer_budget): AI가 아직 처리 중이면 폰엔 WAIT, 서버는 같은 호출을 계속 기다림.
 c2_errors:
-  - { code: MODEL_TIMEOUT,         http: 504, failure: F1,  server: "끊지 않고 기다림 (같은 작업이면 늦은 답 재사용)", c1_status: WAIT, c1_reason: AI_TIMEOUT }
+  - { code: MODEL_TIMEOUT,         http: 504, failure: F1,  server: "같은 작업은 다시 안 부름 → 최종 실패 (X-Timeout-Ms = 15초 마감까지 남은 시간이라 504면 마감에 닿음, C2와 같음)", c1_status_next: PICK_BY_USER, c1_status_intent: ASK, c1_reason: AI_RETRY_EXHAUSTED }
   - { code: UPSTREAM_RATE_LIMITED, http: 502, failure: F2,  server: "retry_after_ms 뒤 1번",       c1_status: WAIT, c1_reason: AI_TIMEOUT }
   - { code: UPSTREAM_OVERLOADED,   http: 502, failure: F3,  server: "짧게 기다린 뒤 1번",           c1_status: WAIT, c1_reason: AI_TIMEOUT }
   - { code: UPSTREAM_ERROR,        http: 502, failure: F3,  server: "1번",                         c1_status: WAIT, c1_reason: AI_TIMEOUT }
@@ -143,7 +181,7 @@ sensitive:
     - 결제가 취소되었
   payment_failed_response: { c1_status: ASK, ask: "결제가 안 됐어요. 다시 해 볼까요?", options: [다시 하기, 그만하기], source: RULE }
   # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOPPED). 저절로 다시 결제하지 않음
-  risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때
+  risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때. 다시 next = 보호 화면을 벗어난 게 확인될 때만(C1 STOP 줄, 1.9.15 합의 12/7)
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
   c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림
   login_payment_input_fields: { send: filled_only }  # 로그인 · 결제 화면(CONFIRM)의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
@@ -168,7 +206,13 @@ sensitive:
     keep_chars: 20
     format: "{앞 20자}…({n}자)"        # 예: 메뉴 설명 · 가게 공지도 잘림(버튼 이름 · 금액 · 날짜는 보통 60자 안)
   balance_masked: "[잔액]"            # 「잔액」 글자와 붙은 금액만(예: 「카카오머니 잔액 21,600원」 → 「카카오머니 잔액 [잔액]」). 보낼 금액 · 결제 금액은 그대로
+  rid_masked: false                    # (0.2.0 · ADR-12) 접근성 ID 이름(rid)은 가리지 않음 — 틀 서명 · 학습 캐시 키. 단 ID 이름에 사용자 정보가 들어간 앱이면 폰이 null로
+  image:                               # (0.2.0 · ADR-13 · 15) 처음 보는 화면 사진(C1 next.image)
+    send_only_when: "직전 응답 NEED_IMAGE + AI_OVERSEAS_TRANSFER 동의 + SCREEN_IMAGE 설정 켬"
+    masked_on_phone: "입력 칸 값 · 비밀번호 칸 · 화면 속 개인정보를 가린 뒤만 (masked: true)"
+    never_on: "대상 앱의 결제 · 인증 화면 · 캡처가 막힌 화면 (imageUnavailable)"
+    stored_on_server: false            # 분석 결과(틀 요소 글자만)는 학습 캐시, 사진 자체는 저장 · 로그 안 함
   names: { send: true, stored_on_server: false, logged: false }   # 받는 사람 · 친구 · 채팅방 이름은 보냄(받는 사람 고르기 · CONFIRM TRANSFER recipient). 서버는 세션 메모리에만
   screen_text_stored_on_server: false  # 화면 글자(이름 포함)는 세션 동안 메모리만. DB · 로그엔 idx · role · 글자 길이만 (말 원문은 동의자 utterance_log 따로, ADR-04)
   bounds_stored_on_server: false       # 좌표는 받기만, 저장 · 로그 안 함
-  sent_outside: "Anthropic API: 화면 글자 · 목표 (가린 뒤, 화면에 보이는 이름 포함 → 국외 이전 동의 문구에 넣기). 화면 사진 · 소리는 보내지 않음"
+  sent_outside: "Anthropic API (AI_OVERSEAS_TRANSFER 동의자만): 화면 글자 · 목표 (가린 뒤, 화면에 보이는 이름 포함 → 국외 이전 동의 문구에 넣기) · 처음 보는 화면의 가린 사진(0.2.0, SCREEN_IMAGE 켬일 때만). 소리는 보내지 않음"

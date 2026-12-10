@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "PAYLOAD_TOO_LARGE",
+    "message": "image body over 2MB"
+  },
+  "traceId": "tr_90413"
+}
