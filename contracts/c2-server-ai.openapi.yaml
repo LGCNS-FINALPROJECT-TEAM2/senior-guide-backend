@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.4.0
+  version: 0.5.0
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -22,6 +22,7 @@ info:
     | 개인정보 | 계정 정보 · 기기 정보는 보내지 않음. 화면 글자는 폰에서 가린 뒤. AI 서비스는 `text`(어르신 말) · 화면 글자를 로그에 원문으로 남기지 않음. (0.4.0) 화면 사진(`/analyze` `image`)도 저장 · 로그 안 함 |
     | 외부 AI 끔 (0.4.0) | `external_ai: false`(외부 AI 전송 동의 없음, ADR-15)면 AI 서비스는 **외부 LLM을 부르지 않고** 국내 결정 모델로 판단하거나 `UNKNOWN`. `/analyze`는 사진이 없어 이때 오지 않음. 없으면 true [안] |
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
+    | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
 
     ## 시간 (판단 작업 하나 기준)
     | 항목 | 규칙 |
@@ -283,6 +284,21 @@ components:
           enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting]
         message: { type: string, maxLength: 200 }
         alternative: { $ref: '#/components/schemas/Alternative' }
+    Blocked:
+      type: object
+      description: |
+        (0.5.0 · TBD-42 · SFR-052) 대상 앱이 진행을 막은 화면. 모양은 `OutOfScope`와 같음(reason · message).
+        reason 이름은 [안](AI 파트 제안, 바꿀 수 있음)
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          description: |
+            `sold_out` 품절 · 매진 · `closed` 마감 · 영업 끝 · `condition_unmet` 최소 주문 금액 등 조건 안 맞음 ·
+            `out_of_area` 배달 · 서비스 지역 밖 · `payment_failed` 결제 실패(서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈) ·
+            `unknown` 막힌 건 맞는데 이유를 모름
+          enum: [sold_out, closed, condition_unmet, out_of_area, payment_failed, unknown]
+        message: { type: string, minLength: 1, maxLength: 30, description: '어르신께 읽어 줄 한 문장, 30자 이하(TBD-16과 같은 기준). 서버가 금지 말 검사' }
     Notice:
       type: object
       description: 이번 말 중 처리하지 않은 일 하나(AI-02 규칙 13). `reason`은 5개 모두
@@ -500,8 +516,15 @@ components:
                 question: { type: string, maxLength: 80, description: 읽어 줄 질문 }
                 options: { type: array, maxItems: 5, items: { type: string }, description: '화면에서 읽은 고를 거리(예: 랜치 · 마요네즈)' }
             - { type: 'null' }
+        blocked:
+          description: '(0.5.0 · TBD-42 · SFR-052) 대상 앱이 진행을 막은 화면일 때만 객체 · 그 밖엔 없음 또는 null. 있으면 `action`은 `UNKNOWN`. 서버가 C1 `STOP` + `SCREEN_BLOCKED` + `blocked`로 바꿈'
+          oneOf:
+            - { $ref: '#/components/schemas/Blocked' }
+            - { type: 'null' }
         meta: { $ref: '#/components/schemas/Meta' }
       allOf:
+        - if: { required: [blocked], properties: { blocked: { type: object } } }
+          then: { properties: { action: { const: UNKNOWN } } }
         - if: { properties: { action: { const: TAP } } }
           then: { properties: { pick: { type: integer }, scroll: { type: 'null' } } }
         - if: { properties: { action: { const: SCROLL } } }

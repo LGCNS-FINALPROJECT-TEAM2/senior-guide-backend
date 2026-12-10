@@ -58,5 +58,38 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "표 없이 로그아웃 → 400"
+  },
+  {
+    "file": "ok05-naver.request.json",
+    "operationId": "authNaver",
+    "kind": "request",
+    "note": "(0.10.0) 네이버 로그인: 앱이 네이버 SDK로 받은 토큰"
+  },
+  {
+    "file": "ok05-naver.response.json",
+    "operationId": "authNaver",
+    "kind": "response",
+    "note": "(0.10.0) 카카오와 같은 모양의 출입증 · 새로 받기 표",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok06-google.request.json",
+    "operationId": "authGoogle",
+    "kind": "request",
+    "note": "(0.10.0) 구글 로그인: ID 토큰(JWT)"
+  },
+  {
+    "file": "fail01-google-failed.response.json",
+    "operationId": "authGoogle",
+    "kind": "response",
+    "note": "구글 ID 토큰 확인 실패",
+    "httpStatus": 401
+  },
+  {
+    "file": "bad04-google-kakao-field.request.json",
+    "operationId": "authGoogle",
+    "kind": "request",
+    "note": "구글 주소에 카카오 칸 → 400",
+    "expect": "schema_fail"
   }
 ]

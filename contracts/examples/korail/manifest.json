@@ -544,5 +544,28 @@
     "kind": "response",
     "httpStatus": 200,
     "note": "(0.9.0 뜻 변경) 외부 AI 동의 없음 — STOP 대신 국내 결정 모델로 해석, 못 알아들어 ASK + NO_AI_CONSENT"
+  },
+  {
+    "file": "ok27-next-blocked.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.11.0 · TBD-42) 매진 화면 → STOP + SCREEN_BLOCKED, 세션 유지"
+  },
+  {
+    "file": "bad10-next-blocked-guide.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: SCREEN_BLOCKED인데 GUIDE + target",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad11-next-blocked-long-message.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: blocked.message 30자 넘음",
+    "expect": "schema_fail"
   }
 ]

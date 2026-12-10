@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "SOCIAL_AUTH_FAILED",
+    "message": "google id token verification failed"
+  },
+  "traceId": "trace-fake-0001"
+}
