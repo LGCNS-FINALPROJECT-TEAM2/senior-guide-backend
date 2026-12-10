@@ -5,6 +5,11 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C2 서버 ↔ AI | 0.5.0 | 2026-12-10 | AI 파트 수정 요청(TBD-42 · SFR-052): `PickOutput`에 선택 칸 `blocked: { reason, message }`(대상 앱이 막은 화면) · 있으면 `action: UNKNOWN` · reason 6개 [안] · message 30자. 깨짐 없음. 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 박준우 (대기) |
+| C1 앱 ↔ 서버 | 0.11.0 | 2026-12-10 | 새 reason `SCREEN_BLOCKED`(STOP, 세션 유지) + 선택 칸 `blocked`. 결제 실패는 기존 `ASK` 그대로. 깨짐 없음(앱은 모르는 reason도 받을 수 있어야 함). 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 송석주 (대기) |
+| C4 공통 | 0.2.2 | 2026-12-10 | `reason` + `SCREEN_BLOCKED` · 결제 실패 규칙에 「AI의 `payment_failed`도 같은 ASK」 한 줄 | 김우석 | 송석주 · 박준우 (대기) |
+| C1 앱 ↔ 서버 | 0.10.0 | 2026-12-09 | 간편 로그인 3방식(SFR-006 12/9 밤): 새 주소 `POST /v1/auth/naver` · `/v1/auth/google` + 요청 모양 2개 · 오류 코드 `SOCIAL_AUTH_FAILED`(401). 기존 주소 · 칸 그대로(깨짐 없음), 「카카오 필수」 문구 → 「간편 로그인 필수(3방식)」 · 호칭용 이름은 폰에만. 아래 「C1 0.10.0 · C4 0.2.1」 | 김우석 | 송석주 (대기) |
+| C4 공통 | 0.2.1 | 2026-12-09 | `c1_errors` + 401 `SOCIAL_AUTH_FAILED` · `REFRESH_INVALID` 앱 문구 「로그인 화면부터 다시」 | 김우석 | 송석주 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.9.0 | 2026-12-07 | 5.4.3 팀장 문안 C1-1 ~ 14(모두 선택 칸 · 값 추가 · 새 주소): `Element` `rid` · `cls` · status `NEED_IMAGE` · next `image` · `imageUnavailable` · `frameSig` · `goal` · 응답 `sessionId` · `choices` · `scroll.mode` · source `LEARN` · reason `AI_LIMIT` · 동의 `SCREEN_IMAGE`(네 항목) · intent `userContext` · 새 `POST /v1/guide/traces` · 모든 요청 `X-App-Version` + 426 `UPGRADE_REQUIRED`. ⚠ **뜻 변경**: `NO_AI_CONSENT` STOP → 외부 AI 없이 이어 감(C1-9) · 동의 항목 설명(C1-11) · `snapshotId` 뜻(C4-1). 아래 「C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0」 | 김우석 | 송석주 · 박준우 · 김우석 (대기) |
 | C2 서버 ↔ AI | 0.4.0 | 2026-12-07 | C2-1 ~ 8: 새 `POST /ai/v1/analyze`(처음 보는 화면 분석) · `Candidate` `rid` · `cls` · `label` · `does` · `PickOutput` `alt_pick` · action `DONE` · `external_ai` · intent `user_context` | 김우석 | 박준우 (대기) |
 | C3 커넥톰 | 0.3.0 | 2026-12-07 | ⚠ **뜻 변경**(C3-1): category 값 → 구글 플레이 이름 `COMMUNICATION` · `TRAVEL_AND_LOCAL` · `FOOD_AND_DRINK`(지금 데이터는 예시뿐) · `schema_version` `c3/0.3.0` · Edge source + `ai` · 새 `GET /v1/apps/{package}`(SUPPORTED · LEARNING · NOT_YET · EXCLUDED + 우리 추가 `CHECKING`) · 지키는 규칙(발행 파일에 후보 상태 없음) 적음 | 김우석 | 박준우 · 송석주 (대기) |
@@ -26,6 +31,32 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C2 0.5.0 · C1 0.11.0: 바뀐 점 (12/10, 막힌 화면 · TBD-42 · SFR-052)
+근거 = AI 파트 C2 수정 요청(12/10): 품절 · 마감 · 결제 실패 같은 막힘은 어르신이 말하지 않아도 화면에서 생기고, 그 화면을 보는 건 `/pick`. `/intent`의 `out_of_scope`는 「이번 말만 건너뜀」이라 뜻이 안 맞음.
+
+| # | 고친 것 | 고른 이유 · 안 고른 것 |
+|---|---|---|
+| B1 | C2 `PickOutput.blocked { reason, message }` 선택 칸, 있으면 `action: UNKNOWN`(스키마로 검사) | 요청 그대로. 모양은 `out_of_scope`와 같게 |
+| B2 | C1은 `STOP` + 새 reason `SCREEN_BLOCKED` + `blocked`(reason 대문자), **세션 유지** · 화면이 바뀌면 다시 `next` | 매진이면 뒤로 가서 다른 열차를 고르면 되니 안내를 끝내지 않음(`USER_DECLINED`와 같은 이어짐). 안 고른 것: `ASK`(채울 slot이 없음) · 안내 끝(처음부터 다시 말해야 함) |
+| B3 | `payment_failed`는 C1 `blocked`로 안 넘기고 **C4 결제 실패 규칙과 같은 `ASK`**「결제가 안 됐어요. 다시 해 볼까요?」 | 12/4 실측 규칙(`failure_phrases`)과 AI가 같은 화면에 다른 안내를 주지 않게. 규칙이 먼저 잡으면 AI를 안 부름 |
+| B4 | message 30자(TBD-16) · 서버 금지 말 검사, 못 넘으면 reason별 기본 문구(설정값) | — |
+
+- **맞출 것**: reason 이름(AI 파트 제안, [안]) · 앱 막힘 안내 모양(앱 파트) · 결제 실패를 `ASK`로 합치는 것(AI 파트 확인)
+- **예시**: `examples/korail-ai/` ok11 매진 · bad10 blocked + TAP / `examples/korail/` ok27 STOP + SCREEN_BLOCKED · bad10 GUIDE + SCREEN_BLOCKED · bad11 message 30자 넘음
+
+## C1 0.10.0 · C4 0.2.1: 바뀐 점 (12/9, 간편 로그인 3방식)
+근거 = 해원님 SFR-006(12/9 밤): 카카오 · 네이버 · 구글 간편 로그인만, 아이디 · 비밀번호 가입 없음, 가입 때 이름만 받음(휴대폰 안 받음). 기준선 전 PM 결정이라 변경 요청 번호 없음 · 워크스페이스 결정 로그 「가입」.
+
+| # | 고친 것 | 고른 이유 · 안 고른 것 |
+|---|---|---|
+| L1 | 간편 로그인은 사업자마다 주소(`/naver` · `/google`), 카카오 주소 그대로 | 한 주소 `/v1/auth/social` + provider 칸은 이미 있는 `/v1/auth/kakao`를 바꿔야 해서 안 고름. 정문 규칙 `/v1/auth/*` → 계정은 그대로라 인프라 변경 없음 |
+| L2 | 구글은 접근 토큰이 아니라 **ID 토큰**(JWT)을 받아 서버가 서명 확인 | 구글 안드로이드 로그인이 주는 값 · 구글 서버를 부르지 않아도 됨 |
+| L3 | `KAKAO_AUTH_FAILED`는 그대로 두고 네이버 · 구글은 새 `SOCIAL_AUTH_FAILED` | 이름을 바꾸면 이미 만든 코드가 깨짐 |
+| L4 | **호칭용 이름(「이름 + 님」)은 앱 가입 화면에서 받아 폰에만** 저장, 서버 주소 · 칸 없음 | 서버가 이름을 안 가져 개인정보가 가장 적음 · 12/4 「설정 = 폰에만」과 같은 원칙(12/9 우석님). 안 고른 것: 계정 서비스 저장(폰을 바꿔도 남지만 탈퇴 때 지울 정보가 늘어남) · 간편 로그인 프로필 이름(사업자마다 동의 항목 · 실명 아닐 수 있음) |
+
+- **이번에 안 넣은 것**: 같은 사람이 다른 간편 로그인으로 가입할 때 계정 잇기(TBD-60, 미정) · 네이버 · 구글 연결 끊기 알림(확인 필요, IF-19) · 용어 「출입증 → 토큰」(해원님 용어 규칙, 파일 전체를 따로 한 번에)
+- **예시**: `examples/account/` ok05 네이버 · ok06 구글 · fail01 구글 확인 실패 · bad04 구글 주소에 카카오 칸
 
 ## C1 0.9.0 · C2 0.4.0 · C3 0.3.0 · C4 0.2.0: 바뀐 점 (12/7, 업무 5.4.3)
 원본 = 팀장 문안(12/6, 워크스페이스 5.4.3 댓글 3개). 넣은 칸 · 값은 문안 그대로이고, **문안과 다르게 한 곳**만 아래에 적어요(판정 = 이 PR의 파트장 셋).
