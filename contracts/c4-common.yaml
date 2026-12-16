@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.2.4 (2026-12-16, 김우석 · 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.2.5 (2026-12-16 밤, 김우석 · 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.4
+version: 0.2.5
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -44,7 +44,7 @@ status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE, NEED_IMA
 # 4. 이유 (C1 `reason`) ----------------------------------------------------------
 reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
          CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED,
-         NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED]   # SCREEN_BLOCKED: 0.2.2 (C1 0.11.0 · TBD-42) · NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
+         NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED, APP_AI_LIMIT]   # APP_AI_LIMIT: 0.2.5 [안] (아래 app_ai_limit) · SCREEN_BLOCKED: 0.2.2 (C1 0.11.0 · TBD-42) · NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
 # 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
@@ -63,7 +63,14 @@ timeouts_ms:
 retries:
   ai_sdk_auto_retry: 0                 # AI 서비스 안 SDK(max_retries=0). 다시 할지는 서버 한 곳에서
   server_ai_retry_per_job: 1           # retryable=true이고 마감 안일 때만
-  circuit_breaker: { window_calls: 20, failure_rate: 0.5, open_ms: 30000 }   # ADR-02 E3, 실측 뒤 고침
+  circuit_breaker: { window_calls: 20, failure_rate: 0.5, open_ms: 30000, half_open_calls: 3 }   # ADR-02 E3, 실측 뒤 고침(12/16: 실측 기록 아직 없음 = 임시값). half_open_calls: 0.2.5 [제안 · V-57] 30초 뒤 시험 호출 수, 모두 성공하면 닫음 · 하나라도 실패하면 다시 30초 열림 (PLT-48)
+
+# 5-0. (0.2.5 · TBD-58 · SFR-034) 확신도 기준. 안내 서버 설정값, AI · 앱도 같은 값을 보게 여기 적음
+confidence:
+  high: 0.9     # 이 이상이면 바로 짚기
+  mid: 0.6      # 이 이상 high 미만이면 후보 두 곳을 글로만 알리고 고르게(choices, 강조 없음 · SFR-034 12/16). 미만이면 PICK_BY_USER + AI_UNSURE
+  owner: 안내 서버
+  measure: "V-19 (골든 데이터셋에서 기준별 맞힌 비율)"
 
 # 5-2. 긴 목록 넘기기 (C1 0.8.0, 12/4 카톡 친구 목록 = 보이는 칸만 노드) -----------------
 list_scroll:
@@ -94,14 +101,23 @@ ai_limit:
   where: "안내 서비스 안 필터 (앞단 아님). 세는 곳 = 안내 파드 메모리(F46), 파드 두 개면 계정이 어느 파드로 가느냐에 따라 최대 두 배까지 셀 수 있음"
   ip_limit: "IP별 429 RATE_LIMITED는 그대로 (안내 서비스 안 필터, V-67)"
 
+# 5-2-1. (0.2.5 · [안] · PLT-46 · 65) 대상 앱별 하루 AI 호출 한도. 계정별 ai_limit과 따로 셈
+app_ai_limit:
+  counts: "ai_limit과 같음(외부 AI를 부를 수 있는 요청만)"
+  per: 대상 앱(goal.package)
+  value: 500                      # [제안 · V-16]
+  reset: "매일 자정(한국 시간)"
+  over: { http: 200, c1_status: PICK_BY_USER, c1_reason: APP_AI_LIMIT }
+  why_separate: "계정 한도(AI_LIMIT)는 「오늘 많이 쓰셨어요」, 앱 한도는 「오늘은 이 앱 안내가 많이 몰렸어요」로 문구 · 운영 경보가 다름"
+
 # 5-3. (0.2.0 · ADR-15) 외부 AI 전송 동의가 없을 때 — STOP 안 함, 외부 AI 없이 이어 감
 no_ai_consent_response:
   - { when: "지도에 있는 화면",                  c1_status: GUIDE, c1_reason: null, source: MAP }
-  - { when: "국내 결정 모델로 고름",              c1_status: GUIDE, c1_reason: NO_AI_CONSENT, source: AI }
-  - { when: "결정 모델이 두 곳으로 좁힘",          c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT, choices: 2 }
-  - { when: "결정 모델도 못 고름",                c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT }
+  - { when: "국내 분류 모델로 고름",              c1_status: GUIDE, c1_reason: NO_AI_CONSENT, source: AI }
+  - { when: "분류 모델이 두 곳으로 좁힘",          c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT, choices: 2 }
+  - { when: "분류 모델도 못 고름",                c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT }
   - { when: "말(intent)을 못 알아들음",           c1_status: ASK, c1_reason: NO_AI_CONSENT }
-  # C2: 서버가 external_ai: false로 보냄. NEED_IMAGE는 주지 않음(사진은 외부 AI로만 감). ⚠ 결정 모델이 intent를 못 풀 때 C2 응답 모양은 AI 파트 확인 필요
+  # C2: 서버가 external_ai: false로 보냄. NEED_IMAGE는 주지 않음(사진은 외부 AI로만 감). ⚠ 분류 모델이 intent를 못 풀 때 C2 응답 모양은 AI 파트 확인 필요
 
 # 6. C1 HTTP 오류 (앱 ↔ 서버) ------------------------------------------------------
 # AI 문제는 여기 없음: AI가 늦거나 틀려도 C1은 HTTP 200 + status + reason
@@ -110,14 +126,34 @@ c1_errors:
   - { http: 401, code: AUTH_EXPIRED,      app: "출입증 자동으로 다시 받고 1번 다시" }
   - { http: 401, code: KAKAO_AUTH_FAILED, app: "카카오 로그인부터 다시 (C1 /v1/auth/kakao)" }
   - { http: 401, code: SOCIAL_AUTH_FAILED, app: "그 간편 로그인(네이버 · 구글)부터 다시 (0.2.1, C1 /v1/auth/naver · google)" }
+  - { http: 401, code: VERIFY_FAILED,     app: "「번호가 달라요. 다시 확인해 주세요」, 같은 verifyId로 다시 넣기 (0.2.5, C1 /v1/auth/phone/verify)" }
+  - { http: 401, code: VERIFY_EXPIRED,    app: "「시간이 지났어요. 번호를 다시 받아 주세요」 → /v1/auth/phone/code부터 (0.2.5)" }
+  - { http: 401, code: LOGIN_FAILED,      app: "그 번호의 계정이 없음 → 휴대폰 번호 화면(104)부터 (0.2.5, C1 /v1/auth/phone/login)" }
   - { http: 401, code: REFRESH_INVALID,   app: "로그인 화면부터 다시, 그 사람이 쓰던 방식으로 (C1 /v1/auth/refresh 실패)" }
+  - { http: 403, code: PHONE_VERIFY_REQUIRED, app: "번호 확인 표가 없음 · 만료 · 이미 씀 · 다른 번호 → 휴대폰 번호 화면(104)부터 (0.2.5, C1 /v1/auth/phone/signup · login)" }
   - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent", only_when: "세션이 정말 없음(30분 만료 · end 뒤). DB 전환 · 접속 불가로 못 읽으면 503" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
+  - { http: 409, code: PHONE_TAKEN,       app: "알리지 않고 같은 표로 /v1/auth/phone/login (0.2.5, C1 /v1/auth/phone/signup)" }
   - { http: 413, code: PAYLOAD_TOO_LARGE, app: "다시 보내지 않음, 로그 (본문 256KB 넘음, C1 0.8.0). image가 실린 next(2MB 넘음)만 사진 없이 imageUnavailable: CAPTURE_FAILED로 한 번 다시 (0.2.0)" }
   - { http: 426, code: UPGRADE_REQUIRED,  app: "「새 판으로 업데이트해 주세요」 + 스토어로, 다시 보내지 않음 (0.2.0, compat)" }
   - { http: 429, code: RATE_LIMITED,      app: "「잠시 뒤 다시 해 볼게요」, Retry-After 뒤 다시(없으면 10초)", from: "안내 계정별 한도(R7) · 정문 IP별 한도(R18, 출입증 없는 주소). 정문 429는 본문 · Retry-After가 없을 수 있음" }
+  - { http: 429, code: LOGIN_BLOCKED,     app: "「10분 뒤에 다시 해 주세요」 + 간편 로그인 버튼, Retry-After 뒤 (0.2.5, 인증번호 5번 연달아 틀림 · 아래 phone_code)" }
   - { http: 500, code: SERVER_ERROR,      app: "「잠시 문제가 있어요」, 10초 뒤 다시" }
   - { http: 503, code: SERVER_BUSY,       app: "「잠깐만요」, Retry-After 뒤 같은 requestId로 다시", also: "DB 다중 AZ 전환 30 ~ 60초 동안(R11) — 처음부터 다시 하지 않음" }
+
+# 6-0. (0.2.5 · SIR-004 · SER-020 · TBD-94) 휴대폰 문자 인증번호 (C1 /v1/auth/phone/*, 계정 서비스)
+phone_code:
+  digits: 6
+  expires_ms: 600000              # 10분 (TBD-94)
+  max_wrong: 5                    # 연달아 틀린 횟수 (TBD-94). 맞히면 0
+  block_ms: 600000                # 막는 시간 10분 (TBD-94) → 429 LOGIN_BLOCKED
+  resend_interval_ms: 60000       # [안 · PLT-59] 같은 번호로 다시 받기 간격
+  daily_per_phone: 5              # [안 · PLT-59] 번호별 하루 문자 수, 넘으면 429 RATE_LIMITED
+  verify_token_ttl_ms: null       # 미정(우진님) · 번호 확인 표 남은 시간
+  sms_format: "[도토리] 인증번호 {code}\n{app_hash}"   # 끝줄 = 앱 해시 11자(SMS Retriever가 이 문자를 앱에 넘겨 저절로 채움, 결정 기록 12/16). 「[도토리]」는 스미싱 오해 줄이기
+  app_hash: null                  # 미정 · 앱 파트(송석주). 앱 서명 키로 만든 11자, 개발판 · 출시판이 달라 계정 서비스 설정값으로 둘 다 받음
+  sms_bytes_max: 90               # 단문(SMS) 한 통 안. 위 형식이면 약 36바이트. 업체(솔라피 잠정) 기준 확인 필요
+  stored: "인증번호는 해시로 10분만, 휴대폰 번호 원문은 로그 · 응답에 안 남김(SER-013)"
 
 # 6-1. C3 지도 내려받기 오류 (C1 표에 더해)
 c3_errors:
@@ -193,7 +229,7 @@ sensitive:
   payment_failed_response: { c1_status: ASK, ask: "결제가 안 됐어요. 다시 해 볼까요?", options: [다시 하기, 그만하기], source: RULE }
   # (C2 0.5.0 · C1 0.11.0 · TBD-42) AI가 /pick에서 blocked.reason payment_failed를 보내도 서버는 위 payment_failed_response와 같은 ASK로 바꿈(규칙 · AI 어디서 찾았든 같은 안내)
   # 그 밖의 blocked(sold_out · closed · condition_unmet · out_of_area · unknown) → C1 STOP + SCREEN_BLOCKED + blocked(reason 대문자), 세션 이어짐
-  # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOPPED). 저절로 다시 결제하지 않음
+  # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOP). 저절로 다시 결제하지 않음
   risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때. 다시 next = 보호 화면을 벗어난 게 확인될 때만(C1 STOP 줄, 1.9.15 합의 12/7)
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
   c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림

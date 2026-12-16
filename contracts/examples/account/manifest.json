@@ -98,5 +98,79 @@
     "kind": "request",
     "note": "구글 주소에 카카오 칸 → 400",
     "expect": "schema_fail"
+  },
+  {
+    "file": "ok07-phone-code.request.json",
+    "operationId": "authPhoneCodeRequest",
+    "kind": "request",
+    "note": "(0.13.0) 휴대폰 번호로 인증번호 받기(약관 동의 뒤, 이름 없음)"
+  },
+  {
+    "file": "ok07-phone-code.response.json",
+    "operationId": "authPhoneCodeRequest",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.13.0) 가입한 번호인지 안 알려 줌, 10분 · 60초 뒤 다시 받기"
+  },
+  {
+    "file": "ok08-phone-verify.request.json",
+    "operationId": "authPhoneCodeConfirm",
+    "kind": "request",
+    "note": "(0.13.0) 6자리 확인"
+  },
+  {
+    "file": "ok08-phone-verify.response.json",
+    "operationId": "authPhoneCodeConfirm",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.13.0) 처음 번호 → registered false → signup. 표 남은 시간 300은 예시(값 미정)"
+  },
+  {
+    "file": "ok09-phone-signup.request.json",
+    "operationId": "authPhoneSignup",
+    "kind": "request",
+    "note": "(0.13.0) 번호 · 확인 표만, 이름 · 비밀번호 없음"
+  },
+  {
+    "file": "ok09-phone-signup.response.json",
+    "operationId": "authPhoneSignup",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.13.0) 다른 로그인과 같은 응답 모양, 출입증 15분"
+  },
+  {
+    "file": "fail02-phone-taken.response.json",
+    "operationId": "authPhoneSignup",
+    "kind": "response",
+    "httpStatus": 409,
+    "note": "(0.13.0) 이미 가입한 번호 → 앱은 같은 표로 login"
+  },
+  {
+    "file": "fail03-login-blocked.response.json",
+    "operationId": "authPhoneCodeConfirm",
+    "kind": "response",
+    "httpStatus": 429,
+    "note": "(0.13.0) 5번 연달아 틀림 → 10분 막힘"
+  },
+  {
+    "file": "bad05-phone-code-5digits.request.json",
+    "operationId": "authPhoneCodeConfirm",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "(0.13.0) 인증번호 5자리 → 400"
+  },
+  {
+    "file": "bad06-phone-dash.request.json",
+    "operationId": "authPhoneCodeRequest",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "(0.13.0) 번호에 줄(-) → 400"
+  },
+  {
+    "file": "bad07-signup-with-name.request.json",
+    "operationId": "authPhoneSignup",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "(0.13.0) 이름을 보냄 → 400(이름은 폰에만)"
   }
 ]
