@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.11.0
+  version: 0.12.0
   summary: 간편 로그인 3방식(카카오 · 네이버 · 구글) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -265,6 +265,8 @@ paths:
         - **쓸 때마다 바꿈**: 새 `accessToken`과 함께 **새 `refreshToken`**을 주고, 보낸 옛 `refreshToken`은 바로 못 쓰게 해요(한 번만 씀)
         - 실패(만료 · 이미 씀 · 탈퇴 · 동의 철회) → 401 `REFRESH_INVALID` → 앱은 로그인 화면부터 다시(카카오 · 네이버 · 구글 중 그 사람이 쓰던 방식)
         - **(0.8.0) 다시 보내기 유예**: 응답을 못 받아 **같은 `refreshToken`이 10초(C4 `refresh_reuse_grace`) 안에 다시 오면 방금 준 답을 그대로** 줘요(새 표를 또 만들지 않음). 10초 뒤 옛 표가 다시 오면 도난으로 보고 그 계정의 표를 모두 끊고 401 `REFRESH_INVALID`
+        - **(0.12.0) 앱 기다림 · 다시 보내기**(앱 PR #10 의견 3, 12/16 합의): 이 주소만 응답을 **5초**(C4 `refresh_wait`) 기다리고, 못 받으면 **같은 `refreshToken`으로 1번만** 다시 보내요. 5초 + 1번이라 다시 보낸 요청이 유예 10초 안에 들어와 같은 답을 받아요(다른 API의 기다림 10초 `phone_wait`는 그대로)
+        - (0.12.0) 다시 보낸 뒤에도 네트워크 실패 · 5xx면 **로그인 화면으로 보내지 않고** 지금 규칙대로 안내를 시작해요(다음 401 때 다시 refresh). 로그인 화면은 401 `REFRESH_INVALID`일 때만
         - 기간(출입증 · 새로 받기 표)은 설정값(추천 1시간 · 30일, 미확정)이라 계약엔 `expiresIn`만
         - 계정 서비스는 2개가 떠 있어 어느 쪽이 받아도 같아요: 같은 서명 키로 발급하고, 다시 보내기 유예 기록은 DB에 둬서 두 쪽이 같이 봐요
         - 출입증 없이 열린 주소라 **정문 IP별 요청 한도**(R18) → 429 「잠시 뒤 다시 해 볼게요」, `Retry-After` 뒤(없으면 10초)
@@ -1016,10 +1018,12 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: |
-            (0.8.0) `src: OCR` 칸에만. 이 글자를 담은 **누를 수 있는 칸**의 `idx`(앱이 화면 트리 · 위치로 찾음). 못 찾으면 null.
-            서버는 이 OCR 칸을 고르면 `target.idx`에 `parentIdx`를 줌. 코레일 열차 목록(칸에 접근성 글자 0) 12/4
+            이 글자를 담은 **누를 수 있는 칸**의 `idx`(앱이 화면 트리 · 위치로 찾음). 못 찾으면 null.
+            서버는 이 칸을 고르면 `target.idx`에 `parentIdx`를 줌. (0.8.0) `src: OCR` 칸: 코레일 열차 목록(칸에 접근성 글자 0) 12/4.
+            (0.12.0) **`src: A11Y`이고 `clickable: false`인 글자 칸에도** 보냄(앱 PR #10 의견 2, 12/16 합의). 글자 칸은 그대로 두고 부모 번호만 적음(C3 지도 규칙 0.2.0과 같음).
+            `src: A11Y`이고 `clickable: true`면 null(그 칸을 바로 짚음)
       allOf:
-        - if: { properties: { src: { const: A11Y } } }
+        - if: { properties: { src: { const: A11Y }, clickable: { const: true } }, required: [src, clickable] }
           then: { properties: { parentIdx: { type: 'null' } } }
         - if: { properties: { password: { const: true } }, required: [password] }
           then: { properties: { text: { type: 'null' } } }

@@ -437,7 +437,7 @@
     "operationId": "guideNext",
     "kind": "request",
     "expect": "schema_fail",
-    "note": "틀린 예시: A11Y 칸에 parentIdx → parentIdx는 OCR 칸에만"
+    "note": "틀린 예시: (0.12.0) 누를 수 있는 A11Y 칸(clickable true)에 parentIdx → 그 칸을 바로 짚으니 null"
   },
   {
     "file": "ok20-next-biometric.request.json",
@@ -567,5 +567,18 @@
     "httpStatus": 200,
     "note": "틀린 예시: blocked.message 30자 넘음",
     "expect": "schema_fail"
+  },
+  {
+    "file": "ok28-next-a11y-parent.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.12.0) 누를 수 없는 A11Y 글자 칸이 parentIdx로 부모 버튼을 가리킴(앱 PR #10 의견 2)"
+  },
+  {
+    "file": "ok28-next-a11y-parent.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "글자 칸으로 고르고 target은 parentIdx(버튼). OCR과 같은 규칙"
   }
 ]

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.0
+  version: 0.6.1
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -503,7 +503,7 @@ components:
         checked: { type: [boolean, 'null'], description: '(0.3.0) C1 Element.checked 그대로. 체크 칸이 아니면 없음' }
         scrollable: { type: boolean, description: '(0.3.0) C1 Element.scrollable 그대로' }
         src: { type: string, enum: [A11Y, OCR], description: '(0.3.0) C1 Element.src 그대로' }
-        parent_idx: { type: [integer, 'null'], minimum: 0, description: '(0.3.0) C1 Element.parentIdx 그대로(OCR 칸만). AI는 OCR 칸 idx를 pick해도 되고, 서버가 parent_idx로 바꿔 짚음' }
+        parent_idx: { type: [integer, 'null'], minimum: 0, description: '(0.3.0) C1 Element.parentIdx 그대로. (0.6.1) OCR 칸 + 누를 수 없는 A11Y 글자 칸(C1 0.12.0). AI는 그 칸 idx를 pick해도 되고, 서버가 parent_idx로 바꿔 짚음' }
         rid: { type: [string, 'null'], maxLength: 200, description: '(0.4.0 · ADR-12) C1 Element.rid 그대로' }
         cls: { type: [string, 'null'], maxLength: 100, description: '(0.4.0) C1 Element.cls 그대로' }
         label: { type: string, maxLength: 80, description: '(0.4.0 · AI-04) 학습 캐시에 그 화면 처음 분석이 있으면 서버가 채움(AnalyzeOutput elements[].label). 없으면 칸 없음' }
