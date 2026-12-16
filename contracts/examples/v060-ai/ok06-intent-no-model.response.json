@@ -19,6 +19,7 @@
     "input_tokens": 0,
     "output_tokens": 0,
     "model": "rule-v1",
-    "prompt_version": "ai02-v3.4"
+    "prompt_version": "ai02-v3.4",
+    "llm_latency_ms": null
   }
 }

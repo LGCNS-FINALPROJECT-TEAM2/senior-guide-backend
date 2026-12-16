@@ -146,11 +146,11 @@ class PackageNull(unittest.TestCase):  # S9 (C2 0.6.0)
 
 class MetaLatency(unittest.TestCase):  # S10 (C2 0.6.0)
     def test_model_within_total(self):
-        self.assertEqual(check_meta({"meta": {"latency_ms": 1900, "model_latency_ms": 1600}}), [])
+        self.assertEqual(check_meta({"meta": {"latency_ms": 1900, "llm_latency_ms": 1600}}), [])
         self.assertEqual(check_meta({"meta": {"latency_ms": 5}}), [])
 
     def test_model_over_total_rejected(self):
-        self.assertNotEqual(check_meta({"meta": {"latency_ms": 1000, "model_latency_ms": 1200}}), [])
+        self.assertNotEqual(check_meta({"meta": {"latency_ms": 1000, "llm_latency_ms": 1200}}), [])
 
 
 if __name__ == "__main__":

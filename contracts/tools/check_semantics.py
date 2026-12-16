@@ -21,7 +21,7 @@
      (다른 slot이 실제로 바뀌는 건 막지 않음. 준우님 PR #9 3차 리뷰)
   S9 (0.6.0) goal.package null: 출력은 status clarify + missing에 package일 때만 · 입력은 phase clarifying + asked package일 때만 ·
      pick 입력 goal은 늘 글자 (스키마에도 있지만 서버가 같은 규칙을 코드로 가지도록 여기에도)
-  S10 (0.6.0) meta.model_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
+  S10 (0.6.0) meta.llm_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
 """
 import datetime
 import json
@@ -78,9 +78,9 @@ def check_package_null(q, a):
 def check_meta(a):
     """S10 (0.6.0): 모델 호출 시간은 AI 서비스 전체 처리 시간 안"""
     m = a.get("meta") or {}
-    ml, tl = m.get("model_latency_ms"), m.get("latency_ms")
+    ml, tl = m.get("llm_latency_ms"), m.get("latency_ms")
     if isinstance(ml, int) and isinstance(tl, int) and ml > tl:
-        return [f"S10 meta.model_latency_ms {ml}가 latency_ms {tl}보다 큼"]
+        return [f"S10 meta.llm_latency_ms {ml}가 latency_ms {tl}보다 큼"]
     return []
 
 

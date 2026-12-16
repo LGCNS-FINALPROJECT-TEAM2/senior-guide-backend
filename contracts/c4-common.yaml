@@ -147,9 +147,9 @@ c2_errors:
 # AI 호출 한 번(X-Request-Id 하나)마다 한 줄. 성공 · 실패 모두. 느린 곳이 AI 서비스 안인지 외부 모델인지 나눠 보려고 두 시간을 같이 남김.
 # 어르신 말 · 화면 글자 · 사진은 남기지 않음(8절 screen_text_stored_on_server와 같음). 아직 서버 코드 없음(guide-service AiClient는 빈 경계, 12/16)
 c2_call_log:
-  fields: [trace_id, job_id, request_id, attempt, operation, http_status, error_code, latency_ms, model_latency_ms, input_tokens, output_tokens, model, prompt_version]
+  fields: [trace_id, job_id, request_id, attempt, operation, http_status, error_code, latency_ms, llm_latency_ms, input_tokens, output_tokens, model, prompt_version]
   latency_ms: "C2 meta.latency_ms 그대로 = AI 서비스 전체 처리 시간. meta가 없는 응답(연결 실패 등)이면 null"
-  model_latency_ms: "C2 meta.model_latency_ms 그대로 = 외부 모델 호출 시간. AI 서비스가 안 보냈으면(모델 안 부름) null"
+  llm_latency_ms: "C2 meta.llm_latency_ms 그대로 = 외부 모델 호출 시간. AI 서비스가 안 보냈으면(모델 안 부름) null"
   server_wait_ms: "선택. 서버가 잰 호출 왕복 시간(연결 · 대기 포함). latency_ms와 차이가 망 · 대기 시간"
 
 # 8. 민감 화면 · 개인정보 ---------------------------------------------------------

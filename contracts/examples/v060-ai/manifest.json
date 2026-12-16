@@ -9,7 +9,7 @@
     "file": "ok01-intent-no-values.response.json",
     "operationId": "aiIntent",
     "kind": "response",
-    "note": "slot 모두 선택(0.6.0): 되묻지 않고 바로 ready, slots 빈 객체 · meta에 model_latency_ms",
+    "note": "slot 모두 선택(0.6.0): 되묻지 않고 바로 ready, slots 빈 객체 · meta에 llm_latency_ms",
     "httpStatus": 200,
     "pair": "ok01-intent-no-values.request.json"
   },
@@ -73,7 +73,7 @@
     "file": "ok06-intent-no-model.response.json",
     "operationId": "aiIntent",
     "kind": "response",
-    "note": "외부 모델을 안 부름(결정 모델) → model_latency_ms 칸 없음",
+    "note": "외부 모델을 안 부름(결정 모델) → llm_latency_ms 칸 없음",
     "httpStatus": 200,
     "pair": "ok01-intent-no-values.request.json"
   },
@@ -122,7 +122,7 @@
     "file": "bad06-intent-model-latency-over.response.json",
     "operationId": "aiIntent",
     "kind": "response",
-    "note": "틀림: 모델 호출 시간이 전체 처리 시간보다 큼(S10)",
+    "note": "틀림: LLM 호출 시간이 전체 처리 시간보다 큼(S10)",
     "httpStatus": 200,
     "pair": "ok01-intent-no-values.request.json",
     "expect": "semantic_fail"
@@ -131,7 +131,7 @@
     "file": "bad07-intent-model-latency-negative.response.json",
     "operationId": "aiIntent",
     "kind": "response",
-    "note": "틀림: model_latency_ms 음수",
+    "note": "틀림: llm_latency_ms 음수",
     "httpStatus": 200,
     "expect": "schema_fail"
   }

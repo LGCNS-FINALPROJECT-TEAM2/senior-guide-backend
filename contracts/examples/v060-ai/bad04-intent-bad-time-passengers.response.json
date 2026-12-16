@@ -19,7 +19,7 @@
   "notices": [],
   "meta": {
     "latency_ms": 1900,
-    "model_latency_ms": 1650,
+    "llm_latency_ms": 1650,
     "input_tokens": 2100,
     "output_tokens": 140,
     "model": "claude-haiku-5-5",

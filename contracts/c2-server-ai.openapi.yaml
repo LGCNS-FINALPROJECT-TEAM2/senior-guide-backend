@@ -25,7 +25,7 @@ info:
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0) | 할 일별 slot은 **모두 선택**이에요. 어르신이 말하지 않은 값은 되묻지 않고 비워 둔 채 `ready`가 될 수 있어요(기능 명세 PLT-01 ③ · SFR-016). 값이 있을 때만 형식을 검사해요 |
     | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때만** null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
-    | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.model_latency_ms`(외부 모델 호출 시간, 있을 때)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
+    | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
     ## 시간 (판단 작업 하나 기준)
     | 항목 | 규칙 |
@@ -262,11 +262,11 @@ components:
       description: |
         호출 **1건** 측정값. 모델이 만들지 않고 AI 서비스가 붙임(AI-02 규칙 9).
         모델 호출 전에 거절해 토큰을 안 썼으면 0, 호출 뒤 사용량을 알 수 없으면 null.
-        (0.6.0) 서버는 `latency_ms` · `model_latency_ms`를 호출 기록에 같이 남겨요(위 「서버 호출 기록」)
+        (0.6.0) 서버는 `latency_ms` · `llm_latency_ms`를 호출 기록에 같이 남겨요(위 「서버 호출 기록」)
       required: [latency_ms, input_tokens, output_tokens]
       properties:
         latency_ms: { type: integer, minimum: 0, description: 'AI 서비스 전체 처리 시간. 요청 받은 때부터 돌려줄 때까지(모델 호출 · 검증 · 응답 조립 포함)' }
-        model_latency_ms: { type: integer, minimum: 0, description: '(0.6.0 · 선택) 외부 모델 API 호출에 쓴 시간(ms). 한 호출 안에서 모델을 여러 번 불렀으면 합. 모델을 부르지 않았으면(결정 모델 · 부르기 전 거절) 칸 없음. latency_ms보다 클 수 없음(S10)' }
+        llm_latency_ms: { type: [integer, 'null'], minimum: 0, description: '(0.6.0 · 선택) 외부 LLM API 호출에 쓴 시간(ms). 한 호출 안에서 여러 번 불렀으면 합. LLM을 부르지 않았으면(결정 모델 · 부르기 전 거절) null(칸이 없어도 됨). latency_ms보다 클 수 없음(S10). 이름은 AI 파트 제안(12/16)' }
         input_tokens: { type: [integer, 'null'], minimum: 0 }
         output_tokens: { type: [integer, 'null'], minimum: 0 }
         model: { type: string, description: '쓴 모델 ID (예: claude-haiku-5-5)' }

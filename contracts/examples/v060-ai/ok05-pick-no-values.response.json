@@ -6,7 +6,7 @@
   "confidence": 0.9,
   "meta": {
     "latency_ms": 1200,
-    "model_latency_ms": 1050,
+    "llm_latency_ms": 1050,
     "input_tokens": 1500,
     "output_tokens": 60,
     "model": "claude-haiku-5-5",

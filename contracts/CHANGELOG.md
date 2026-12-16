@@ -5,8 +5,8 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
-| C2 서버 ↔ AI | 0.6.0 | 2026-12-16 | AI 파트 질문 5개(AI-02 v3.4) · 우진님 할 일 8개: ① `book_ticket` slot `departure` · `arrival` · `date` · `time` · `passengers` **모두 선택**(PLT-01 ③ · SFR-016, 값이 있을 때만 형식 검사 S6) ② `goal.package` null은 `clarify` + `missing`에 `package`일 때만(입력은 `clarifying` + `asked: package`일 때만, `/pick`은 늘 글자, 스키마 + S9) ③ `Meta`에 선택 칸 `model_latency_ms`(외부 모델 호출 시간, S10 ≤ `latency_ms`) ④ `unresolved`는 필수 그대로, 「지금은 늘 `[]`」 설명 ⑤ 서버 호출 기록에 `latency_ms` · `model_latency_ms` 같이 남기는 규칙. ⚠ 뜻 변경: ready 필수 칸 없어짐(서버가 받는 범위가 넓어짐, 깨짐 없음). 아래 「C2 0.6.0 · C4 0.2.3」 | 김우석 | 박준우 (대기) |
-| C4 공통 | 0.2.3 | 2026-12-16 | 새 `c2_call_log`(7-1절): 서버의 C2 호출 기록 칸 목록 · `latency_ms` · `model_latency_ms` 뜻 · 말 · 화면 글자 안 남김. 머리말 판 번호 고침(0.2.1 → 0.2.3) | 김우석 | 박준우 · 김우진 (대기) |
+| C2 서버 ↔ AI | 0.6.0 | 2026-12-16 | AI 파트 질문 5개(AI-02 v3.4) · 우진님 할 일 8개: ① `book_ticket` slot `departure` · `arrival` · `date` · `time` · `passengers` **모두 선택**(PLT-01 ③ · SFR-016, 값이 있을 때만 형식 검사 S6) ② `goal.package` null은 `clarify` + `missing`에 `package`일 때만(입력은 `clarifying` + `asked: package`일 때만, `/pick`은 늘 글자, 스키마 + S9) ③ `Meta`에 선택 칸 `llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null, 이름은 AI 파트 제안, S10 ≤ `latency_ms`) ④ `unresolved`는 필수 그대로, 「지금은 늘 `[]`」 설명 ⑤ 서버 호출 기록에 `latency_ms` · `llm_latency_ms` 같이 남기는 규칙. ⚠ 뜻 변경: ready 필수 칸 없어짐(서버가 받는 범위가 넓어짐, 깨짐 없음). 아래 「C2 0.6.0 · C4 0.2.3」 | 김우석 | 박준우 (대기) |
+| C4 공통 | 0.2.3 | 2026-12-16 | 새 `c2_call_log`(7-1절): 서버의 C2 호출 기록 칸 목록 · `latency_ms` · `llm_latency_ms` 뜻 · 말 · 화면 글자 안 남김. 머리말 판 번호 고침(0.2.1 → 0.2.3) | 김우석 | 박준우 · 김우진 (대기) |
 | C2 서버 ↔ AI | 0.5.0 | 2026-12-10 | AI 파트 수정 요청(TBD-42 · SFR-052): `PickOutput`에 선택 칸 `blocked: { reason, message }`(대상 앱이 막은 화면) · 있으면 `action: UNKNOWN` · reason 6개 [안] · message 30자. 깨짐 없음. 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.11.0 | 2026-12-10 | 새 reason `SCREEN_BLOCKED`(STOP, 세션 유지) + 선택 칸 `blocked`. 결제 실패는 기존 `ASK` 그대로. 깨짐 없음(앱은 모르는 reason도 받을 수 있어야 함). 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 송석주 (대기) |
 | C4 공통 | 0.2.2 | 2026-12-10 | `reason` + `SCREEN_BLOCKED` · 결제 실패 규칙에 「AI의 `payment_failed`도 같은 ASK」 한 줄 | 김우석 | 송석주 · 박준우 (대기) |
@@ -41,13 +41,13 @@
 |---|---|---|
 | O1 | `book_ticket` slot 다섯 개 모두 선택. 칸 없음 · null = 말하지 않음, 값이 있을 때만 형식(날짜 YYYY-MM-DD · 시간 HH:MM · 인원 1 이상 정수 · 출발 · 도착 빈 글자 아님) | 기능 명세 PLT-01 ③ · SFR-016 「말하지 않은 값은 되묻지 않음」. 값은 대상 앱 화면에서 어르신이 고름. 안 고른 것: 출발 · 도착만 필수(SFR-016과 다름) |
 | O2 | `goal.package` 조건부 null: 출력 `clarify` + `missing`에 `package` · 입력 `clarifying` + `asked: package`. `/pick` 입력은 늘 글자 | 앱을 모르면 되물어야 하는데 0.5.0은 package 글자 필수라 넣을 값이 없었음. 안 고른 것: goal 전체 null(task · 들은 slot을 잃음) |
-| O3 | `Meta.model_latency_ms` 선택 칸, `latency_ms`는 AI 서비스 전체 그대로 | 느린 곳이 외부 모델인지 AI 서비스 안(검증 · 조립)인지 나눠 보려고. 모델을 안 부르면 칸 없음 |
+| O3 | `Meta.llm_latency_ms` 선택 칸(정수 또는 null), `latency_ms`는 AI 서비스 전체 그대로 | 느린 곳이 외부 LLM인지 AI 서비스 안(검증 · 조립)인지 나눠 보려고. LLM을 안 부르면 null. 이름 · null은 준우님 AI 서비스 구현(12/16 #앱)과 같게, 처음 안 `model_latency_ms`에서 바꿈 |
 | O4 | `unresolved`는 필수 그대로 + 「지금은 늘 `[]`」 | 칸을 빼면 깨지는 변경. AI-02 v3.4에서 채우는 경우가 아직 없음 |
 | O5 | 서버 호출 기록 규칙(C2 공통 규칙 · C4 `c2_call_log`) | 서버 호출 기록 코드가 아직 없음(main의 `guide-service` `AiClient`는 빈 경계). 규칙만 먼저 |
 
 - **검사**: `check_semantics.py` S6 바꿈(ready 필수 칸 검사 지움) · 새 S9(package null 조건) · S10(모델 시간 ≤ 전체). 단위 시험 28개(9개 더함)
 - **확인 필요**: 앱을 되묻는 중 범위 밖 말이 오면 S3(입력 goal 그대로)과 O2(`out_of_scope`에서 null 막음)가 부딪힘. AI 파트와 정할 것
-- **예시**: `examples/v060-ai/` 18개: ok01 값 없음 ready · ok02 날짜만 · ok03 앱 모름 clarify · ok04 앱 대답 · ok05 값 없는 pick · ok06 모델 안 부름 / bad01 ready + package null · bad02 clarify인데 missing에 package 없음 · bad03 날짜 형식 · bad04 시간 · 인원 형식 · bad05 pick package null · bad06 모델 시간 > 전체 · bad07 모델 시간 음수
+- **예시**: `examples/v060-ai/` 18개: ok01 값 없음 ready · ok02 날짜만 · ok03 앱 모름 clarify · ok04 앱 대답 · ok05 값 없는 pick · ok06 모델 안 부름 / bad01 ready + package null · bad02 clarify인데 missing에 package 없음 · bad03 날짜 형식 · bad04 시간 · 인원 형식 · bad05 pick package null · bad06 LLM 시간 > 전체 · bad07 LLM 시간 음수
 
 ## C2 0.5.0 · C1 0.11.0: 바뀐 점 (12/10, 막힌 화면 · TBD-42 · SFR-052)
 근거 = AI 파트 C2 수정 요청(12/10): 품절 · 마감 · 결제 실패 같은 막힘은 어르신이 말하지 않아도 화면에서 생기고, 그 화면을 보는 건 `/pick`. `/intent`의 `out_of_scope`는 「이번 말만 건너뜀」이라 뜻이 안 맞음.
