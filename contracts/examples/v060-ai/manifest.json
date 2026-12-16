@@ -1,0 +1,138 @@
+[
+  {
+    "file": "ok01-intent-no-values.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "값을 하나도 말하지 않은 기차표 요청"
+  },
+  {
+    "file": "ok01-intent-no-values.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "slot 모두 선택(0.6.0): 되묻지 않고 바로 ready, slots 빈 객체 · meta에 model_latency_ms",
+    "httpStatus": 200,
+    "pair": "ok01-intent-no-values.request.json"
+  },
+  {
+    "file": "ok02-intent-date-only.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "날짜만 말함"
+  },
+  {
+    "file": "ok02-intent-date-only.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "출발 · 도착을 되묻지 않고 ready(0.5.0까지는 S6 실패)",
+    "httpStatus": 200,
+    "pair": "ok02-intent-date-only.request.json"
+  },
+  {
+    "file": "ok03-intent-unknown-app.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "어느 앱인지 모르는 말"
+  },
+  {
+    "file": "ok03-intent-unknown-app.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "package null + clarify + missing에 package (0.6.0)",
+    "httpStatus": 200,
+    "pair": "ok03-intent-unknown-app.request.json"
+  },
+  {
+    "file": "ok04-intent-app-answer.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "앱을 되묻던 goal(package null)이 clarifying + asked package로 다시 들어옴"
+  },
+  {
+    "file": "ok04-intent-app-answer.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "앱이 정해져 ready. package · task는 changes에 안 적음",
+    "httpStatus": 200,
+    "pair": "ok04-intent-app-answer.request.json"
+  },
+  {
+    "file": "ok05-pick-no-values.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "slot이 빈 goal로 칸 고르기"
+  },
+  {
+    "file": "ok05-pick-no-values.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "note": "값이 없어도 첫 버튼은 고름",
+    "httpStatus": 200,
+    "pair": "ok05-pick-no-values.request.json"
+  },
+  {
+    "file": "ok06-intent-no-model.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "외부 모델을 안 부름(결정 모델) → model_latency_ms 칸 없음",
+    "httpStatus": 200,
+    "pair": "ok01-intent-no-values.request.json"
+  },
+  {
+    "file": "bad01-intent-ready-package-null.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: ready인데 package null",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad02-intent-clarify-package-not-missing.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: package null인데 missing에 package 없음",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad03-intent-bad-date.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: date가 YYYY-MM-DD가 아님(값이 있으면 형식 검사)",
+    "httpStatus": 200,
+    "pair": "ok02-intent-date-only.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad04-intent-bad-time-passengers.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: time이 HH:MM이 아님 · passengers 0",
+    "httpStatus": 200,
+    "pair": "ok01-intent-no-values.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad05-pick-package-null.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "틀림: pick 입력 goal.package null",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad06-intent-model-latency-over.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: 모델 호출 시간이 전체 처리 시간보다 큼(S10)",
+    "httpStatus": 200,
+    "pair": "ok01-intent-no-values.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad07-intent-model-latency-negative.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: model_latency_ms 음수",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  }
+]

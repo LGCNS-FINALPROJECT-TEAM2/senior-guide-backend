@@ -1,0 +1,24 @@
+{
+  "kind": "new",
+  "status": "ready",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {}
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "confirm": "코레일톡에서 기차표 예매를 도와드릴게요. 시작할까요?",
+  "out_of_scope": null,
+  "notices": [],
+  "meta": {
+    "latency_ms": 40,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "model": "rule-v1",
+    "prompt_version": "ai02-v3.4"
+  }
+}

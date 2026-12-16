@@ -7,17 +7,21 @@
 - 서버(Spring) 의미 검사 · AI 서비스 자체 검사와 **같은 규칙**이에요. 규칙을 바꾸면 세 곳 다
 - 필요: 표준 라이브러리만
 
-규칙 (AI-02 v1.0 + C2 0.2.0)
+규칙 (AI-02 v1.0 + C2 0.2.0 ~ 0.6.0)
   S1 clarify면 clarify.about은 missing 안에
   S2 kind add · modify는 phase guiding에서만, cancel은 clarifying · guiding에서만
   S3 out_of_scope: idle이면 goal null, clarifying · guiding이면 goal = 입력 goal 그대로
   S4 입력 goal이 null이면 changes는 []
   S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음
      같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
-  S6 book_ticket 칸 타입: date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 · ready면 departure · arrival · date 필수
+  S6 book_ticket 칸 타입: 값이 있을 때만(칸 없음 · null은 통과) date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 ·
+     departure · arrival 글자. (0.6.0) 모든 칸 선택 — ready여도 필수 칸 없음(PLT-01 ③ · SFR-016 말하지 않은 값은 되묻지 않음)
   S7 pick TAP이면 pick은 candidates[].idx 중 하나
   S8 새 값 없는 modify + clarify: 되묻는 slot(missing에 있고 입력 goal에 있던 slot)은 값 그대로 · 그 slot 변경 없음
      (다른 slot이 실제로 바뀌는 건 막지 않음. 준우님 PR #9 3차 리뷰)
+  S9 (0.6.0) goal.package null: 출력은 status clarify + missing에 package일 때만 · 입력은 phase clarifying + asked package일 때만 ·
+     pick 입력 goal은 늘 글자 (스키마에도 있지만 서버가 같은 규칙을 코드로 가지도록 여기에도)
+  S10 (0.6.0) meta.model_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
 """
 import datetime
 import json
@@ -26,33 +30,58 @@ import re
 import sys
 from collections import Counter
 
-BOOK_REQUIRED = ("departure", "arrival", "date")
+def _has(s, k):
+    """값이 있는 칸만 검사 (0.6.0: 모든 slot 선택, 칸 없음 · null = 말하지 않음)"""
+    return s.get(k) is not None
 
 
-def check_goal_types(goal, where, ready=False):
+def check_goal_types(goal, where):
     probs = []
     if not isinstance(goal, dict) or goal.get("task") != "book_ticket":
         return probs
     s = goal.get("slots") or {}
-    if "date" in s:
+    if _has(s, "date"):
         try:
             datetime.date.fromisoformat(s["date"])
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s["date"]):
                 raise ValueError
         except (TypeError, ValueError):
             probs.append(f"S6 {where}.slots.date가 YYYY-MM-DD가 아님: {s['date']!r}")
-    if "time" in s and s["time"] is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(s["time"])):
+    if _has(s, "time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(s["time"])):
         probs.append(f"S6 {where}.slots.time이 HH:MM이 아님: {s['time']!r}")
-    if "passengers" in s and not (isinstance(s["passengers"], int) and not isinstance(s["passengers"], bool) and s["passengers"] >= 1):
+    if _has(s, "passengers") and not (isinstance(s["passengers"], int) and not isinstance(s["passengers"], bool) and s["passengers"] >= 1):
         probs.append(f"S6 {where}.slots.passengers가 1 이상 정수가 아님: {s['passengers']!r}")
     for k in ("departure", "arrival"):
-        if k in s and not isinstance(s[k], str):
-            probs.append(f"S6 {where}.slots.{k}가 글자가 아님")
-    if ready:
-        for k in BOOK_REQUIRED:
-            if s.get(k) in (None, ""):
-                probs.append(f"S6 ready인데 필수 칸 {k}가 없음")
+        if _has(s, k) and not (isinstance(s[k], str) and s[k].strip()):
+            probs.append(f"S6 {where}.slots.{k}가 빈 글자 · 글자가 아님 (말하지 않았으면 칸을 빼거나 null)")
     return probs
+
+
+def _package_null(goal):
+    return isinstance(goal, dict) and "package" in goal and goal["package"] is None
+
+
+def check_package_null(q, a):
+    """S9 (0.6.0): 앱을 모를 때만 goal.package null"""
+    probs = []
+    if _package_null(a.get("goal")):
+        if a.get("status") != "clarify" or "package" not in (a.get("missing") or []):
+            probs.append(f"S9 출력 goal.package가 null인데 status {a.get('status')!r} · missing {a.get('missing')} "
+                         "(clarify + missing에 package일 때만)")
+    if _package_null(q.get("goal")):
+        if q.get("phase") != "clarifying" or q.get("asked") != "package":
+            probs.append(f"S9 입력 goal.package가 null인데 phase {q.get('phase')!r} · asked {q.get('asked')!r} "
+                         "(clarifying + asked package일 때만)")
+    return probs
+
+
+def check_meta(a):
+    """S10 (0.6.0): 모델 호출 시간은 AI 서비스 전체 처리 시간 안"""
+    m = a.get("meta") or {}
+    ml, tl = m.get("model_latency_ms"), m.get("latency_ms")
+    if isinstance(ml, int) and isinstance(tl, int) and ml > tl:
+        return [f"S10 meta.model_latency_ms {ml}가 latency_ms {tl}보다 큼"]
+    return []
 
 
 def _key(v):
@@ -191,9 +220,12 @@ def check_intent(q, a):
                 probs.append(f"S5 changes에 {c.get('slot')}가 있음(slot만 적음)")
     # S6
     probs += check_goal_types(in_goal, "입력 goal")
-    probs += check_goal_types(out_goal, "출력 goal", ready=(status == "ready" and kind != "cancel"))
+    probs += check_goal_types(out_goal, "출력 goal")
     # S8
     probs += check_keep_asked(q, a)
+    # S9 · S10
+    probs += check_package_null(q, a)
+    probs += check_meta(a)
     return probs
 
 
@@ -204,6 +236,10 @@ def check_pick(q, a):
         if a.get("pick") not in idxs:
             probs.append(f"S7 pick {a.get('pick')}이 candidates {sorted(idxs)}에 없음")
     probs += check_goal_types(q.get("goal"), "입력 goal")
+    goal = q.get("goal")
+    if isinstance(goal, dict) and not isinstance(goal.get("package"), str):
+        probs.append("S9 pick 입력 goal.package는 늘 글자 (null 안 됨)")
+    probs += check_meta(a)
     return probs
 
 
