@@ -1,0 +1,6 @@
+{
+  "package": "com.example.new",
+  "category": null,
+  "support": "CHECKING",
+  "retry_after_ms": 60000
+}

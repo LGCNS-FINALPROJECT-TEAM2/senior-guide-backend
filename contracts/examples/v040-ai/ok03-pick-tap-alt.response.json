@@ -1,0 +1,16 @@
+{
+  "action": "TAP",
+  "pick": 1,
+  "scroll": null,
+  "say": "'창측'을 누르세요",
+  "confidence": 0.6,
+  "expect_next": null,
+  "alt_pick": 2,
+  "meta": {
+    "latency_ms": 2300,
+    "input_tokens": 1000,
+    "output_tokens": 55,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai05-v0.1"
+  }
+}

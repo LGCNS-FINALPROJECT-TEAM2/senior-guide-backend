@@ -1,0 +1,12 @@
+{
+  "requestId": "6f0d2c1e-0020",
+  "snapshotId": "snap_0020",
+  "status": "ASK",
+  "say": "어떤 자리로 할까요?",
+  "source": "AI",
+  "confidence": 0.8,
+  "timing": {
+    "serverMs": 2000,
+    "aiMs": 1800
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0027",
+  "utteranceId": "utt_0027",
+  "status": "ASK",
+  "ask": {
+    "type": "QUESTION",
+    "text": "어떻게 바꿀까요? 날짜 · 가는 곳 · 사람 수를 말씀해 주세요"
+  },
+  "goal": {
+    "package": "com.korail.talk",
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "say": "어떻게 바꿀까요?"
+}

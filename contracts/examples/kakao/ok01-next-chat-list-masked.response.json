@@ -1,0 +1,17 @@
+{
+  "requestId": "k0000000-0001",
+  "snapshotId": "snap_k001",
+  "status": "GUIDE",
+  "target": {
+    "idx": 5,
+    "text": "더보기 탭"
+  },
+  "say": "오른쪽 아래 '더보기'를 누르세요",
+  "sub": "송금은 더보기에 있어요",
+  "source": "MAP",
+  "confidence": 1,
+  "timing": {
+    "serverMs": 60,
+    "aiMs": 0
+  }
+}

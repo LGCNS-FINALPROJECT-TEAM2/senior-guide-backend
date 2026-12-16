@@ -1,0 +1,12 @@
+{
+  "text": "늘 가던 대로 대전 가는 기차표",
+  "today": "2026-12-07",
+  "phase": "idle",
+  "goal": null,
+  "asked": null,
+  "step": null,
+  "external_ai": true,
+  "user_context": {
+    "note": "모양 미정(ADR-19) — 예시는 빈 칸 하나"
+  }
+}

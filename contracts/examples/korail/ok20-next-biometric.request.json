@@ -1,0 +1,85 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0022",
+  "snapshotId": "snap_0022",
+  "app": {
+    "package": "com.samsung.android.biometrics.app.setting",
+    "versionName": "15.0",
+    "versionCode": 150000
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "카카오페이",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          497,
+          1274,
+          667,
+          1329
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 1,
+        "text": "생체 정보로 인증해주세요",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          314,
+          1370,
+          765,
+          1433
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 2,
+        "text": "지문을 입력하세요.",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          118,
+          1433,
+          962,
+          1488
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 3,
+        "text": "취소",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          159,
+          1533,
+          921,
+          1634
+        ],
+        "src": "A11Y"
+      }
+    ]
+  },
+  "stuck": "NONE"
+}

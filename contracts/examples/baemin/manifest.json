@@ -1,0 +1,41 @@
+[
+  {
+    "file": "ok01-next-ask-sauce.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 메뉴 옵션 — 소스 필수인데 안 고름, 「담기」는 회색(12/4 실측, 우리 시험 앱 접근성으로 읽힘)"
+  },
+  {
+    "file": "ok01-next-ask-sauce.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "next에서 되묻기(ASK + ask). 대답은 intent로"
+  },
+  {
+    "file": "ok02-next-add.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "어르신이 「마요네즈」(intent로 slot 채움) 고른 뒤 — 「담기」 켜짐"
+  },
+  {
+    "file": "ok02-next-add.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "「담기」(접근성 칸)를 target으로"
+  },
+  {
+    "file": "ok03-next-remove-confirm.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 「하나 빼 줘」인데 수량 1 — 같은 자리 버튼이 「삭제」 12/4 실측"
+  },
+  {
+    "file": "ok03-next-remove-confirm.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "CONFIRM REMOVE(확인 창 없이 지워지니 먼저 물음)"
+  }
+]
