@@ -5,12 +5,12 @@
   "reason": "CONFIRM_CHANGED",
   "target": {
     "idx": 4,
-    "text": "57,200원 결제"
+    "text": "예매"
   },
   "confirm": {
     "confirmId": "cf_0003",
-    "kind": "PAY",
-    "say": "금액이 바뀌었어요. 57,200원 결제 버튼이에요. 누를까요?",
+    "kind": "BOOK",
+    "say": "금액이 바뀌었어요. 57,200원 예매 버튼이에요. 누르면 결제 화면이고, 거기서는 직접 해 주세요. 누를까요?",
     "amount": "57,200원",
     "expiresInMs": 120000
   },

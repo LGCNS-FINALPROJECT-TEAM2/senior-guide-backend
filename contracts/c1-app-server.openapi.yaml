@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.13.0
+  version: 0.14.0
   summary: 로그인 4방식(카카오 · 네이버 · 구글 간편 로그인 · 휴대폰 문자 인증 가입) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -30,19 +30,19 @@ info:
     | 모르는 값 | (0.9.0) 앱은 모르는 `status` · `reason` 값을 받으면 「잠시 문제가 있어요」로 처리하고 멈추지 않아요(값을 더해도 옛 앱이 깨지지 않게, C4 `compat`) |
     | 추적 | 모든 응답 헤더 `X-Trace-Id`. 오류 본문에도 `traceId` |
     | AI 문제 | AI가 늦거나 틀려도 **HTTP 200** + `status` + `reason`. 앱은 `status` 하나만 보면 돼요 |
-    | 개인정보 | 소리 · 화면 사진(단 (0.9.0) 서버가 `NEED_IMAGE`로 달라고 한 처음 보는 화면만, 폰에서 가린 뒤 · 외부 AI 동의와 `SCREEN_IMAGE` 설정이 켜졌을 때만) · **비밀번호 · 카드 번호 · 인증번호 칸 글자**는 보내지 않음(`text: null`). **로그인 · 결제 화면의 입력 칸**(아이디 · 이름 · 전화번호 등)은 값 대신 `filled: true/false`만(C4 `login_payment_input_fields: filled_only`). 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음. **(0.8.0) 남의 대화 · 리뷰 글은 `[대화 N자]` · `[리뷰 N자]`, 목록에 없는 앱도 60자 넘는 글은 앞 20자만, 「잔액」 금액은 `[잔액]`**(C4 `others_text_masked` · `long_text_cap` · `balance_masked`). 받는 사람 · 친구 이름은 보내지만 서버는 화면 글자를 저장 · 로그에 남기지 않음(C4 `names` · `screen_text_stored_on_server`) |
+    | 개인정보 | 소리 · 화면 사진(단 (0.9.0) 서버가 `NEED_IMAGE`로 달라고 한 처음 보는 화면만, 폰에서 가린 뒤 · 외부 AI 동의와 `SCREEN_IMAGE` 설정이 켜졌을 때만) · **비밀번호 · 카드 번호 · 인증번호 칸 글자**는 보내지 않음(`text: null`). **로그인 · 결제 화면의 입력 칸**(아이디 · 이름 · 전화번호 등)은 값 대신 `filled: true/false`만(C4 `login_payment_input_fields: filled_only`). 숫자 정보는 폰에서 `[가림]`. 서버는 `bounds`(좌표)를 저장 · 로그에 남기지 않음. **(0.8.0) 남의 대화 · 리뷰 글은 `[대화 N자]` · `[리뷰 N자]`, 목록에 없는 앱도 60자 넘는 글은 앞 20자만, 「잔액」 금액은 `[잔액]`**(C4 `others_text_masked` · `long_text_cap` · `balance_masked`). (0.14.0) 화면 속 사람 · 친구 이름은 **송금 안내에서만** 보내고 그 밖엔 폰이 `[이름]`으로 가림(C4 `names`). 서버는 화면 글자를 저장 · 로그에 남기지 않음(C4 `screen_text_stored_on_server`). **(0.14.0) 결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면은 보내지 않음**(아래 「민감 화면」) |
 
     ## 결과 상태 `status`
     | 값 | 앱이 할 일 |
     |---|---|
     | `GUIDE` | **`next`의 GUIDE**: `target`(누를 칸) 또는 `scroll`(넘기기) 중 **정확히 하나**가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기기(`scroll.mode` `AUTO` = 도토리가 천천히 밀어 찾음 · 어르신이 만지면 바로 멈춤, `USER` = 「아래로 밀어 주세요」만, 0.9.0)를 하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」). **`intent`의 GUIDE**: 안내 중 안내 밖 말에만 오는 「이어 가기」 신호 — `target` · `scroll` 없이 `notices`만 옴 → 알림을 읽고 지금 화면으로 `next` |
-    | `CONFIRM` | (`next`에서만) **확인 뒤 짚기.** `target`은 짚을 칸이지만 **아직 강조하지 않음.** `confirm.say`(예: 「28,600원 결제 버튼이에요. 누를까요?」)를 읽고 「네 / 아니요」를 받아 **지금 화면을 다시 읽어** `next`(새 `snapshotId` · 새 `requestId` + `confirmation`)로 보냄 |
+    | `CONFIRM` | (`next`에서만) **확인 뒤 짚기.** `target`은 짚을 칸이지만 **아직 강조하지 않음.** `confirm.say`(예: 「28,600원 예매 버튼이에요. 누르면 결제 화면이고, 거기서는 직접 해 주세요. 누를까요?」)를 읽고 「네 / 아니요」를 받아 **지금 화면을 다시 읽어** `next`(새 `snapshotId` · 새 `requestId` + `confirmation`)로 보냄 |
     | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄(`intent` · `next` 둘 다, `next`의 `ask`는 0.8.0). 시작 전 「맞으세요?」(`ask.type: CONFIRM`)에 **「아니요」(BUTTON `NO`)면 `ASK` QUESTION 「어떻게 바꿀까요?」**(같은 세션 · AI 안 부름, 0.8.0). `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶(`intent` · `next` 둘 다). `next`에서는 **목표 앱으로 돌아가기**(0.8.0, 아래 「다른 앱이 앞에 있을 때」): 이미 떠 있는 앱을 앞으로 가져오기(처음부터 다시 열지 않음) |
     | `PICK_BY_USER` | 강조 없이 「직접 골라 주세요」. `reason`이 `AI_RETRY_EXHAUSTED`면 [다시 해 볼게요] 버튼도 보여 줌. (0.9.0) **`choices`(두 곳)가 오면 두 곳을 같이 강조하고 「둘 중 어느 거예요?」** · `AI_LIMIT`이면 오늘 AI 한도를 넘어 직접 고르기 |
     | `NEED_IMAGE` | (0.9.0, `next`에서만) **처음 보는 화면이라 사진이 한 번 필요.** 보낼 수 있으면 지금 화면을 찍어 가린 뒤 **같은 `snapshotId` · 새 `requestId`**로 `image`를 붙여 `next`를 다시. 못 보내면(동의 없음 · 설정 끔 · 결제 · 인증 화면 · 캡처 막힘 · 실패) 같은 방법으로 `imageUnavailable`을 붙여 다시. `target` · `scroll` 없음 |
     | `WAIT` | 「잠깐만요」. **`retryAfterMs` 뒤 같은 것을 다시 물음** — `next`는 같은 `snapshotId` + `stuck: WAITING`, `intent`는 같은 `utteranceId` + `stuck: WAITING`(둘 다 새 `requestId`). 화면이 바뀌면 바로 새 `next` |
-    | `STOP` | 강조 멈춤. `reason`이 `RISK_SCREEN`(**글자를 못 읽는 보안 화면만**: 보안 키패드 · 캡처 막힌 화면) · `USER_DECLINED`(확인에 「아니요」)면 **세션은 이어짐**. 다시 `next`를 보내는 때: `USER_DECLINED` = 화면이 바뀌면 / **`RISK_SCREEN` = 세션이 살아 있고 보호 화면을 벗어난 게 확인될 때만**(새로 읽은 화면이 보안 키패드 · 캡처 막힌 화면이 아님). 「다 했어요」나 화면 바뀜은 그 확인을 시작하는 신호일 뿐이고, 확인이 안 되면 기다림(앱 `WAITING_AUTH`, 1.9.15 합의 12/7). `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`). (0.11.0) `SCREEN_BLOCKED`(대상 앱이 진행을 막은 화면: 품절 · 마감 등)면 `blocked.message`를 읽어 주고 **세션은 이어짐** — 화면이 바뀌면 다시 `next`(아래 「막힌 화면」) |
+    | `STOP` | 강조 멈춤. (0.14.0) `reason`이 `SENSITIVE_SCREEN`(결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면)이면 `say`를 읽고 **세션은 이어짐** — 어르신이 직접 마칠 때까지 `next`를 보내지 않고 기다렸다가 일반 화면이 나오면 다시 `next`(아래 「민감 화면」). `reason`이 `RISK_SCREEN`(**글자를 못 읽는 보안 화면만**: 보안 키패드 · 캡처 막힌 화면) · `USER_DECLINED`(확인에 「아니요」)면 **세션은 이어짐**. 다시 `next`를 보내는 때: `USER_DECLINED` = 화면이 바뀌면 / **`RISK_SCREEN` = 세션이 살아 있고 보호 화면을 벗어난 게 확인될 때만**(새로 읽은 화면이 보안 키패드 · 캡처 막힌 화면이 아님). 「다 했어요」나 화면 바뀜은 그 확인을 시작하는 신호일 뿐이고, 확인이 안 되면 기다림(앱 `WAITING_AUTH`, 1.9.15 합의 12/7). `OUT_OF_SCOPE`(안내를 시작하기 전에만 옴)면 안내 끝 → `end`(`OUT_OF_SCOPE`). (0.11.0) `SCREEN_BLOCKED`(대상 앱이 진행을 막은 화면: 품절 · 마감 등)면 `blocked.message`를 읽어 주고 **세션은 이어짐** — 화면이 바뀌면 다시 `next`(아래 「막힌 화면」) |
     | `DONE` | 「다 됐어요」 표시 → `end`(`COMPLETED` 또는 `USER_STOP`) |
 
     **`notices`(알림)**: `intent` 응답에 올 수 있어요. 이번 말 중 **처리하지 않은 부분**(예: 「글자 크기 키워 줘」는 폰 설정이라 못 도움 · 여러 일을 한 번에 말해 하나만 먼저 함)을 `text` 그대로 읽어 주고, **하던 안내는 그대로 이어가요.** `status`를 바꾸지 않아요.
@@ -70,8 +70,7 @@ info:
     `next` 요청의 `app.package`가 목표 앱(`goal.package`)과 다를 때 서버가 정해요. 앱은 package가 바뀌어도 평소처럼 `next`를 불러요(폰 지도는 목표 앱에서만 씀)
     | 앞에 있는 앱 | 응답 | 예 |
     |---|---|---|
-    | 거쳐 가는 앱(C4 `handoff_packages`) | 평소처럼 판단 · 짚기 단계(`CONFIRM` 등) | 코레일 → 카카오페이 결제 웹(`com.kakao.talk`) 「동의하고 21,600원 결제하기」 = `CONFIRM PAY` |
-    | 지문 · 생체 인증 창 | `GUIDE` + `tapPolicy: SELF_INPUT`, `target` = 안내 글자(「지문을 입력하세요」), `say` 「손가락을 센서에 대 주세요」 | 삼성 지문 창(입력 칸 없음 · 「취소」만) |
+    | 거쳐 가는 결제 · 송금 · 인증 앱(C4 `handoff_packages` = `wait_screens.packages`) | (0.14.0) `STOP` + `SENSITIVE_SCREEN`(폰이 먼저 알아보면 아예 안 보냄) | 코레일 → 카카오페이 결제 웹(`com.kakao.talk`) · 삼성 지문 창 |
     | 거쳐 가는 앱이 「돌아가 주세요」(C4 `return_phrases`) | `OPEN_APP` + `app.package` = 목표 앱, `source: RULE`(AI 안 부름) | 카카오페이 「주문 화면으로 돌아가주세요」 |
     | 그 밖의 앱(알림 · 홈 · 다른 앱) | 위와 같음(`OPEN_APP` 목표 앱) | 안내 중 카톡 알림을 누름 |
     - **뒤로 가기는 짚지 않아요**: 카카오페이 「돌아가 주세요」 화면에서 뒤로 가기 → 결제가 안 끝남(12/4 실측)
@@ -96,18 +95,26 @@ info:
     | 아직 목표 없음 | `STOP` + `OUT_OF_SCOPE` | 「그건 도와드리기 어려워요」 → `end` |
     | 되묻는 중 | `ASK`(같은 질문 다시) + `notices` | 알림을 읽고 같은 질문을 다시 |
     | 안내 중 | `GUIDE`(`target` 없음) + `notices` | 알림을 읽고 **지금 화면으로 `next`**(하던 안내 이어 감) |
-    | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 짚기 단계(`CONFIRM` → 「네」 → `GUIDE`)라 다른 일 | — |
+    | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 「민감 화면」(기다림)이라 다른 일 | — |
 
-    **코레일 기준**: 「예매」 버튼 · 「28,600원 결제」 버튼 · 결제 동의 체크 · 로그인 버튼 = `CONFIRM` → 「네」 → `GUIDE`(`tapPolicy: CONFIRM_THEN_GUIDE`) / 비밀번호 · 카드 번호 · 인증번호 칸 = `GUIDE`(`tapPolicy: SELF_INPUT`, 칸만 짚고 앱이 자동완성 · 지문) / 글자를 못 읽는 보안 화면만 `STOP` + `RISK_SCREEN`(세션 유지) → **결제 완료 화면 = `DONE`**.
+    **코레일 기준(0.14.0)**: 결제 화면으로 들어가는 「예매」 버튼 = `CONFIRM`(BOOK, 금액 + 「다음 화면은 직접 해 주세요」) → 「네」 → `GUIDE`(`tapPolicy: CONFIRM_THEN_GUIDE`) / 로그인 화면으로 가는 버튼 = `GUIDE` + 「다음 화면은 직접 해 주세요」 / 로그인 · 결제 · 카카오페이 · 지문 화면 = `STOP` + `SENSITIVE_SCREEN`(폰이 먼저 알아보면 안 보냄) → 어르신이 마치고 **결제 완료 화면 = `DONE`**. 0.13.0까지의 결제 버튼 · 결제 동의 체크 · 로그인 버튼 `CONFIRM`과 비밀번호 칸 `SELF_INPUT`은 없앰(12/15 팀 결정 SFR-037).
+
+    ## 민감 화면 (0.14.0 · C4 `sensitive.wait_screens` · 12/15 팀 결정 SFR-037)
+    결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면 **안**은 짚지 않고 기다려요. 누르고 넣는 건 모두 어르신이 직접.
+    1. **들어가기 직전 알림**: 그 화면으로 가는 버튼을 짚을 때 알림 — 돈이 걸린 버튼(예매 · 주문 · 결제하기 · 송금)은 `CONFIRM`의 `confirm.say` 끝에, 로그인 · 인증으로 가는 버튼은 `GUIDE`의 `say` · `sub`에 「다음 화면은 직접 해 주세요」
+    2. **알아보기**: 폰이 C4 `wait_screens.detect`로 먼저 알아봐요. 알아보면 **`next`를 보내지 않음**(화면 글자 · 사진을 안 보냄). 폰이 놓쳐 보냈으면 서버가 같은 규칙으로 `STOP` + `SENSITIVE_SCREEN` + `sensitiveKind`(AI 안 부름, `source: RULE`)
+    3. **기다림**: 앱은 「직접 마치시면 이어서 도와드릴게요」를 띄워 두고, 화면이 바뀔 때마다 폰 안에서만 다시 봐요
+    4. **이어 감**: 민감 화면이 아닌 화면이 나오면 그 화면으로 `next`. 결제 완료 = `DONE`, 결제 실패 창 = 위 「결제 실패」 `ASK`, 다른 앱 = `OPEN_APP`
+    - 세션 만료(30분)가 지나 돌아오면 `next`에 `goal`을 실어 이어 감(위 「세션 만료」)
 
     ## 짚기 단계 (서버, 모든 답에 똑같이)
     서버는 누를 칸을 **어디서 찾았든(`source` `MAP` 공용 지도 · `AI` · `RULE`) 똑같이 짚기 단계 검사**를 거친 뒤에만 답해요. 지도에서 찾았다고 건너뛰지 않아요. 기준은 C4 `sensitive.tap_policy`.
     | C4 `tap_policy` | 칸 | C1 응답 |
     |---|---|---|
     | `guide` | 일반 버튼 | `GUIDE` + `tapPolicy: GUIDE` |
-    | `confirm_then_guide` | 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크 · 송금 · 로그인 · 되돌릴 수 없는 삭제(0.8.0) 버튼 | 먼저 `CONFIRM`(`confirm.kind` = `PAY` · `ORDER` · `BOOK` · `AGREE` · `TRANSFER` · `LOGIN`) → 「네」 + 같은 화면이면 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` |
-    | `self_input` | 비밀번호 · 카드 번호 · 인증번호 칸 · 지문 · 생체 인증 창(0.8.0) | `GUIDE` + `tapPolicy: SELF_INPUT`: 칸만 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문을 띄움. 지문 창은 안내 글자를 짚고 「손가락을 센서에 대 주세요」. 값은 읽지도 보내지도 않음 |
-    | `stop` | 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면) | `STOP` + `RISK_SCREEN`(세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`) |
+    | `confirm_then_guide` | (0.14.0) 민감 화면 **밖의** 결제 화면 · 송금 화면으로 들어가는 버튼(예매 · 주문하기 · 결제하기 · 송금) · 되돌릴 수 없는 삭제(0.8.0) | 먼저 `CONFIRM`(`confirm.kind` = `PAY` · `ORDER` · `BOOK` · `TRANSFER` · `REMOVE`) → 「네」 + 같은 화면이면 `GUIDE` + `tapPolicy: CONFIRM_THEN_GUIDE` + `confirmedId` |
+    | (C4 `wait_screens`) | (0.14.0) 결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면 | `STOP` + `SENSITIVE_SCREEN` + `sensitiveKind`(세션 유지, 위 「민감 화면」) |
+    | `stop` | 글자를 못 읽는 보안 화면(보안 키패드 · 캡처 막힌 화면) 중 `wait_screens`로 가를 수 없는 것 | `STOP` + `RISK_SCREEN`(세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`) |
 
     **확인 뒤 짚기 흐름**
     1. 서버가 `CONFIRM`을 줄 때 **기억하는 것**: `confirmId` · 대상 칸의 글자 · 역할 · 금액(`amount`) · 받는 사람(`recipient`) · 화면 지문(같은 앱 · 같은 화면인지 가르는 값. 시계 · 남은 좌석처럼 계속 바뀌는 글자는 뺌, 계산은 서버 구현)
@@ -117,6 +124,7 @@ info:
     5. `NO` → `STOP` + `USER_DECLINED`(「알겠어요. 누르지 않을게요」). **세션은 이어짐** — 화면이 바뀌면 다시 `next`, 같은 화면에서 [다시 해 볼게요](`stuck: USER`)면 다시 `CONFIRM`
     6. `confirmId`가 없거나 · 이미 썼거나 · 만료(확인 유효 시간, 아래 표)면 → 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음)
     - `confirmId`는 한 번만 씀(GUIDE를 준 뒤 같은 값이 다시 오면 6번). 다시 보내기(같은 `requestId`)는 공통 규칙대로 같은 답
+    - (0.14.0 · PLT-04 우진님 지적) 2번의 대답 요청은 **새 화면 요청**이에요. 서버는 `snapshotId`가 앞 작업과 다르다고 409를 주지 않고, 이 값을 세션의 마지막 화면으로 바꿔요. 「네」가 맞는지는 `confirmId` + 3 · 4번 대조가 봐요
     - 서버는 「네」를 들었다고 누르지 않아요. **누르는 건 언제나 어르신**
 
     ## 시간 (모두 서버 · 앱 설정값, 12/9 측정 뒤 고침)
@@ -395,6 +403,7 @@ paths:
         다른 API가 401 `AUTH_EXPIRED`를 주면 불러요. 그 뒤 **막혔던 동작을 같은 `requestId`로 다시** 보내요.
         - (0.8.0) **미리 갱신**: 앱을 켤 때 · 안내를 시작하기 전에 출입증 남은 시간이 10분 이하면 401을 기다리지 않고 먼저 불러요(공통 규칙 「미리 갱신」)
         - **쓸 때마다 바꿈**: 새 `accessToken`과 함께 **새 `refreshToken`**을 주고, 보낸 옛 `refreshToken`은 바로 못 쓰게 해요(한 번만 씀)
+        - (0.14.0 · PLT-41 우진님 지적) **확인 순서**: ① 계정 상태(탈퇴 · 필수 동의 철회) → ② 아래 다시 보내기 유예 → ③ 표 검사. 유예 10초 안이라도 그 사이 탈퇴 · 철회했으면 401 `REFRESH_INVALID`(유예 답을 주지 않음)
         - 실패(만료 · 이미 씀 · 탈퇴 · 동의 철회) → 401 `REFRESH_INVALID` → 앱은 로그인 화면부터 다시(카카오 · 네이버 · 구글 중 그 사람이 쓰던 방식)
         - **(0.8.0) 다시 보내기 유예**: 응답을 못 받아 **같은 `refreshToken`이 10초(C4 `refresh_reuse_grace`) 안에 다시 오면 방금 준 답을 그대로** 줘요(새 표를 또 만들지 않음). 10초 뒤 옛 표가 다시 오면 도난으로 보고 그 계정의 표를 모두 끊고 401 `REFRESH_INVALID`
         - **(0.12.0) 앱 기다림 · 다시 보내기**(앱 PR #10 의견 3, 12/16 합의): 이 주소만 응답을 **5초**(C4 `refresh_wait`) 기다리고, 못 받으면 **같은 `refreshToken`으로 1번만** 다시 보내요. 5초 + 1번이라 다시 보낸 요청이 유예 10초 안에 들어와 같은 답을 받아요(다른 API의 기다림 10초 `phone_wait`는 그대로)
@@ -480,7 +489,7 @@ paths:
           `AI_OVERSEAS_TRANSFER` **선택 동의** — AI(해외 서버)로 받아쓴 말 · 가린 화면 글자 · 가린 화면 사진 보내기(개인정보 보호법 제28조의8 국외 이전). 거부하면 외부 AI 없이 안내(공통 규칙 「외부 AI 동의가 없을 때」) ·
           `ROUTE_SHARE` **설정(기본 켬)** — 개인 값 뺀 경로 구조(틀 서명 · 누른 칸의 틀 정보 · 순서 · 결과)를 지도 후보로 나누기. 처리방침에 알리고 설정에서 끔. 끄면 `traces`를 모으지 않음 ·
           `UTTERANCE_STORE` **선택 동의(기본 끔)** — 숫자 가린 말 원문을 서버에 30일(제15조, ADR-04) ·
-          `SCREEN_IMAGE` **설정(기본 켬)** — 처음 보는 화면 사진 보내기(`NEED_IMAGE`). `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄
+          `SCREEN_IMAGE` **선택 동의(기본 끔, 0.14.0 · PM 신해원 12/16)** — 처음 보는 화면 사진 보내기(`NEED_IMAGE`). `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄. 0.13.0까지 「설정(기본 켬)」
         - `termsVersion` = 어르신이 본 동의 문구의 판. 서버는 항목 · 판 · 시각을 남겨요(누가 어느 문구에 언제 동의했나)
         - **`UTTERANCE_STORE` 철회 → 그 계정 `utterance_log`를 바로 지우고 저장을 멈춤.** 저장할 땐 언제나 DB 최신 동의를 봐서(ADR-04 P10) 옛 출입증으로도 더 저장되지 않아요
         - 바꾼 뒤 출입증 안의 동의 값(담기로 하면)은 다음 `/v1/auth/refresh` 때 새로 바뀌어요. 저장 기준은 출입증이 아니라 DB라서 앱이 바로 refresh할 필요는 없어요
@@ -801,7 +810,8 @@ components:
         | `AI_UNAVAILABLE` | PICK_BY_USER | AI가 계속 실패해 잠시 안 부름(회로 차단) |
         | `AI_UNSURE` | PICK_BY_USER | AI 답이 검사를 못 넘음 · 확신 낮음 |
         | `CLARIFY_LIMIT` | PICK_BY_USER | 되묻기 상한 넘음 |
-        | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`(위 `STOP` 줄). 예매 · 결제 · 로그인 화면은 이 값이 아니라 `CONFIRM` |
+        | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`(위 `STOP` 줄). 결제 · 로그인 화면은 이 값이 아니라 `SENSITIVE_SCREEN` |
+        | `SENSITIVE_SCREEN` | STOP | (0.14.0 · 12/15 팀 결정 SFR-037) 결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면(C4 `wait_screens`). `sensitiveKind`가 같이 옴. 세션 유지, 어르신이 직접 마치고 일반 화면이 나오면 다시 `next`(공통 규칙 「민감 화면」) |
         | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
         | `CONFIRM_CHANGED` | CONFIRM | 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
@@ -810,7 +820,7 @@ components:
         | `AI_LIMIT` | PICK_BY_USER | (0.9.0 · 이름 [안]) 계정별 AI 호출 한도를 넘어 AI를 부르지 않음(C4 `ai_limit`). 지도 안 화면은 세지 않고 막지 않음 |
         | `APP_AI_LIMIT` | PICK_BY_USER | (0.13.0 · 이름 [안] · PLT-46 · 65) 그 대상 앱 전체의 하루 AI 호출 한도를 넘음(C4 `app_ai_limit`). `AI_LIMIT`(계정별)과 문구가 달라 따로 둠. 지도 안 화면은 세지 않고 막지 않음 |
         | `SCREEN_BLOCKED` | STOP | (0.11.0 · TBD-42) 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖). `blocked`가 같이 옴. 세션 유지, 화면이 바뀌면 다시 `next`(공통 규칙 「막힌 화면」). 결제 실패는 이 값이 아니라 `ASK` |
-      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED, NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED, APP_AI_LIMIT]
+      enum: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE, CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED, NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED, APP_AI_LIMIT, SENSITIVE_SCREEN]
     Goal:
       type: object
       description: 서버가 이해한 목표 (화면 표시용). `slots` 칸은 업무마다 다름
@@ -925,7 +935,7 @@ components:
       enum: [AI_OVERSEAS_TRANSFER, ROUTE_SHARE, UTTERANCE_STORE, SCREEN_IMAGE]
       description: |
         (0.9.0 · ADR-15) `AI_OVERSEAS_TRANSFER` 선택 동의(거부해도 안내) · `ROUTE_SHARE` 설정(기본 켬, 처리방침 고지, 끄면 경로를 모으지 않음) ·
-        `UTTERANCE_STORE` 선택 동의(기본 끔, 30일) · `SCREEN_IMAGE` 설정(기본 켬, 처음 보는 화면 사진. `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄)
+        `UTTERANCE_STORE` 선택 동의(기본 끔, 30일) · `SCREEN_IMAGE` 선택 동의(0.14.0 기본 끔, 처음 보는 화면 사진. `AI_OVERSEAS_TRANSFER`가 거부면 늘 꺼진 것으로 봄)
     ConsentUpdate:
       type: object
       required: [consents]
@@ -1257,11 +1267,11 @@ components:
         sub: { type: string, description: 보조 글자 }
         tapPolicy:
           type: string
-          enum: [GUIDE, CONFIRM_THEN_GUIDE, SELF_INPUT]
+          enum: [GUIDE, CONFIRM_THEN_GUIDE]
           default: GUIDE
           description: |
             GUIDE(target 있음)일 때 짚는 방식. 이름은 C4 `sensitive.tap_policy` 키와 같음(`stop`은 `STOP` + `RISK_SCREEN`이라 여기 없음).
-            `GUIDE` 그냥 짚기 · `CONFIRM_THEN_GUIDE` 「네」를 들은 뒤 짚기(`confirmedId` 같이 옴) · `SELF_INPUT` 비밀번호 · 카드 번호 · 인증번호 칸만 짚고 앱이 자동완성 · 지문을 띄움(값은 안 읽음 · 안 보냄). 지문 · 생체 인증 창이면 안내 글자를 짚고 「손가락을 센서에 대 주세요」(0.8.0)
+            `GUIDE` 그냥 짚기 · `CONFIRM_THEN_GUIDE` 「네」를 들은 뒤 짚기(`confirmedId` 같이 옴). (0.14.0) `SELF_INPUT`은 없앰 — 비밀번호 · 카드 번호 · 인증번호 칸 · 지문 창은 민감 화면 안이라 짚지 않음(`SENSITIVE_SCREEN`)
         confirmedId: { type: string, description: 'tapPolicy CONFIRM_THEN_GUIDE일 때, 어르신이 「네」 한 `confirmId`' }
         confirm: { $ref: '#/components/schemas/Confirm' }
         app:
@@ -1277,6 +1287,10 @@ components:
           allOf:
             - { $ref: '#/components/schemas/Ask' }
         reason: { $ref: '#/components/schemas/Reason' }
+        sensitiveKind:
+          type: string
+          enum: [PAYMENT, TRANSFER, AUTH, LOGIN, SIGNUP]
+          description: '(0.14.0) `STOP` + `SENSITIVE_SCREEN`일 때만. 어떤 민감 화면인지(C4 `wait_screens.kinds`). 앱은 문구만 가름(예: 「결제는 직접 해 주세요」)'
         blocked:
           type: object
           description: '(0.11.0 · TBD-42 · SFR-052) `STOP` + `SCREEN_BLOCKED`일 때만. 대상 앱이 진행을 막은 이유와 읽어 줄 한 문장(C2 `blocked`를 서버가 옮김)'
@@ -1321,8 +1335,16 @@ components:
             properties: { target: { type: object }, scroll: { type: 'null' } }
         - if: { properties: { tapPolicy: { const: CONFIRM_THEN_GUIDE } }, required: [tapPolicy] }
           then: { required: [confirmedId, target], properties: { status: { const: GUIDE }, target: { type: object } } }
-        - if: { properties: { tapPolicy: { const: SELF_INPUT } }, required: [tapPolicy] }
-          then: { required: [target], properties: { status: { const: GUIDE }, target: { type: object } } }
+        - if: { required: [reason], properties: { reason: { const: SENSITIVE_SCREEN } } }
+          then:
+            description: (0.14.0) SENSITIVE_SCREEN이면 STOP이고 sensitiveKind가 꼭 있고 짚을 칸 · 넘기기는 없음
+            required: [sensitiveKind]
+            properties: { status: { const: STOP }, target: { type: 'null' }, scroll: { type: 'null' } }
+        - if: { required: [sensitiveKind] }
+          then:
+            description: (0.14.0) sensitiveKind는 STOP + SENSITIVE_SCREEN일 때만
+            required: [reason]
+            properties: { status: { const: STOP }, reason: { const: SENSITIVE_SCREEN } }
         - if: { properties: { status: { const: WAIT } } }
           then: { required: [reason, retryAfterMs] }
         - if: { properties: { status: { enum: [STOP, PICK_BY_USER] } } }
@@ -1360,12 +1382,12 @@ components:
       type: object
       description: |
         CONFIRM일 때 어르신께 물을 것. `kind`는 C4 `tap_policy.confirm_then_guide` 항목과 짝:
-        `PAY` 결제 · `ORDER` 주문 확정 · `BOOK` 예매 확정 · `AGREE` 결제 동의 체크 · `TRANSFER` 송금 · `LOGIN` 로그인 버튼 · `REMOVE` 되돌릴 수 없는 삭제(0.8.0, 장바구니 수량 1에서 빼기)
+        `PAY` 결제하기 · `ORDER` 주문하기 · `BOOK` 예매 — 모두 **결제 화면으로 들어가는** 버튼 · `TRANSFER` 송금 화면으로 들어가는 버튼 · `REMOVE` 되돌릴 수 없는 삭제(0.8.0, 장바구니 수량 1에서 빼기). (0.14.0) `AGREE`(결제 동의 체크) · `LOGIN`(로그인 버튼)은 민감 화면 안이라 없앰
       required: [confirmId, say, kind]
       properties:
         confirmId: { type: string, minLength: 1, maxLength: 64, description: 서버가 만듦. 대답할 때 그대로 보냄 · 한 번만 씀 }
         say: { type: string, maxLength: 200, description: '읽어 줄 확인 질문. 금액 · 받는 사람 · 내용을 넣음 (예: 「28,600원 결제 버튼이에요. 누를까요?」)' }
-        kind: { type: string, enum: [PAY, ORDER, BOOK, AGREE, TRANSFER, LOGIN, REMOVE] }
+        kind: { type: string, enum: [PAY, ORDER, BOOK, TRANSFER, REMOVE] }
         amount: { type: [string, 'null'], description: '화면에서 읽은 금액 글자 그대로 (예: 28,600원). 못 읽으면 null' }
         recipient: { type: [string, 'null'], description: 송금 받는 사람(화면 글자). TRANSFER면 필수 }
         expiresInMs: { type: integer, minimum: 1, description: 'confirmId 유효 시간 (처음 값 120000 = 2분, 설정값)' }

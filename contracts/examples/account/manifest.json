@@ -23,7 +23,7 @@
     "operationId": "accountConsentsGet",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.9.0) 처음 로그인한 분: 동의 항목은 false · 설정 항목(ROUTE_SHARE · SCREEN_IMAGE)은 기본 true, 모두 updatedAt null"
+    "note": "(0.9.0 · 0.14.0) 처음 로그인한 분: 동의 항목(SCREEN_IMAGE 포함, 0.14.0부터 선택 동의 기본 끔)은 false · 설정 항목 ROUTE_SHARE만 기본 true, 모두 updatedAt null"
   },
   {
     "file": "ok04-utterance-withdraw.request.json",

@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.2.5 (2026-12-16 밤, 김우석 · 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.2.6 (2026-12-16 밤, 김우석 · 민감 화면은 기다림(12/15 팀 결정) · 이름은 송금 안내에서만, 0.2.5는 같은 날 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.5
+version: 0.2.6
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -44,7 +44,7 @@ status: [GUIDE, CONFIRM, ASK, OPEN_APP, PICK_BY_USER, WAIT, STOP, DONE, NEED_IMA
 # 4. 이유 (C1 `reason`) ----------------------------------------------------------
 reason: [AI_TIMEOUT, AI_BUSY, LOADING, AI_RETRY_EXHAUSTED, AI_UNAVAILABLE, AI_UNSURE,
          CLARIFY_LIMIT, RISK_SCREEN, OUT_OF_SCOPE, USER_CANCELLED, CONFIRM_CHANGED, USER_DECLINED,
-         NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED, APP_AI_LIMIT]   # APP_AI_LIMIT: 0.2.5 [안] (아래 app_ai_limit) · SCREEN_BLOCKED: 0.2.2 (C1 0.11.0 · TBD-42) · NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
+         NO_AI_CONSENT, AI_LIMIT, SCREEN_BLOCKED, APP_AI_LIMIT, SENSITIVE_SCREEN]   # SENSITIVE_SCREEN: 0.2.6 (아래 sensitive.wait_screens) · APP_AI_LIMIT: 0.2.5 [안] (아래 app_ai_limit) · SCREEN_BLOCKED: 0.2.2 (C1 0.11.0 · TBD-42) · NO_AI_CONSENT: C1 0.8.0, 0.9.0에 뜻 바뀜(아래 no_ai_consent_response) · AI_LIMIT: 0.2.0 [안]
 
 # 5. 시간 한도 (모두 설정값, 12/9 실측 뒤 고침) -------------------------------------
 # 「판단 작업 하나」 = next는 같은 화면(snapshotId), intent는 같은 발언(utteranceId)
@@ -191,30 +191,43 @@ c2_call_log:
 
 # 8. 민감 화면 · 개인정보 ---------------------------------------------------------
 sensitive:
-  # 원칙(결정 기록 12/3): 결제 · 로그인 · 송금도 **최대한 짚어 준다.** 누르는 건 언제나 어르신. 정말 안 되는 화면만 STOP
-  # 근거: 코레일 결제 화면 37줄 · 「28,600원 결제」 금액이 읽힘, 로그인 화면 비밀번호 칸은 표시(isPassword)로 가려낼 수 있음
+  # 원칙(0.2.6 · 12/15 팀 결정 SFR-037 · 12/16 우석님 확인, 12/3 「최대한 짚기」를 바꿈):
+  #   결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면 **안**은 안내하지 않는다. 들어가기 직전에 알리고, 강조 없이 어르신이 직접 마칠 때까지 기다렸다가
+  #   일반 화면으로 돌아오면 이어 간다. 기다리는 동안 화면 글자 · 사진을 보내지 않는다. 누르는 건 언제나 어르신
+  # 아래 결제 · 주문 · 예매 · 송금은 모두 「대상 앱(코레일톡 · 카카오톡 · 배민 등)의」 화면 · 버튼. 우리 서비스에는 결제가 없음(강사님 12/4)
   tap_policy:
     guide:                             # 그냥 짚기
       - 일반 버튼
-    # 아래 결제 · 주문 · 예매 · 송금 · 로그인은 모두 「대상 앱(코레일톡 · 카카오톡 · 배민 등)의」 화면 · 버튼. 우리 서비스에는 결제가 없음(강사님 12/4)
-    confirm_then_guide:                # 대상 앱 버튼: 금액 · 내용을 말하고 「네」를 들은 뒤 짚기
-      - 대상 앱의 결제 · 주문 확정 · 예매 확정 · 결제 동의 체크
-      - 대상 앱의 송금 (받는 사람 · 금액을 말하고 확인, 12/3 밤)
-      - 대상 앱의 로그인 버튼
-      - 되돌릴 수 없는 삭제 (장바구니 수량 1에서 빼기 · 삭제, 확인 창 없이 바로 지워짐 — 배민 12/4 실측) → C1 confirm.kind REMOVE (C1 0.8.0)
-    self_input:                        # 칸을 짚고, 앱이 자동완성(삼성 패스 · 구글) · 지문 인증을 띄워 넣게 도움. 값은 읽지도 보내지도 않음
-      - 비밀번호 · 카드 번호 · 인증번호 칸
-      - 지문 · 생체 인증 창의 안내 글자(「지문을 입력하세요」, 입력 칸 없음) — 짚고 「손가락을 센서에 대 주세요」 (C1 0.8.0, 12/4 실측)
-      - 숫자 키 글자만 없는 비밀번호 판(카카오페이: 키 10개 글자 없음 · 「6자리 중 N자리 입력됨」은 읽힘, 12/4 실측) — 안내 글자를 짚음
-    stop:                              # 짚지 않음 → STOP + RISK_SCREEN 「여기부터는 직접 해 주세요」
-      - 글자를 못 읽는 보안 화면(화면 전체를 못 읽는 보안 키패드 · 캡처 막힌 화면). 키 글자만 없고 안내 · 진행이 읽히면 self_input
-  # C1 0.7.0: confirm_then_guide = C1 `CONFIRM` → 「네」 뒤 화면 · 금액 · 받는 사람이 그대로면 GUIDE(tapPolicy CONFIRM_THEN_GUIDE) / self_input = GUIDE(tapPolicy SELF_INPUT). 지도 · AI 어디서 찾았든 같음
+      - 로그인 · 본인인증 화면으로 들어가는 버튼 — 짚되 say · sub로 「다음 화면은 직접 해 주세요」를 먼저 알림 (0.2.6)
+    confirm_then_guide:                # 민감 화면 **밖의** 돈이 걸린 버튼: 금액 · 내용을 말하고 「네」를 들은 뒤 짚기
+      - 결제 화면으로 들어가는 버튼(예매 · 주문하기 · 결제하기, 장바구니 · 좌석 화면 등 일반 화면에 있는 것) → C1 confirm.kind BOOK · ORDER · PAY
+      - 송금 화면으로 들어가는 버튼 (받는 사람 · 금액을 말하고 「네」 뒤 짚음, 12/3 밤 · 12/16 확인) → TRANSFER
+      - 되돌릴 수 없는 삭제 (장바구니 수량 1에서 빼기 · 삭제, 확인 창 없이 바로 지워짐 — 배민 12/4 실측) → REMOVE (C1 0.8.0)
+      # confirm.say 끝에 「다음 화면은 직접 해 주세요」를 붙임(들어가기 직전 알림). 0.2.5까지의 결제 동의 체크(AGREE) · 로그인 버튼(LOGIN)은 민감 화면 안이라 뺌
+    stop:                              # 짚지 않음 → STOP + RISK_SCREEN
+      - 글자를 못 읽는 화면(화면 전체를 못 읽는 보안 키패드 · 캡처 막힌 화면)이고 아래 wait_screens로도 가를 수 없는 것
+  # 0.2.5까지 있던 self_input(비밀번호 · 카드 번호 · 인증번호 칸 · 지문 창 짚기)은 뺌: 그 칸들은 모두 아래 민감 화면 안
+  # C1: confirm_then_guide = C1 `CONFIRM` → 「네」 뒤 화면 · 금액 · 받는 사람이 그대로면 GUIDE(tapPolicy CONFIRM_THEN_GUIDE). 지도 · AI 어디서 찾았든 같음
+  wait_screens:                        # (0.2.6) 안내하지 않고 기다리는 민감 화면. 폰이 먼저 알아보고(보내지 않음), 놓쳐서 보내면 서버가 같은 규칙으로 SENSITIVE_SCREEN
+    kinds: [PAYMENT, TRANSFER, AUTH, LOGIN, SIGNUP]   # C1 `sensitiveKind`. 문구를 가르는 데만 씀
+    detect:                            # 하나라도 맞으면 민감 화면. 글자 표시는 [안] — 12/24 코레일 · 12/30 배민 실측 뒤 고침
+      - "비밀번호 칸(isPassword)이 있음 → LOGIN (본인인증 앱 안이면 AUTH)"
+      - "아래 packages의 앱이 앞에 있음 → 그 줄의 kind"
+      - "화면 글자 [안]: 「카드 번호」 · 「결제수단」 · 「결제 비밀번호」 → PAYMENT / 「보낼 금액」 · 「받는 분」 · 「송금하기」가 한 화면에 → TRANSFER / 「본인인증」 · 「휴대폰 인증」 · 「인증번호」 → AUTH / 「아이디」 · 「로그인 상태 유지」 → LOGIN / 「회원가입」 · 「약관 전체 동의」 → SIGNUP"
+      - "글자를 못 읽는 보안 키패드가 결제 · 인증 중에 나옴 → 바로 앞 민감 화면의 kind"
+    packages:                          # 이 앱이 앞에 있으면 민감 화면(0.2.5까지 handoff_packages = 평소처럼 판단, 0.2.6에 바뀜)
+      - { package: com.kakao.talk,       kind: PAYMENT,  what: "카카오페이 결제 웹(코레일 등에서 넘어옴)", seen: 2026-12-04, only_when: "화면에 「카카오페이」 글자(결제 웹만. 카톡 대화 · 알림으로 연 채팅방은 아님). activity 이름으로 좁힐지 확인 필요" }
+      - { package: com.kakaopay.app,     kind: TRANSFER, what: "카카오페이 송금 · 결제 앱", seen: 2026-12-04 }
+      - { package: com.samsung.android.biometrics.app.setting, kind: AUTH, what: "삼성 지문 · 생체 인증 창", seen: 2026-12-04 }
+      # 새 결제 · 인증 앱은 실측 뒤 여기 한 줄 (토스 · 네이버페이 · 카드사 앱 · PASS 등 확인 필요)
+    while_waiting: "폰은 next를 보내지 않고(화면 글자 · 사진 안 보냄) 「직접 마치시면 이어서 도와드릴게요」를 띄워 둠. 화면이 바뀔 때마다 폰 안에서만 detect를 다시 봄"
+    resume: "detect에 안 맞는 화면(목표 앱의 일반 화면 · 결제 완료 화면 등)이 나오면 그 화면으로 next. 결제 완료면 서버가 DONE, 결제 실패 창이면 payment_failed_response"
+    leave_app: "기다리는 중 다른 앱(홈 · 알림)으로 가면 평소처럼 next → other_app_response"
   # (C1 0.8.0) 다른 앱이 앞에 있을 때 — next 요청의 app.package가 목표 앱(goal.package)과 다르면
-  handoff_packages:                    # 결제 · 송금 · 인증 중 정상으로 거쳐 가는 앱. 여기 있으면 평소처럼 판단(지도 · AI · 짚기 단계)
-    - { package: com.kakao.talk,       what: "카카오페이 결제 웹(코레일 등에서 넘어옴)", seen: 2026-12-04, only_when: "화면에 「카카오페이」 글자(결제 웹만. 카톡 대화 · 알림으로 연 채팅방은 아님). activity 이름으로 좁힐지 확인 필요" }
-    - { package: com.kakaopay.app,     what: "카카오페이 송금 · 결제 앱", seen: 2026-12-04 }
-    - { package: com.samsung.android.biometrics.app.setting, what: "삼성 지문 · 생체 인증 창 → self_input", seen: 2026-12-04 }
-    # 새 결제 · 인증 앱은 실측 뒤 여기 한 줄 (토스 · 네이버페이 · 카드사 앱 등 확인 필요)
+  handoff_packages:                    # 결제 · 송금 · 인증 중 정상으로 거쳐 가는 앱. (0.2.6) 여기 있으면 other_app_response가 아니라 민감 화면(wait_screens.packages와 같은 목록)
+    - { package: com.kakao.talk,       what: "카카오페이 결제 웹 → wait_screens PAYMENT", seen: 2026-12-04 }
+    - { package: com.kakaopay.app,     what: "카카오페이 송금 · 결제 앱 → wait_screens TRANSFER", seen: 2026-12-04 }
+    - { package: com.samsung.android.biometrics.app.setting, what: "삼성 지문 · 생체 인증 창 → wait_screens AUTH", seen: 2026-12-04 }
   return_phrases:                      # 거쳐 가는 앱이 원래 앱으로 돌아가라고 할 때(이 글자가 화면에 있으면 AI 안 부름, source RULE)
     - 주문 화면으로 돌아가
     - 앱으로 돌아가
@@ -230,10 +243,11 @@ sensitive:
   # (C2 0.5.0 · C1 0.11.0 · TBD-42) AI가 /pick에서 blocked.reason payment_failed를 보내도 서버는 위 payment_failed_response와 같은 ASK로 바꿈(규칙 · AI 어디서 찾았든 같은 안내)
   # 그 밖의 blocked(sold_out · closed · condition_unmet · out_of_area · unknown) → C1 STOP + SCREEN_BLOCKED + blocked(reason 대문자), 세션 이어짐
   # 「다시 하기」(intent) → 실패 창의 「확인」을 짚고 결제 화면부터 다시(짚기 단계 처음부터, CONFIRM 다시). 「그만하기」 → end(USER_STOP). 저절로 다시 결제하지 않음
+  sensitive_screen_response: { c1_status: STOP, c1_reason: SENSITIVE_SCREEN, session: 이어짐, say: "여기부터는 직접 해 주세요. 다 하시면 이어서 도와드릴게요" }   # (0.2.6) wait_screens. AI 안 부름(source RULE)
   risk_screen_response: { c1_status: STOP, c1_reason: RISK_SCREEN, session: 이어짐 }   # stop일 때. 다시 next = 보호 화면을 벗어난 게 확인될 때만(C1 STOP 줄, 1.9.15 합의 12/7)
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
-  c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림
-  login_payment_input_fields: { send: filled_only }  # 로그인 · 결제 화면(CONFIRM)의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
+  c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림. (0.2.6) 민감 화면 안에서는 AI를 부르지 않으므로 결제 화면으로 들어가기 전 화면에만 씀
+  login_payment_input_fields: { send: filled_only }  # (0.2.6) 폰이 민감 화면을 못 알아보고 보냈을 때의 안전망. 로그인 · 결제 화면의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
   password_field: { send_text: false, send_length: false } # C1 Element: 비밀번호 칸이면 text = null. 「비밀번호 보기」를 눌러도 원문이 오니(코레일 12/3 실측) 표시(isPassword)로 버림
   numbers_masked_on_phone: "[가림]"     # 아래 모양만 폰에서 가린 뒤 보냄
   numbers_masked_patterns:             # (C1 0.8.0) 가릴 모양 목록. 시제품 mask.py와 같음
@@ -261,7 +275,12 @@ sensitive:
     masked_on_phone: "입력 칸 값 · 비밀번호 칸 · 화면 속 개인정보를 가린 뒤만 (masked: true)"
     never_on: "대상 앱의 결제 · 인증 화면 · 캡처가 막힌 화면 (imageUnavailable)"
     stored_on_server: false            # 분석 결과(틀 요소 글자만)는 학습 캐시, 사진 자체는 저장 · 로그 안 함
-  names: { send: true, stored_on_server: false, logged: false }   # 받는 사람 · 친구 · 채팅방 이름은 보냄(받는 사람 고르기 · CONFIRM TRANSFER recipient). 서버는 세션 메모리에만
+  names:                               # (0.2.6 · 12/15 팀 결정 「화면 속 이름 가림」) 화면 속 사람 · 친구 · 채팅방 이름
+    send: transfer_only                # 목표가 송금인 안내(goal.task가 송금, 이름 [안] send_money)에서만 보냄 — 받는 사람 고르기 · CONFIRM TRANSFER recipient에 필요
+    masked: "[이름]"                  # 그 밖의 안내에서는 폰이 가린 뒤 보냄
+    how: "폰이 이름 칸으로 아는 곳만 가림(카톡 친구 · 채팅방 목록의 이름 칸 resource-id, 연락처 표시 이름). 실측 뒤 앱별 한 줄씩 [안 · 앱 파트]"
+    stored_on_server: false
+    logged: false
   screen_text_stored_on_server: false  # 화면 글자(이름 포함)는 세션 동안 메모리만. DB · 로그엔 idx · role · 글자 길이만 (말 원문은 동의자 utterance_log 따로, ADR-04)
   bounds_stored_on_server: false       # 좌표는 받기만, 저장 · 로그 안 함
-  sent_outside: "Anthropic API (AI_OVERSEAS_TRANSFER 동의자만): 화면 글자 · 목표 (가린 뒤, 화면에 보이는 이름 포함 → 국외 이전 동의 문구에 넣기) · 처음 보는 화면의 가린 사진(0.2.0, SCREEN_IMAGE 켬일 때만). 소리는 보내지 않음"
+  sent_outside: "Anthropic API (AI_OVERSEAS_TRANSFER 동의자만): 화면 글자 · 목표 (가린 뒤. 송금 안내에서는 화면에 보이는 이름 포함 → 국외 이전 동의 문구에 넣기) · 처음 보는 화면의 가린 사진(0.2.0, SCREEN_IMAGE 켬일 때만). 소리는 보내지 않음"
