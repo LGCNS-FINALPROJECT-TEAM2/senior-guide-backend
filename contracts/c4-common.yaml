@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.8
+version: 0.2.9
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -59,7 +59,7 @@ timeouts_ms:
   job_deadline:         { value: 15000,   owner: 안내 서버, then: "next → PICK_BY_USER, intent → ASK (둘 다 AI_RETRY_EXHAUSTED)" }
   same_screen_idle:     { value: 45000,   owner: 앱,       then: "stuck: TIMEOUT으로 새 작업" }
   session_idle:         { value: 1800000, owner: 안내 서버, then: "세션 지움 → 404 SESSION_NOT_FOUND" }
-  refresh_reuse_grace:  { value: 10000,   owner: 계정 서비스, then: "서버가 그 refreshToken으로 처음 새 표를 발급한 시각부터 셈(0.2.8). 같은 refreshToken이 이 안에 다시 오면 방금 준 답 그대로, 뒤면 도난 → 계정 표 모두 끊고 401 REFRESH_INVALID (C1 0.8.0). 계정 2개가 같이 보도록 기록은 DB" }
+  refresh_reuse_grace:  { value: 10000,   owner: 계정 서비스, then: "서버가 그 refreshToken으로 처음 새 표를 발급한 시각부터 셈(0.2.8). 같은 refreshToken이 이 안에 서버에 도착하면(앱이 보낸 시각 아님, 0.2.9 우진님 #27 리뷰, 늦게 도착한 다시 보내기는 연동 시험) 방금 준 답 그대로, 뒤면 도난 → 계정 표 모두 끊고 401 REFRESH_INVALID (C1 0.8.0). 계정 2개가 같이 보도록 기록은 DB" }
   refresh_wait:         { value: 5000,    owner: 앱,       then: "(0.2.4) /v1/auth/refresh만 이만큼 기다리고 못 받으면 같은 refreshToken으로 1번만 다시(refresh_reuse_grace 10초 안). 다시 보낸 뒤에도 네트워크 · 5xx면 로그인 화면 말고 안내 시작. 유예 10초가 지난 같은 표는 다시 안 보내고 이 기기만 로그인. 10초는 앱이 그 표로 처음 refresh를 보낸 시각부터 셈(다시 보낸 시각 아님, 0.2.8 · 석주님 #20 리뷰)(다른 기기 보호, 우진님 리뷰 12/17). 앱 PR #10 의견 3 (12/16)" }
   access_refresh_before: { value: 600000, owner: 앱,     then: "켤 때 · 안내 시작 전 출입증 남은 시간이 이 이하면 먼저 /v1/auth/refresh (C1 0.8.0, 계약제안 A4)" }
   retry_after_default:  { value: 10000,   owner: 앱,       then: "429 · 503에 Retry-After가 없을 때 (C1 0.8.0)" }
@@ -153,7 +153,7 @@ phone_code:
   block_ms: 600000                # 막는 시간 10분 (TBD-94) → 429 LOGIN_BLOCKED
   resend_interval_ms: 60000       # [안 · PLT-59] 같은 번호로 다시 받기 간격
   daily_per_phone: 5              # [안 · PLT-59] 번호별 하루 문자 수, 넘으면 429 RATE_LIMITED
-  verify_token_ttl_ms: null       # 미정(우진님) · 번호 확인 표 남은 시간
+  verify_token_ttl_ms: 300000     # 5분 (0.2.9 · 우진님 #21 · #27 리뷰 12/17) · 번호 확인 표 남은 시간. C1 expiresIn 300
   sms_format: "[도토리] 인증번호 {code}\n{app_hash}"   # 끝줄 = 앱 해시 11자(SMS Retriever가 이 문자를 앱에 넘겨 저절로 채움, 결정 기록 12/16). 「[도토리]」는 스미싱 오해 줄이기
   app_hash: null                  # 미정 · 앱 파트(송석주). 앱 서명 키로 만든 11자, 개발판 · 출시판이 달라 계정 서비스 설정값으로 둘 다 받음
   sms_bytes_max: 90               # 단문(SMS) 한 통 안. 위 형식이면 약 36바이트. 업체(솔라피 잠정) 기준 확인 필요
@@ -221,7 +221,13 @@ sensitive:
       - "글자를 못 읽는 보안 키패드가 결제 · 인증 중에 나옴 → 바로 앞 민감 화면의 kind"
       - "(0.2.8) 커넥톰 지도에서 지금 화면의 risk가 WAIT → 그 화면의 sensitive_kind (C3 0.6.0)"
     combine: "(0.2.8 · 석주님 #22 리뷰) 커넥톰 판정과 폰 판정이 다르면 **둘 중 하나라도** 민감 화면이면 민감 화면. 화면을 보내지 않고 강조를 지움. 지도에서 WAIT가 아닌데 폰이 맞다고 보면 폰을 따름(개인정보 먼저)"
-    text_rule_scope: "(0.2.8 · 석주님 #22 리뷰, [안]) 위 「화면 글자」 줄은 그 글자가 **입력 칸(EditText) 이름 · 바로 앞 글자이거나, 입력 칸이 있는 화면에 있을 때만** 맞음. 일반 홈의 「회원가입」 · 「로그인」 버튼이나 안내 문구 하나만으로는 민감 화면 아님(그 버튼은 tap_policy.guide로 짚고 「다음 화면은 직접 해 주세요」 알림). 비밀번호 칸 · packages · 보안 키패드 줄은 그대로. 12/24 코레일 · 12/30 배민 실기기에서 글자 · 조건을 다시 맞춤"
+    text_rule_scope:                   # (0.2.9 · 우진님 #27 리뷰, [안]) 위 「화면 글자」 줄은 단서 종류에 따라 조건이 달라요. 비밀번호 칸 · packages · 보안 키패드 · 커넥톰 WAIT 줄은 그대로
+      payment_transfer: "PAYMENT · TRANSFER 글자(「결제수단」 · 「카드 번호」 · 「결제 비밀번호」 / 「보낼 금액」 · 「받는 분」)는 **입력 칸이 없어도** 맞음(카드 · 간편결제를 고르기만 하는 화면도 민감). 단 그 글자가 누를 버튼 하나(예: 「결제」로 들어가는 버튼)나 안내 문구 한 줄뿐이면 아님(그 화면은 커넥톰 CONFIRM · tap_policy로 말하고 확인 뒤 짚음)"
+      auth_login_signup: "AUTH · LOGIN · SIGNUP 글자는 **그 종류의 입력 칸**(비밀번호 · 아이디 · 휴대폰 번호 · 인증번호 · 이름 칸)의 이름 · 바로 앞 글자이거나, 그런 칸이 있는 화면에 있을 때만 맞음. 검색 칸(힌트 「검색」 · 「찾기」, 돋보기)은 입력 칸으로 치지 않음. 일반 홈의 「회원가입」 · 「로그인」 버튼 하나로는 민감 아님(그 버튼은 tap_policy.guide로 짚고 「다음 화면은 직접 해 주세요」 알림)"
+      cases:                           # 12/24 코레일 · 12/30 배민 실기기 판정 사례(우진님 #27 리뷰). 앱 · 서버가 같은 답을 내는지 확인
+        - { screen: "커넥톰에 없는 화면, 입력 칸 없이 카드 · 간편결제를 고르는 결제수단 화면, 다른 앱 · 보안 키패드 없음", expect: "민감(PAYMENT). 화면을 보내지 않고 강조를 지움" }
+        - { screen: "검색 칸과 「회원가입」 버튼이 함께 있는 일반 홈", expect: "민감 아님. 안내 계속(「회원가입」 버튼은 짚고 다음 화면은 직접)" }
+      recheck: "글자 목록 · 조건은 12/24 코레일 · 12/30 배민 실기기에서 다시 맞춤(앱 파트와 함께)"
     packages:                          # 이 앱이 앞에 있으면 민감 화면(0.2.5까지 handoff_packages = 평소처럼 판단, 0.2.6에 바뀜)
       - { package: com.kakao.talk,       kind: PAYMENT,  what: "카카오페이 결제 웹(코레일 등에서 넘어옴)", seen: 2026-12-04, only_when: "화면에 「카카오페이」 글자(결제 웹만. 카톡 대화 · 알림으로 연 채팅방은 아님). activity 이름으로 좁힐지 확인 필요" }
       - { package: com.kakaopay.app,     kind: TRANSFER, what: "카카오페이 송금 · 결제 앱", seen: 2026-12-04 }

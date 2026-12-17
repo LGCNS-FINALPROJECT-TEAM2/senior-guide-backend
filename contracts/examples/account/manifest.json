@@ -123,7 +123,7 @@
     "operationId": "authPhoneCodeConfirm",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.13.0) 처음 번호 → registered false → signup. 표 남은 시간 300은 예시(값 미정)"
+    "note": "(0.13.0) 처음 번호 → registered false → signup. 표 남은 시간 300초 = 5분(C4 verify_token_ttl_ms)"
   },
   {
     "file": "ok09-phone-signup.request.json",
@@ -137,6 +137,20 @@
     "kind": "response",
     "httpStatus": 200,
     "note": "(0.13.0) 다른 로그인과 같은 응답 모양, 출입증 15분"
+  },
+  {
+    "file": "ok11-phone-signup-retry-ok.request.json",
+    "operationId": "authPhoneSignup",
+    "kind": "request",
+    "note": "(0.15.2) 첫 가입 요청이 서버에 안 닿아 10초 안에 답 없음 → 같은 번호 확인 표로 가입 한 번 더"
+  },
+  {
+    "file": "ok11-phone-signup-retry-ok.response.json",
+    "operationId": "authPhoneSignup",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok11-phone-signup-retry-ok.request.json",
+    "note": "(0.15.2) 다시 보낸 가입이 200 → 끝(로그인 안 부름). 첫 가입이 이미 됐으면 409 → 같은 표로 로그인(ok10)"
   },
   {
     "file": "fail02-phone-taken.response.json",
