@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.2.6 (2026-12-16 밤, 김우석 · 민감 화면은 기다림(12/15 팀 결정) · 이름은 송금도 안 보냄(폰 대조), 0.2.5는 같은 날 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.2.7 (2026-12-17, 김우석 · 석주님 #10 의견 2개: 애매한 입력 칸 · 앱 다시 켜짐, 0.2.6은 12/16 밤 민감 화면은 기다림(12/15 팀 결정) · 이름은 송금도 안 보냄(폰 대조), 0.2.5는 같은 날 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.6
+version: 0.2.7
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -25,6 +25,10 @@ ids:
   snapshotId: { where: C1 본문, made_by: 폰, meaning: "새로 물을 때마다 새 UUID(서명 값 아님). WAIT 뒤 다시 묻기 · NEED_IMAGE 뒤 사진 붙여 다시 보내기만 같은 값. 늦은 응답 버리기(ADR-02 F10)의 키 (0.2.0, ADR-07 확인 12/7)" }
   frameSig:   { where: "C1 next 본문 · C2 frame_sig", made_by: 폰, meaning: "틀 서명 (아래 frame_sig)" }
   utteranceId: { where: C1 본문, made_by: 폰, meaning: 어르신 발언 하나 }
+app_restart:                         # (0.2.7 · 석주님 #10 의견) 앱 프로세스가 꺼졌다 켜졌을 때. 「응답 못 받아 같은 요청 다시 보내기」(같은 requestId)와 구분
+  phone_keeps: "requestId · confirmId는 저장하지 않음(메모리에만). sessionId는 「못 끝낸 일 이어 하기」 규칙대로"
+  after_restart: "화면을 새로 읽어 새 requestId · 새 snapshotId로 next. 꺼지기 전 요청의 답은 버림"
+  confirm: "확인 중이었으면 다시 받음. 서버는 confirmation 없는 next가 오면 기억하던 확인을 버리고, 여전히 확인할 칸이면 새 CONFIRM(새 confirmId, reason 없음). 꺼지기 전에 들은 「네」는 안 씀 (C1 예시 ok29)"
 # (0.2.0 · ADR-07) 틀 서명. snapshotId와 따로 보냄
 frame_sig:
   what: "틀 요소(늘 같은 자리의 고정 요소)의 role · cls · rid · 영역을 정규화해 만든 SHA-256 hex (64자)"
@@ -248,6 +252,14 @@ sensitive:
   payment_done_response: { c1_status: DONE }                                          # 결제 완료 화면 = 다 됐어요
   c2_step_marker: payment              # C2 PickInput.step. 서버가 결제 단계를 AI에 알림. (0.2.6) 민감 화면 안에서는 AI를 부르지 않으므로 결제 화면으로 들어가기 전 화면에만 씀
   login_payment_input_fields: { send: filled_only }  # (0.2.6) 폰이 민감 화면을 못 알아보고 보냈을 때의 안전망. 로그인 · 결제 화면의 일반 입력 칸(아이디 · 이름 · 전화번호)은 값 대신 채워짐 / 비어 있음만. C1 `Element.filled`(0.7.0)
+  uncertain_input_fields:              # (0.2.7 · 석주님 #10 의견) 민감한 칸인지 애매한 입력 칸. 접근성 속성만으로는 카드 번호 · 인증번호 칸을 다 못 가려서 「애매하면 안 보냄」
+    send: filled_only                  # text = null, filled만(C1 Element.filled)
+    plain_only_when:                   # 아래를 모두 만족할 때만 일반 칸으로 보고 text에 값을 담음. [안] 12/24 코레일 · 12/30 배민 실측 뒤 고침
+      - "입력 방식이 글자 · 검색(inputType text · search). 숫자 · 전화 · 비밀번호 방식이면 민감 칸"
+      - "칸 이름(hint · desc · 바로 앞 글자)에 아래 sensitive_words가 없음"
+      - "비밀번호 칸(isPassword)이 아님"
+    sensitive_words: [비밀번호, 카드, 인증, 계좌, 주민, CVC, 유효기간]   # [안]
+    desc: "앱이 확실히 아는 칸 이름만(예: 「할인 번호」 · 「비밀번호」). 칸 이름에 입력 값이 섞였을 수 있으면 null"
   password_field: { send_text: false, send_length: false } # C1 Element: 비밀번호 칸이면 text = null. 「비밀번호 보기」를 눌러도 원문이 오니(코레일 12/3 실측) 표시(isPassword)로 버림
   numbers_masked_on_phone: "[가림]"     # 아래 모양만 폰에서 가린 뒤 보냄
   numbers_masked_patterns:             # (C1 0.8.0) 가릴 모양 목록. 시제품 mask.py와 같음

@@ -575,5 +575,24 @@
     "httpStatus": 200,
     "note": "틀림: SENSITIVE_SCREEN인데 source AI(민감 화면은 서버 규칙으로만, 우진님 리뷰 12/17)",
     "expect": "schema_fail"
+  },
+  {
+    "file": "ok29-next-after-restart.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.15.0) 앱이 꺼졌다 켜진 뒤: ok07과 같은 화면을 새 requestId · snapshotId로, confirmation 없음(석주님 #10 의견)"
+  },
+  {
+    "file": "ok29-next-after-restart.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "기억하던 확인(cf_0001)은 버리고 새 CONFIRM(cf_0002). 꺼지기 전 「네」는 안 씀"
+  },
+  {
+    "file": "ok30-next-uncertain-input.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.15.0) 민감한지 애매한 입력 칸(할인 번호): text null + filled, desc엔 칸 이름만(C4 uncertain_input_fields)"
   }
 ]
