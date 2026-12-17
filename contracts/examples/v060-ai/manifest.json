@@ -134,5 +134,28 @@
     "note": "틀림: llm_latency_ms 음수",
     "httpStatus": 200,
     "expect": "schema_fail"
+  },
+  {
+    "file": "ok07-intent-app-ask-out-of-scope.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "앱을 되묻는 중(asked package) 범위 밖 말"
+  },
+  {
+    "file": "ok07-intent-app-ask-out-of-scope.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "out_of_scope가 입력 goal(package null)을 그대로 돌려줌(S3 · S9 예외, 우진님 리뷰 12/17)",
+    "httpStatus": 200,
+    "pair": "ok07-intent-app-ask-out-of-scope.request.json"
+  },
+  {
+    "file": "bad08-intent-app-ask-oos-goal-changed.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "note": "틀림: 앱을 되묻던 중 out_of_scope인데 goal이 입력과 다름(S3 · S9)",
+    "httpStatus": 200,
+    "pair": "ok07-intent-app-ask-out-of-scope.request.json",
+    "expect": "semantic_fail"
   }
 ]
