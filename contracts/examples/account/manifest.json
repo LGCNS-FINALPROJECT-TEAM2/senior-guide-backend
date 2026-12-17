@@ -110,7 +110,7 @@
     "operationId": "authPhoneCodeRequest",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.13.0) 가입한 번호인지 안 알려 줌, 유효 5분 · 60초 뒤 다시 받기"
+    "note": "(0.13.0) 가입한 번호인지 안 알려 줌, 10분 · 60초 뒤 다시 받기"
   },
   {
     "file": "ok08-phone-verify.request.json",
