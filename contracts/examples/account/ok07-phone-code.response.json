@@ -1,5 +1,5 @@
 {
   "verifyId": "vfy_fake_0001",
-  "codeExpiresIn": 600,
+  "codeExpiresIn": 300,
   "resendAfterMs": 60000
 }
