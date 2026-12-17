@@ -8,7 +8,7 @@
   M1 화면 key · 선 id가 겹치지 않음
   M2 선 · 업무 경로 · 완료 화면이 지도에 있는 화면만 가리킴
   M3 STOP 화면(못 읽는 보안 화면) · WAIT 화면(민감 화면, 0.6.0)에서 나가는 TAP · SCROLL · PICK_BY_USER 선이 없음(짚지 않음)
-  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만
+  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만(엔진이 만드는 값 RESERVED는 예외, 0.6.1: 날짜 값 · 홈 표시값)
   M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외. WAIT 화면은 WAIT 선으로 이어 둠)
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
   M7 CONFIRM 화면(결제 · 송금 화면으로 들어가는 버튼이 있는 화면)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
@@ -25,7 +25,12 @@ from jsonschema import Draft202012Validator
 NO_TAP = ("TAP", "SCROLL", "PICK_BY_USER")  # M3: STOP · WAIT 화면에서 나가면 안 되는 선 (우진님 리뷰 12/17: 둘이 같은 목록)
 
 SLOT = re.compile(r"\{([a-z][a-z0-9_]*)\}")
-RESERVED = {"button_text"}  # 업무 slot이 아니라 화면에서 채우는 빈칸
+# 업무 slot이 아니라 엔진이 안내 순간 만드는 빈칸 (0.6.1, 커넥톰 명세서 v1.0 「날짜 슬롯 처리」 · 「홈 표시값」, 이름은 [안])
+RESERVED = {
+    "button_text",  # 짚을 버튼의 화면 글자
+    "date_home", "date_ym", "date_d", "date_say",  # slot date에서 만듦
+    "home_departure", "home_passengers", "home_seat",  # 예매 홈 칸에서 읽음
+}
 
 
 def strings(x):
