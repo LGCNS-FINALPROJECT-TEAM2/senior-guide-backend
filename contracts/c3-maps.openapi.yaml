@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: C3 커넥톰 지도 내려받기 (폰 앱 ↔ 운영 서버)
-  version: 0.6.1
+  version: 0.6.2
   description: |
     폰이 지원 앱 목록과 앱별 지도(발행된 판)를 받아 가는 API예요. 정문이 `/v1/maps/*`를 ② 운영으로 보내요(ADR-01, 어르신 요청 길 밖). 지도 파일 모양은 `c3-connectome.schema.json`.
     공통 규칙(출입증 · `X-Trace-Id` · 오류 본문 · 모르는 칸 무시)은 C1과 같아요(`c4-common.yaml`).
@@ -72,7 +72,7 @@ paths:
         '200':
           description: 지도
           headers:
-            ETag: { description: '(0.4.0) "<package>-v<map_version>-<appVersion 또는 any>"', schema: { type: string, examples: ['"com.korail.talk-v3-7.1.4"'] } }
+            ETag: { description: '(0.4.0) "<package>-v<map_version>-<appVersion 또는 any>"', schema: { type: string, examples: ['"com.korail.talk-v4-7.1.4"'] } }
             X-Trace-Id: { $ref: '#/components/headers/TraceId' }
           content:
             application/json:

@@ -6,8 +6,8 @@
 |---|---|---|---|
 | `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (카카오 로그인 · 시작 · 다음 · 결과 · 끝). 0.7.0: 카카오 인증 · 확인 뒤 짚기(`CONFIRM`) · STOP은 못 읽는 보안 화면만 · 0.9.0: 사진 요청 · 사용 기록 · 앱 판 | 김우석 · 송석주 | 0.14.0 초안 (로그인 4방식 · 휴대폰 문자 인증 · 민감 화면 기다림) |
 | `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기 · 처음 보는 화면 분석) | 김우석 · 박준우 | 0.6.1 초안 |
-| `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 · 앱 지원 단계 | 박준우 · 송석주 | 0.6.0 초안 |
-| `examples/korail-map/` | C3 코레일 예매 지도(설명용, 화면 9 · 선 14, 「예매」는 확인 뒤 짚기 · 결제 화면은 WAIT) + 틀린 지도 7개 | | |
+| `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 · 앱 지원 단계 | 박준우 · 송석주 | 0.6.2 초안 |
+| `examples/korail-map/` | C3 코레일 예매 지도(설명용, 「예매」는 확인 뒤 짚기 · 결제 화면은 WAIT · 도착역 목록 밖이면 아래로 넘기기) + 틀린 지도 9개 | | |
 | `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** · 하위 호환 · AI 한도 | 파트장 세 분 | 0.2.6 초안 |
 | `examples/korail/` | C1 코레일 예매 정상 · 실패 · 틀린 예시 82개 (`manifest.json`에 어느 API의 무엇인지) | | |
 | `examples/korail-ai/` | C2 코레일 정상 · 실패 · 틀린 예시 37개 | | |
@@ -23,7 +23,7 @@
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
 | `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S10 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
 | `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) · S6 · S8 · S9 · S10 단위 시험 28개 | | |
-| `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M8(없는 화면 · STOP · WAIT 화면에서 짚기 · 확인 없이 결제 화면으로 들어가기 · 모르는 빈칸 · 경로 끊김 등). 발행 전 운영도 같은 규칙 | | |
+| `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M9(없는 화면 · STOP · WAIT 화면에서 짚기 · 확인 없이 결제 화면으로 들어가기 · 모르는 빈칸 · 경로 끊김 · 확인 단계 말풍선 빼기 등). 발행 전 운영도 같은 규칙 | | |
 | `tools/check_common.py` | C1 · C2의 상태 · 이유 · 오류 코드 · 짚기 방식(`tapPolicy`) · 헤더 · 시간 상한이 C4와 같은지 | | |
 | `tools/check_privacy.py` | C1 요청 예시가 C4 가리기(긴 글 · 잔액 · 리뷰)를 지키는지 P1 ~ P3 (0.8.0) | | |
 | `CHANGELOG.md` | 판 번호 · 바뀐 것 · 승인 | | |

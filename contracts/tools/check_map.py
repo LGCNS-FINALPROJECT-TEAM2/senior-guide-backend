@@ -1,4 +1,4 @@
-"""C3 지도 파일 검사: 모양(JSON Schema) + 뜻(M1 ~ M6).
+"""C3 지도 파일 검사: 모양(JSON Schema) + 뜻(M1 ~ M9).
 
 사용: python check_map.py <c3-connectome.schema.json> <지도 예시 폴더>
 폴더의 manifest.json에 {file, expect: pass|fail}. pass는 통과해야, fail은 걸려야 성공.
@@ -13,6 +13,7 @@
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
   M7 CONFIRM 화면(결제 · 송금 화면으로 들어가는 버튼이 있는 화면)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
   M8 (0.6.0) WAIT PAYMENT · TRANSFER 화면으로 들어가는 TAP은 confirm: true
+  M9 (0.6.2) confirm: true 선은 important: false가 아님(확인받는 단계는 말풍선을 빼지 않음)
 """
 import json
 import pathlib
@@ -72,6 +73,8 @@ def semantics(m):
             errs.append(f"M8 선 {e['id']}: 결제 · 송금 화면 {e['to']}으로 들어가는 TAP에 confirm 없음")
         if e["from"] in confirm and e["action"] == "TAP" and not e.get("confirm"):
             errs.append(f"M7 선 {e['id']}: CONFIRM 화면 {e['from']}에서 confirm 없이 TAP")
+        if e.get("confirm") and e.get("important") is False:
+            errs.append(f"M9 선 {e['id']}: confirm 선은 important false 안 됨(말풍선을 빼지 않음)")
         allowed = set(feats[e["feature"]].get("slots", [])) if e.get("feature") in feats else all_slots
         for s in strings({k: v for k, v in e.items() if k in ("say", "selector", "repeat_until")}):
             for slot in SLOT.findall(s):
