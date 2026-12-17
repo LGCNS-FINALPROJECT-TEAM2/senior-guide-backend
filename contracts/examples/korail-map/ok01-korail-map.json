@@ -201,6 +201,7 @@
         "pick": "only"
       },
       "say": "'닫기'를 누르세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -254,6 +255,7 @@
         "pick": "only"
       },
       "say": "'도착역'을 누르세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -281,6 +283,7 @@
         "pick": "first_from_top"
       },
       "say": "'{arrival}'을 누르세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -297,6 +300,7 @@
         "pick": "only"
       },
       "say": "날짜를 누르세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -314,6 +318,7 @@
       },
       "repeat_until": "{date_ym}",
       "say": "다음 달로 넘겨 주세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -330,6 +335,7 @@
         "pick": "only"
       },
       "say": "{date_say}을 누르세요",
+      "important": false,
       "status": "ACTIVE",
       "source": "manual"
     },
