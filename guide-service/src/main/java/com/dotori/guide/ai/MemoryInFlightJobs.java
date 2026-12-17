@@ -70,7 +70,15 @@ class MemoryInFlightJobs implements InFlightJobs {
                 return;
             }
             try {
-                result.complete(work.apply(new AiHeaders(traceId, key, attempt, remaining)));
+                JsonNode value = work.apply(new AiHeaders(traceId, key, attempt, remaining));
+                // 답이 도착한 시각으로 마감을 본다(C2 0.6.0 작업 15초). 마감 전에 온 답은 늦게 다시 물어도 돌려주고,
+                // 마감 뒤에 온 답은 버린다(우진님 #24 리뷰 12/17: 16초 도착 답이 17초 재조회에 성공으로 나가던 문제)
+                if (!clock.instant().isBefore(started.plus(deadline))) {
+                    log.info("ai answer after deadline job={}", key);
+                    result.completeExceptionally(new AiCallException("JOB_DEADLINE", false, "deadline"));
+                } else {
+                    result.complete(value);
+                }
                 return;
             } catch (AiCallException e) {
                 // 모델 호출 다시 하기는 작업 전체에서 최대 1번(C2 「다시 하기」), 남은 시간이 있을 때만
