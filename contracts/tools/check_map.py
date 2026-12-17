@@ -7,11 +7,12 @@
 뜻 규칙
   M1 화면 key · 선 id가 겹치지 않음
   M2 선 · 업무 경로 · 완료 화면이 지도에 있는 화면만 가리킴
-  M3 STOP 화면(못 읽는 보안 화면)에서 나가는 TAP · SCROLL 선이 없음(짚지 않음)
+  M3 STOP 화면(못 읽는 보안 화면) · WAIT 화면(민감 화면, 0.6.0)에서 나가는 TAP · SCROLL · PICK_BY_USER 선이 없음(짚지 않음)
   M4 빈칸 {x}는 그 업무의 slots에 있는 이름만
-  M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외)
+  M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외. WAIT 화면은 WAIT 선으로 이어 둠)
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
-  M7 CONFIRM 화면(결제 · 확정 · 로그인)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
+  M7 CONFIRM 화면(결제 · 송금 화면으로 들어가는 버튼이 있는 화면)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
+  M8 (0.6.0) WAIT PAYMENT · TRANSFER 화면으로 들어가는 TAP은 confirm: true
 """
 import json
 import pathlib
@@ -46,6 +47,8 @@ def semantics(m):
             errs.append(f"M1 {name} 겹침: {sorted(dup)}")
     known = set(keys)
     risk = {s["key"] for s in m["screens"] if s["risk"] == "STOP"}
+    wait = {s["key"] for s in m["screens"] if s["risk"] == "WAIT"}
+    money = {s["key"] for s in m["screens"] if s["risk"] == "WAIT" and s.get("sensitive_kind") in ("PAYMENT", "TRANSFER")}
     confirm = {s["key"] for s in m["screens"] if s["risk"] == "CONFIRM"}
     feats = {f["key"]: f for f in m["features"]}
     all_slots = {s for f in m["features"] for s in f.get("slots", [])}
@@ -56,6 +59,10 @@ def semantics(m):
                 errs.append(f"M2 선 {e['id']}.{end} = {e[end]} 없는 화면")
         if e["from"] in risk and e["action"] in ("TAP", "SCROLL"):
             errs.append(f"M3 선 {e['id']}: STOP 화면 {e['from']}에서 {e['action']}")
+        if e["from"] in wait and e["action"] in ("TAP", "SCROLL", "PICK_BY_USER"):
+            errs.append(f"M3 선 {e['id']}: WAIT 화면 {e['from']}에서 {e['action']}(민감 화면은 짚지 않음)")
+        if e["to"] in money and e["action"] == "TAP" and not e.get("confirm"):
+            errs.append(f"M8 선 {e['id']}: 결제 · 송금 화면 {e['to']}으로 들어가는 TAP에 confirm 없음")
         if e["from"] in confirm and e["action"] == "TAP" and not e.get("confirm"):
             errs.append(f"M7 선 {e['id']}: CONFIRM 화면 {e['from']}에서 confirm 없이 TAP")
         allowed = set(feats[e["feature"]].get("slots", [])) if e.get("feature") in feats else all_slots
