@@ -144,7 +144,7 @@ c1_errors:
 # 6-0. (0.2.5 · SIR-004 · SER-020 · TBD-94) 휴대폰 문자 인증번호 (C1 /v1/auth/phone/*, 계정 서비스)
 phone_code:
   digits: 6
-  expires_ms: 300000              # 5분 (TBD-94, PM 12/16 추천 · 우석 12/17: SMS Retriever가 문자를 기다리는 최대 5분과 맞춤)
+  expires_ms: 600000              # 10분 (TBD-94)
   max_wrong: 5                    # 연달아 틀린 횟수 (TBD-94). 맞히면 0
   block_ms: 600000                # 막는 시간 10분 (TBD-94) → 429 LOGIN_BLOCKED
   resend_interval_ms: 60000       # [안 · PLT-59] 같은 번호로 다시 받기 간격
@@ -153,7 +153,7 @@ phone_code:
   sms_format: "[도토리] 인증번호 {code}\n{app_hash}"   # 끝줄 = 앱 해시 11자(SMS Retriever가 이 문자를 앱에 넘겨 저절로 채움, 결정 기록 12/16). 「[도토리]」는 스미싱 오해 줄이기
   app_hash: null                  # 미정 · 앱 파트(송석주). 앱 서명 키로 만든 11자, 개발판 · 출시판이 달라 계정 서비스 설정값으로 둘 다 받음
   sms_bytes_max: 90               # 단문(SMS) 한 통 안. 위 형식이면 약 36바이트. 업체(솔라피 잠정) 기준 확인 필요
-  stored: "인증번호는 해시로 5분만, 휴대폰 번호 원문은 로그 · 응답에 안 남김(SER-013)"
+  stored: "인증번호는 해시로 10분만, 휴대폰 번호 원문은 로그 · 응답에 안 남김(SER-013)"
 
 # 6-1. C3 지도 내려받기 오류 (C1 표에 더해)
 c3_errors:
