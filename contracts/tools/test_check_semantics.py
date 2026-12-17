@@ -143,6 +143,18 @@ class PackageNull(unittest.TestCase):  # S9 (C2 0.6.0)
         q, a = _intent("clarifying", "date", _goal({}, None), "ready", _goal({}), [])
         self.assertNotEqual(check_package_null(q, a), [])
 
+    def test_out_of_scope_keeps_asked_package_goal(self):  # 우진님 리뷰 12/17
+        g = dict(_goal({}, None), task=None)
+        q, a = _intent("clarifying", "package", g, "out_of_scope", g, [])
+        self.assertEqual(check_package_null(q, a), [])
+
+    def test_out_of_scope_package_null_other_cases_rejected(self):
+        g = dict(_goal({}, None), task=None)
+        q, a = _intent("idle", None, None, "out_of_scope", g, [])
+        self.assertNotEqual(check_package_null(q, a), [])
+        q, a = _intent("clarifying", "package", dict(g, task="book_ticket"), "out_of_scope", g, [])
+        self.assertNotEqual(check_package_null(q, a), [])
+
 
 class MetaLatency(unittest.TestCase):  # S10 (C2 0.6.0)
     def test_model_within_total(self):

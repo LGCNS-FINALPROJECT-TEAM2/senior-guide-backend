@@ -143,7 +143,21 @@
     "operationId": "authPhoneSignup",
     "kind": "response",
     "httpStatus": 409,
-    "note": "(0.13.0) 이미 가입한 번호 → 앱은 같은 표로 login"
+    "note": "(0.13.0) 이미 가입한 번호 → 앱은 같은 표로 login. ① 다른 폰이 먼저 가입 ② 내 가입 답을 잃고 같은 표로 다시 가입(우진님 리뷰 12/17) 둘 다 409, 계정은 하나"
+  },
+  {
+    "file": "ok10-phone-signup-retry-login.request.json",
+    "operationId": "authPhoneLogin",
+    "kind": "request",
+    "note": "가입 답을 잃어 다시 가입 → 409 뒤 같은 번호 확인 표(「가입에 씀」 표시)로 로그인"
+  },
+  {
+    "file": "ok10-phone-signup-retry-login.response.json",
+    "operationId": "authPhoneLogin",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok10-phone-signup-retry-login.request.json",
+    "note": "새 출입증 → 접근성 권한 안내(106). 계정은 첫 가입 하나"
   },
   {
     "file": "fail03-login-blocked.response.json",

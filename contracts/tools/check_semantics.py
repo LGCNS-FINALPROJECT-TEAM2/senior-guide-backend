@@ -19,7 +19,7 @@
   S7 pick TAP이면 pick은 candidates[].idx 중 하나
   S8 새 값 없는 modify + clarify: 되묻는 slot(missing에 있고 입력 goal에 있던 slot)은 값 그대로 · 그 slot 변경 없음
      (다른 slot이 실제로 바뀌는 건 막지 않음. 준우님 PR #9 3차 리뷰)
-  S9 (0.6.0) goal.package null: 출력은 status clarify + missing에 package일 때만 · 입력은 phase clarifying + asked package일 때만 ·
+  S9 (0.6.0) goal.package null: 출력은 status clarify + missing에 package일 때만(또는 앱을 되묻던 중 out_of_scope가 입력 goal을 그대로 돌려줄 때) · 입력은 phase clarifying + asked package일 때만 ·
      pick 입력 goal은 늘 글자 (스키마에도 있지만 서버가 같은 규칙을 코드로 가지도록 여기에도)
   S10 (0.6.0) meta.llm_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
 """
@@ -65,7 +65,11 @@ def check_package_null(q, a):
     """S9 (0.6.0): 앱을 모를 때만 goal.package null"""
     probs = []
     if _package_null(a.get("goal")):
-        if a.get("status") != "clarify" or "package" not in (a.get("missing") or []):
+        if a.get("status") == "out_of_scope":
+            # 앱을 되묻던 중 범위 밖 말: 입력 goal을 그대로 돌려줄 때만 (우진님 리뷰 12/17)
+            if q.get("phase") != "clarifying" or q.get("asked") != "package" or a.get("goal") != q.get("goal"):
+                probs.append("S9 out_of_scope의 goal.package null은 clarifying + asked package이고 입력 goal 그대로일 때만")
+        elif a.get("status") != "clarify" or "package" not in (a.get("missing") or []):
             probs.append(f"S9 출력 goal.package가 null인데 status {a.get('status')!r} · missing {a.get('missing')} "
                          "(clarify + missing에 package일 때만)")
     if _package_null(q.get("goal")):
