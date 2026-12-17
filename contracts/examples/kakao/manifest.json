@@ -16,14 +16,14 @@
     "file": "ok02-next-transfer-balance-masked.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "(0.8.0) 카카오페이 금액 화면 — 잔액은 [잔액], 보낼 금액 · 받는 사람은 그대로"
+    "note": "(0.8.0) 카카오페이 금액 화면 — 잔액은 [잔액], 보낼 금액 · 받는 사람은 그대로 · (0.14.0 우진님 리뷰) 받는 사람 이름은 폰이 [받는 사람]으로 표시해 보내고, recipient · say의 [받는 사람]은 앱이 폰에 둔 이름으로 바꿔 읽음"
   },
   {
     "file": "ok02-next-transfer-balance-masked.response.json",
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "CONFIRM TRANSFER(금액 · 받는 사람)"
+    "note": "CONFIRM TRANSFER(금액 · 받는 사람) · (0.14.0 우진님 리뷰) 받는 사람 이름은 폰이 [받는 사람]으로 표시해 보내고, recipient · say의 [받는 사람]은 앱이 폰에 둔 이름으로 바꿔 읽음"
   },
   {
     "file": "bad01-next-chat-raw.request.json",

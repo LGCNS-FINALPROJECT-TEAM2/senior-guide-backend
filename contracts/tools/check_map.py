@@ -22,6 +22,8 @@ from collections import deque
 
 from jsonschema import Draft202012Validator
 
+NO_TAP = ("TAP", "SCROLL", "PICK_BY_USER")  # M3: STOP · WAIT 화면에서 나가면 안 되는 선 (우진님 리뷰 12/17: 둘이 같은 목록)
+
 SLOT = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 RESERVED = {"button_text"}  # 업무 slot이 아니라 화면에서 채우는 빈칸
 
@@ -57,9 +59,9 @@ def semantics(m):
         for end in ("from", "to"):
             if e[end] not in known:
                 errs.append(f"M2 선 {e['id']}.{end} = {e[end]} 없는 화면")
-        if e["from"] in risk and e["action"] in ("TAP", "SCROLL"):
+        if e["from"] in risk and e["action"] in NO_TAP:
             errs.append(f"M3 선 {e['id']}: STOP 화면 {e['from']}에서 {e['action']}")
-        if e["from"] in wait and e["action"] in ("TAP", "SCROLL", "PICK_BY_USER"):
+        if e["from"] in wait and e["action"] in NO_TAP:
             errs.append(f"M3 선 {e['id']}: WAIT 화면 {e['from']}에서 {e['action']}(민감 화면은 짚지 않음)")
         if e["to"] in money and e["action"] == "TAP" and not e.get("confirm"):
             errs.append(f"M8 선 {e['id']}: 결제 · 송금 화면 {e['to']}으로 들어가는 TAP에 confirm 없음")

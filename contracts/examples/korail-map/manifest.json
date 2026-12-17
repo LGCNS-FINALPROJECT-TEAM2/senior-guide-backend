@@ -38,5 +38,10 @@
     "file": "bad07-wait-without-kind.json",
     "expect": "fail",
     "note": "(0.6.0) WAIT 화면에 sensitive_kind가 없음(모양 검사)"
+  },
+  {
+    "file": "bad08-pick-on-stop-screen.json",
+    "expect": "fail",
+    "note": "M3: STOP 화면(K5_TRAIN_LIST)에서 PICK_BY_USER 선(e09-pick-train). STOP · WAIT 모두 TAP · SCROLL · PICK_BY_USER 금지(우진님 리뷰 12/17)"
   }
 ]

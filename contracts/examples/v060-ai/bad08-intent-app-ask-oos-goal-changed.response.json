@@ -1,0 +1,29 @@
+{
+  "kind": "new",
+  "status": "out_of_scope",
+  "goal": {
+    "package": null,
+    "version": null,
+    "task": "book_ticket",
+    "slots": {}
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "confirm": null,
+  "out_of_scope": {
+    "reason": "unsupported_task",
+    "message": "그건 제가 도와드리기 어려워요. 어느 앱에서 도와드릴까요?",
+    "alternative": null
+  },
+  "notices": [],
+  "meta": {
+    "latency_ms": 1300,
+    "llm_latency_ms": 1100,
+    "input_tokens": 2050,
+    "output_tokens": 90,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v3.4"
+  }
+}
