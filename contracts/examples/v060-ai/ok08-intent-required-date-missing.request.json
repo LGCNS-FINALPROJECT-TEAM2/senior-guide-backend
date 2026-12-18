@@ -1,0 +1,14 @@
+{
+  "text": "부산 가는 기차표 끊어 줘",
+  "today": "2026-12-18",
+  "phase": "idle",
+  "goal": null,
+  "asked": null,
+  "step": null,
+  "installed_apps": [
+    {
+      "package": "com.korail.talk",
+      "name": "코레일톡"
+    }
+  ]
+}

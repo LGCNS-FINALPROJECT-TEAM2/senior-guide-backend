@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.2
+  version: 0.6.3
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -23,7 +23,7 @@ info:
     | 외부 AI 끔 (0.4.0) | `external_ai: false`(외부 AI 전송 동의 없음, ADR-15)면 AI 서비스는 **외부 LLM을 부르지 않고** 국내 분류 모델로 판단하거나 `UNKNOWN`. `/analyze`는 사진이 없어 이때 오지 않음. 없으면 true [안] |
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
-    | 말하지 않은 값 (0.6.0) | 할 일별 slot은 **모두 선택**이에요. 어르신이 말하지 않은 값은 되묻지 않고 비워 둔 채 `ready`가 될 수 있어요(기능 명세 PLT-01 ③ · SFR-016). 값이 있을 때만 형식을 검사해요 |
+    | 말하지 않은 값 (0.6.0 · 0.6.3) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. (0.6.3 · 12/18 팀 결정) **꼭 받아야 하는 값은 AI 설정 파일(PLT-12 · AI-02 7절)이 할 일마다 정하고**, 빠지면 AI가 `status: clarify` + `missing`으로 **한 번** 되물어요(상한 C4 `clarify_limit`). 나머지 값은 되묻지 않고 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요. 서버는 어느 값이 필수인지 검사하지 않아요(설정이 원본, 목록 밖 앱도 같은 방식) |
     | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
@@ -239,8 +239,8 @@ components:
       type: object
       description: |
         목표. `package` · `task` 목록과 할 일별 `slots` 모양은 PLT-12 설정(AI-02 7절)이 원본.
-        **코레일 `book_ticket`**(0.6.0): `departure` · `arrival` · `date`(YYYY-MM-DD) · `time`(HH:MM) · `passengers`(1 이상 정수) **모두 선택**.
-        어르신이 말하지 않은 값은 되묻지 않아요(기능 명세 PLT-01 ③ · SFR-016). 값이 없으면 칸을 빼거나 null이고, 대상 앱 화면에서 어르신이 직접 골라요. 어르신이 말한 값은 그대로 둬요.
+        **코레일 `book_ticket`**(0.6.0): `departure` · `arrival` · `date`(YYYY-MM-DD) · `time`(HH:MM) · `passengers`(1 이상 정수) 모양은 **모두 선택**.
+        (0.6.3 · 12/18 팀 결정, AI 설정) `arrival` · `date`는 꼭 받는 값이라 빠지면 AI가 한 번 되물어요. `departure` · `time` · `passengers`는 되묻지 않고, 값이 없으면 칸을 빼거나 null이고 대상 앱 화면에서 어르신이 직접 골라요. 어르신이 말한 값은 그대로 둬요.
         값이 있을 때만 형식을 `tools/check_semantics.py` S6(서버 의미 검사와 같은 규칙)이 확인해요. 0.5.0까지는 `departure` · `arrival` · `date`가 ready에서 필수였어요
       required: [package, version, task, slots]
       properties:
@@ -361,6 +361,17 @@ components:
         user_context:
           type: [object, 'null']
           description: '(0.4.0 · ADR-19 · [안]) 폰이 개인화 기록을 요약한 비식별 값(C1 userContext 그대로). 저장 · 로그 금지. 모양 · 길이 미정(앱 · AI 파트)'
+        installed_apps:
+          type: [array, 'null']
+          maxItems: 50
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `/v1/apps`) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 그대로 넘겨요. 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
+          items:
+            type: object
+            required: [package, name]
+            additionalProperties: false
+            properties:
+              package: { type: string, minLength: 1, maxLength: 200 }
+              name: { type: string, minLength: 1, maxLength: 50, description: '지원 앱 목록의 앱 이름(예: 코레일톡)' }
       allOf:
         - if: { properties: { phase: { const: idle } } }
           then: { properties: { goal: { type: 'null' }, asked: { type: 'null' }, step: { type: 'null' } } }
