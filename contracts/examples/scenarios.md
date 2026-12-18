@@ -1,4 +1,4 @@
-# 확인 장면 9개 (C1 · C2 예시를 이어서 읽는 순서)
+# 확인 장면 11개 (C1 · C2 예시를 이어서 읽는 순서)
 
 > 예시 파일 하나하나는 `manifest.json`에 있어요. 여기는 **장면 하나를 C1(폰 ↔ 서버) · C2(서버 ↔ AI) 예시로 어떻게 따라가는지**만 적어요.
 > 「서버 시험」 칸은 12/7 뒤 서버 코드에 넣을 시험(가짜 AI로)이에요. 지금은 예시 검사(`check_examples.py` · `check_semantics.py`)까지만 돌아요.
@@ -14,11 +14,15 @@
 | 7 | AI 서비스 내부 오류 | `fail11`(ASK + `AI_RETRY_EXHAUSTED`) | `fail07`(500 `INTERNAL_ERROR`, 토큰 null) | `INTERNAL_ERROR`는 다시 안 부름 + 경보. `UPSTREAM_ERROR`와 구분 |
 | 8 | [그만] → 안내 끝 | `ok12`(`USER_STOP`) | — | 진행 중 AI 작업 취소 · 그 뒤 온 결과 버림 · 같은 세션 `intent`는 404 |
 | 9 | 받는 사람 목록 바꾸기 (카톡 사진) | — | `kakao-list-ai/` `ok01`(하나 추가) · `ok02`(둘 추가) · `ok03`(빼고 더하기) | 목록 slot은 항목마다 `add` · `remove`, 전체 `set`은 형식 오류처럼 다시 1번 |
+| 10 | 확인 뒤 짚기 (예매 · 결제) | 예매 `ok07`(CONFIRM, 지도) → `ok14`(네 → GUIDE) · 로그인 `ok15`(비밀번호 칸 SELF_INPUT) · 결제 `ok16`(CONFIRM 28,600원, AI) → `ok17`(네 → GUIDE) → `ok08`(DONE) / 금액 바뀜 `fail12`(CONFIRM_CHANGED) · 아니요 `fail13`(USER_DECLINED) · 보안 화면 `fail14`(RISK_SCREEN) | — | **source MAP · AI 모두 짚기 단계 검사** · 「네」 뒤 대상 칸 · 금액 · 받는 사람 · 화면 지문이 같을 때만 GUIDE · `confirmId` 한 번만 · 2분 지나면 다시 CONFIRM |
+| 11 | 카카오 로그인 · 출입증 만료 | `ok01`(kakao) · `fail06`(401) → `ok13`(refresh, 같은 requestId로 다시) · `fail15` · `fail16`(카카오부터 다시) | — | refresh 토큰은 한 번만 씀(옛것 재사용 → 401 REFRESH_INVALID) · 카카오 토큰 저장 · 로그 안 함 |
 
 ## 일부러 틀린 예시 (검사가 잡아야 통과)
 | 파일 | 무엇이 틀렸나 | 누가 잡나 |
 |---|---|---|
 | `korail/bad01` | `WAITING`인데 `utteranceId` 없음 | `check_examples.py`(모양) |
+| `korail/bad04` | `CONFIRM`인데 `confirm` 없음 | 모양 |
+| `korail/bad05` | `filled`를 보낸 입력 칸에 `text` 값도 보냄 | 모양 |
 | `korail-ai/bad01` | `set`인데 `before` 없음 | 모양 |
 | `korail-ai/bad02` | `out_of_scope.reason`에 알림 전용 `one_at_a_time` | 모양 |
 | `korail-ai/bad03` | `TAP`인데 `scroll` 객체 | 모양 |

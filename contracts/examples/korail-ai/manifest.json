@@ -271,5 +271,27 @@
     "note": "틀린 예시(뜻): 새 값 없는 modify + clarify인데 되묻는 date를 지우고 remove 기록 (준우님 PR #9 3차 리뷰)",
     "pair": "ok07-intent-modify-clarify.request.json",
     "expect": "semantic_fail"
+  },
+  {
+    "file": "ok11-pick-blocked.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.5.0) 9시 열차를 말했는데 다 매진"
+  },
+  {
+    "file": "ok11-pick-blocked.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.5.0 · TBD-42) blocked sold_out + UNKNOWN → 서버가 C1 STOP + SCREEN_BLOCKED",
+    "pair": "ok11-pick-blocked.request.json"
+  },
+  {
+    "file": "bad10-pick-blocked-tap.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: blocked가 있는데 action TAP",
+    "expect": "schema_fail"
   }
 ]

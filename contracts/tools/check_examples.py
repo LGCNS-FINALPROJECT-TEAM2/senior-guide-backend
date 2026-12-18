@@ -53,7 +53,11 @@ def main(contract, ex_dir):
     sdoc = strict(copy.deepcopy(doc))
     ex_dir = pathlib.Path(ex_dir)
     manifest = json.loads((ex_dir / "manifest.json").read_text(encoding="utf-8"))
+    if not manifest:
+        print(f"FAIL {ex_dir}: manifest.json에 예시가 없음")
+        return 1
     listed = {m["file"] for m in manifest}
+    requests = {(m["operationId"], m["file"]) for m in manifest if m["kind"] == "request"}
     fails = 0
     for f in sorted(p.name for p in ex_dir.glob("*.json") if p.name != "manifest.json"):
         if f not in listed:
@@ -61,6 +65,12 @@ def main(contract, ex_dir):
             fails += 1
     for m in manifest:
         name, op_id, kind = m["file"], m["operationId"], m["kind"]
+        # 의미 검사는 pair가 없는 응답을 건너뛰므로 잘못된 연결을 먼저 잡는다.
+        if "pair" in m or m.get("expect") == "semantic_fail":
+            if kind != "response" or (op_id, m.get("pair")) not in requests:
+                print(f"FAIL {name}: pair에 같은 API의 요청 예시를 지정해야 함")
+                fails += 1
+                continue
         where, op = find_op(sdoc, op_id)
         if kind == "request":
             body = resolve(sdoc, op["requestBody"])

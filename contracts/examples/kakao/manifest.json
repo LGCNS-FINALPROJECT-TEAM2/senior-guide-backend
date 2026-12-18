@@ -1,0 +1,55 @@
+[
+  {
+    "file": "ok01-next-chat-list-masked.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 카톡 채팅 목록 — 대화 미리보기는 [대화 N자], 이름은 보냄 (12/4 실측 모양)"
+  },
+  {
+    "file": "ok01-next-chat-list-masked.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "지도로 더보기 짚기"
+  },
+  {
+    "file": "ok02-next-transfer-balance-masked.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 카카오페이 금액 화면 — 잔액은 [잔액], 보낼 금액 · 받는 사람은 그대로"
+  },
+  {
+    "file": "ok02-next-transfer-balance-masked.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "CONFIRM TRANSFER(금액 · 받는 사람)"
+  },
+  {
+    "file": "bad01-next-chat-raw.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "privacy_fail",
+    "note": "틀린 예시: 대화 원문 60자 넘게 그대로"
+  },
+  {
+    "file": "bad02-next-balance-raw.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "privacy_fail",
+    "note": "틀린 예시: 잔액 금액 그대로"
+  },
+  {
+    "file": "ok03-next-list-not-found.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 친구 목록 끝(넘겨도 같은 화면) — scrollable 칸"
+  },
+  {
+    "file": "ok03-next-list-not-found.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "C4 list_scroll → 이름으로 찾던 것이라 ASK"
+  }
+]

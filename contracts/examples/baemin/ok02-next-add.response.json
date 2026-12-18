@@ -1,0 +1,18 @@
+{
+  "requestId": "b0000000-0003",
+  "snapshotId": "snap_b002",
+  "status": "GUIDE",
+  "target": {
+    "idx": 6,
+    "text": "7,200원 담기"
+  },
+  "say": "아래 '7,200원 담기'를 누르세요",
+  "sub": "주문은 아직 아니에요",
+  "source": "AI",
+  "confidence": 0.9,
+  "expectNext": "가게 화면(담김)",
+  "timing": {
+    "serverMs": 2200,
+    "aiMs": 2000
+  }
+}

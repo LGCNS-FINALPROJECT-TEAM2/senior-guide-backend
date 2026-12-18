@@ -1,0 +1,23 @@
+{
+  "requestId": "6f0d2c1e-0021",
+  "snapshotId": "snap_0031",
+  "status": "CONFIRM",
+  "reason": "CONFIRM_CHANGED",
+  "target": {
+    "idx": 4,
+    "text": "57,200원 결제"
+  },
+  "confirm": {
+    "confirmId": "cf_0003",
+    "kind": "PAY",
+    "say": "금액이 바뀌었어요. 57,200원 결제 버튼이에요. 누를까요?",
+    "amount": "57,200원",
+    "expiresInMs": 120000
+  },
+  "source": "RULE",
+  "confidence": 1.0,
+  "timing": {
+    "serverMs": 24,
+    "aiMs": 0
+  }
+}

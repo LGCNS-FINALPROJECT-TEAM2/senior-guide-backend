@@ -1,0 +1,9 @@
+{
+  "sessionId": null,
+  "requestId": "6f0d2c1e-2601",
+  "utteranceId": "utt_2601",
+  "input": {
+    "type": "VOICE",
+    "text": "모레 대전 가는 기차표 끊어 줘"
+  }
+}

@@ -1,0 +1,157 @@
+[
+  {
+    "file": "ok01-next-unseen.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 처음 보는 화면 — frameSig 같이 보냄(학습 캐시에 없음)"
+  },
+  {
+    "file": "ok01-next-unseen.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) NEED_IMAGE — 사진 한 번 보내 달라, target · scroll 없음",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok02-next-with-image.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 같은 snapshotId · 새 requestId로 가린 사진을 붙여 다시(data는 가짜 짧은 값)"
+  },
+  {
+    "file": "ok02-next-with-image.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) 사진 분석 뒤 GUIDE",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok03-next-image-unavailable.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 사진을 못 보냄(설정에서 끔) → 서버는 사진 없이 판단"
+  },
+  {
+    "file": "ok04-next-learn.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 다른 분이 같은 틀(frameSig)을 이미 분석함"
+  },
+  {
+    "file": "ok04-next-learn.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) source LEARN — 발행 전 학습 캐시 후보로 짚음, AI 0회",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok05-next-choices.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) choices 두 곳 — PICK_BY_USER + AI_UNSURE",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok06-next-choices-no-consent.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) 외부 AI 동의 없음 — 국내 결정 모델이 두 곳으로 좁힘(우리 추가)",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok07-next-scroll-auto.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) scroll.mode AUTO — 도토리가 천천히 밀어 찾음",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok08-next-no-consent-guide.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) 외부 AI 동의 없음 — 결정 모델로 골라 GUIDE, STOP 안 함",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok09-next-goal-reopen.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 30분 지나 세션이 없음 — goal 사본으로 새 세션(404 대신)"
+  },
+  {
+    "file": "ok09-next-goal-reopen.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) 새 세션으로 이어서 안내 — 새 sessionId를 응답에",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok10-next-ai-limit.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0 [안]) 계정별 AI 호출 한도 넘음 — AI 안 부름",
+    "httpStatus": 200
+  },
+  {
+    "file": "ok11-traces.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "(0.9.0) 사용 기록 묶음 — 글자 · 사진 · 입력값 없음, 응답 202"
+  },
+  {
+    "file": "ok12-traces-again.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "(0.9.0) 응답을 못 받아 같은 traceId로 다시 — 서버는 한 번만 저장, 또 202"
+  },
+  {
+    "file": "fail01-image-too-large.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0) 사진 실은 next 2MB 넘음 → 앱은 imageUnavailable: CAPTURE_FAILED로 한 번 다시",
+    "httpStatus": 413
+  },
+  {
+    "file": "fail02-upgrade-required.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.9.0 [안]) 앱 판이 최소 지원 판 아래 → 업데이트 안내",
+    "httpStatus": 426
+  },
+  {
+    "file": "fail01-image-too-large-retry.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.9.0) 413 뒤 사진 없이 CAPTURE_FAILED로 다시"
+  },
+  {
+    "file": "bad01-image-not-masked.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "가리지 않은 사진 → 틀림",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad02-need-image-with-target.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "NEED_IMAGE인데 target → 틀림",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad03-choices-on-guide.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "choices는 PICK_BY_USER에만 → 틀림",
+    "httpStatus": 200,
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad04-traces-with-text.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "사용 기록에 화면 글자 → 틀림(엄격 모드)",
+    "expect": "schema_fail"
+  }
+]

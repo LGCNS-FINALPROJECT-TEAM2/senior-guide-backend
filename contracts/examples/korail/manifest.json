@@ -1,15 +1,15 @@
 [
   {
-    "file": "ok01-auth.request.json",
-    "operationId": "authDevice",
+    "file": "ok01-auth-kakao.request.json",
+    "operationId": "authKakao",
     "kind": "request",
-    "note": "앱 처음 켜기"
+    "note": "앱 처음 켜기 — 카카오 SDK 로그인으로 받은 토큰(가짜 값)"
   },
   {
-    "file": "ok01-auth.response.json",
-    "operationId": "authDevice",
+    "file": "ok01-auth-kakao.response.json",
+    "operationId": "authKakao",
     "kind": "response",
-    "note": "출입증",
+    "note": "출입증 + 새로 받기 표(가짜 값). 기간은 설정값이라 expiresIn만",
     "httpStatus": 200
   },
   {
@@ -74,14 +74,66 @@
     "file": "ok07-next-reserve.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "「예매」 버튼 화면"
+    "note": "「예매」 버튼 화면 (폰 지도에서도 확인 뒤 짚기 칸이면 서버에 물음)"
   },
   {
     "file": "ok07-next-reserve.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "위험 화면 — 짚지 않고 멈춤, 세션은 이어짐",
+    "note": "지도(MAP)에서 찾은 예매 버튼도 짚기 단계 검사 → CONFIRM(BOOK). 아직 강조 안 함",
     "httpStatus": 200
+  },
+  {
+    "file": "ok14-next-reserve-yes.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "「네」 → 지금 화면을 다시 읽어 새 snapshotId · 새 requestId + confirmation YES"
+  },
+  {
+    "file": "ok14-next-reserve-yes.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "대상 칸 · 화면이 확인 때와 같음 → GUIDE(CONFIRM_THEN_GUIDE) + confirmedId. 누르는 건 어르신"
+  },
+  {
+    "file": "ok15-next-login-password.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "로그인 화면 — 입력 칸은 값 대신 filled만, 비밀번호 칸 text null"
+  },
+  {
+    "file": "ok15-next-login-password.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "비밀번호 칸 = SELF_INPUT(칸만 짚고 앱이 자동완성 · 지문)"
+  },
+  {
+    "file": "ok16-next-pay-confirm.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "결제 화면 — 「28,600원 결제」 금액이 읽힘(12/3 실측), 카드 칸은 filled만"
+  },
+  {
+    "file": "ok16-next-pay-confirm.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "AI가 찾은 결제 버튼도 같은 짚기 단계 → CONFIRM(PAY, 28,600원)"
+  },
+  {
+    "file": "ok17-next-pay-yes.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "「네」 뒤 다시 읽은 화면 (금액 그대로)"
+  },
+  {
+    "file": "ok17-next-pay-yes.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "금액 · 대상 칸 · 화면 같음 → GUIDE(CONFIRM_THEN_GUIDE). 확인 대조는 규칙이라 AI 0회"
   },
   {
     "file": "ok08-next-paid.request.json",
@@ -160,7 +212,7 @@
     "file": "fail06-auth-expired.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "출입증 만료 → auth/device 뒤 같은 동작 다시",
+    "note": "출입증 만료 → POST /v1/auth/refresh 뒤 같은 requestId로 같은 동작 다시",
     "httpStatus": 401
   },
   {
@@ -244,6 +296,72 @@
     "note": "안내 끝 ≠ 예매 취소"
   },
   {
+    "file": "ok13-auth-refresh.request.json",
+    "operationId": "authRefresh",
+    "kind": "request",
+    "note": "401 AUTH_EXPIRED 뒤 새로 받기 (가짜 값)"
+  },
+  {
+    "file": "ok13-auth-refresh.response.json",
+    "operationId": "authRefresh",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "새 출입증 + 새 새로 받기 표(쓸 때마다 바뀜, 옛것 폐기)"
+  },
+  {
+    "file": "fail12-next-pay-changed.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "「네」 했는데 다시 읽은 화면의 금액이 57,200원(인원이 바뀜)"
+  },
+  {
+    "file": "fail12-next-pay-changed.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "강조하지 않고 다시 CONFIRM + CONFIRM_CHANGED(새 confirmId cf_0003)"
+  },
+  {
+    "file": "fail13-next-pay-no.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "확인에 「아니요」"
+  },
+  {
+    "file": "fail13-next-pay-no.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "STOP + USER_DECLINED — 짚지 않음, 세션 유지"
+  },
+  {
+    "file": "fail14-next-secure-screen.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "글자를 못 읽는 보안 화면(캡처 막힘 · 보안 키패드) — 글자 없는 칸 하나"
+  },
+  {
+    "file": "fail14-next-secure-screen.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "이때만 STOP + RISK_SCREEN, 세션 유지"
+  },
+  {
+    "file": "fail15-auth-kakao-failed.response.json",
+    "operationId": "authKakao",
+    "kind": "response",
+    "httpStatus": 401,
+    "note": "카카오 토큰 확인 실패 → 카카오 로그인부터 다시"
+  },
+  {
+    "file": "fail16-auth-refresh-invalid.response.json",
+    "operationId": "authRefresh",
+    "kind": "response",
+    "httpStatus": 401,
+    "note": "새로 받기 표 만료 · 이미 씀 → 카카오 로그인부터 다시"
+  },
+  {
     "file": "bad01-intent-waiting-no-utterance.request.json",
     "operationId": "guideIntent",
     "kind": "request",
@@ -264,5 +382,190 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "틀린 예시: relatedRequestId 없음 → 어느 안내의 결과인지 모름"
+  },
+  {
+    "file": "bad04-next-confirm-no-confirm.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀린 예시: CONFIRM인데 confirm 없음 → 무엇을 물을지 · confirmId를 모름"
+  },
+  {
+    "file": "bad05-next-input-value-sent.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀린 예시: filled를 보낸 입력 칸에 text 값도 보냄 → 값 대신 filled만"
+  },
+  {
+    "file": "ok18-next-seat-disabled.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 좌석 1개만 고름 — 고른 칸 checked, 팔린 좌석 · 「예매」 enabled false (12/4 실측)"
+  },
+  {
+    "file": "ok18-next-seat-disabled.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "회색 「예매」 대신 두 번째 좌석을 짚음"
+  },
+  {
+    "file": "ok19-next-train-ocr.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 열차 목록 — 버튼에 접근성 글자 없음, OCR 줄이 parentIdx로 버튼을 가리킴 (12/4 실측)"
+  },
+  {
+    "file": "ok19-next-train-ocr.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "OCR 글자로 고르고 target은 parentIdx(버튼)"
+  },
+  {
+    "file": "bad06-next-ask-no-ask.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀린 예시: next ASK인데 ask 없음 → 무엇을 물을지 모름"
+  },
+  {
+    "file": "bad07-next-a11y-parent.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀린 예시: A11Y 칸에 parentIdx → parentIdx는 OCR 칸에만"
+  },
+  {
+    "file": "ok20-next-biometric.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 결제 중 삼성 지문 창(다른 package, 입력 칸 없음) 12/4 실측"
+  },
+  {
+    "file": "ok20-next-biometric.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "안내 글자를 SELF_INPUT으로 짚음, 지문은 어르신이"
+  },
+  {
+    "file": "ok21-next-return-app.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 카카오페이 「주문 화면으로 돌아가주세요」 12/4 실측"
+  },
+  {
+    "file": "ok21-next-return-app.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "C4 return_phrases → OPEN_APP 목표 앱(뒤로 가기 아님), AI 안 부름"
+  },
+  {
+    "file": "ok22-next-other-app.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 안내 중 다른 앱이 앞에 옴(목표 · 거쳐 가는 앱 아님)"
+  },
+  {
+    "file": "ok22-next-other-app.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "OPEN_APP 목표 앱으로 돌아가기"
+  },
+  {
+    "file": "bad08-next-open-app-no-app.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀린 예시: next OPEN_APP인데 app 없음 → 어느 앱으로 갈지 모름"
+  },
+  {
+    "file": "ok23-next-pay-failed.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.8.0) 결제 실패 창 12/4 실측"
+  },
+  {
+    "file": "ok23-next-pay-failed.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "C4 failure_phrases → ASK 다시 할지(저절로 다시 결제 안 함)"
+  },
+  {
+    "file": "ok24-intent-no.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.8.0) 시작 전 「맞으세요?」에 「아니요」 버튼"
+  },
+  {
+    "file": "ok24-intent-no.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "ASK QUESTION 「어떻게 바꿀까요?」 — 같은 세션 · goal 그대로 · AI 안 부름"
+  },
+  {
+    "file": "ok25-auth-refresh-resend.request.json",
+    "operationId": "authRefresh",
+    "kind": "request",
+    "note": "(0.8.0) ok13 응답을 못 받아 같은 refreshToken으로 10초 안에 다시"
+  },
+  {
+    "file": "ok25-auth-refresh-resend.response.json",
+    "operationId": "authRefresh",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "ok13과 같은 답 그대로(새 표를 또 만들지 않음)"
+  },
+  {
+    "file": "bad09-next-text-too-long.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀린 예시: 칸 글자 301자 → 300자까지(폰이 자름)"
+  },
+  {
+    "file": "ok26-intent-no-ai-consent.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.8.0 → 0.9.0) AI 국외 전송 동의를 안 한 분의 첫 말"
+  },
+  {
+    "file": "ok26-intent-no-ai-consent.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.9.0 뜻 변경) 외부 AI 동의 없음 — STOP 대신 국내 결정 모델로 해석, 못 알아들어 ASK + NO_AI_CONSENT"
+  },
+  {
+    "file": "ok27-next-blocked.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.11.0 · TBD-42) 매진 화면 → STOP + SCREEN_BLOCKED, 세션 유지"
+  },
+  {
+    "file": "bad10-next-blocked-guide.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: SCREEN_BLOCKED인데 GUIDE + target",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "bad11-next-blocked-long-message.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시: blocked.message 30자 넘음",
+    "expect": "schema_fail"
   }
 ]

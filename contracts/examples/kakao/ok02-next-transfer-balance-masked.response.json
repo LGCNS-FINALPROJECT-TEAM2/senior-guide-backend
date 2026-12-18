@@ -1,0 +1,23 @@
+{
+  "requestId": "k0000000-0002",
+  "snapshotId": "snap_k002",
+  "status": "CONFIRM",
+  "target": {
+    "idx": 4,
+    "text": "10,000원 확인"
+  },
+  "confirm": {
+    "confirmId": "cf_k002",
+    "say": "아드님께 10,000원 보내는 버튼이에요. 누를까요?",
+    "kind": "TRANSFER",
+    "amount": "10,000원",
+    "recipient": "아들",
+    "expiresInMs": 120000
+  },
+  "source": "AI",
+  "confidence": 0.9,
+  "timing": {
+    "serverMs": 2100,
+    "aiMs": 1950
+  }
+}
