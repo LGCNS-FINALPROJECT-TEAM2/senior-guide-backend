@@ -1,0 +1,241 @@
+"""C2 예시 뜻 검사: 모양(JSON Schema)으로는 못 잡는 규칙을 요청 · 응답 한 쌍으로 확인.
+
+쓰는 법: python contracts/tools/check_semantics.py contracts/examples/korail-ai
+- manifest.json의 응답 항목에 `"pair": "<요청 파일>"`이 있으면 그 둘을 같이 봐요
+- `"expect": "semantic_fail"`이면 **일부러 틀린 예시** — 문제를 하나 이상 찾아야 통과
+- `"expect": "schema_fail"`은 check_examples.py 몫이라 건너뜀
+- 서버(Spring) 의미 검사 · AI 서비스 자체 검사와 **같은 규칙**이에요. 규칙을 바꾸면 세 곳 다
+- 필요: 표준 라이브러리만
+
+규칙 (AI-02 v1.0 + C2 0.2.0)
+  S1 clarify면 clarify.about은 missing 안에
+  S2 kind add · modify는 phase guiding에서만, cancel은 clarifying · guiding에서만
+  S3 out_of_scope: idle이면 goal null, clarifying · guiding이면 goal = 입력 goal 그대로
+  S4 입력 goal이 null이면 changes는 []
+  S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음
+     같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
+  S6 book_ticket 칸 타입: date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 · ready면 departure · arrival · date 필수
+  S7 pick TAP이면 pick은 candidates[].idx 중 하나
+  S8 새 값 없는 modify + clarify: 되묻는 slot(missing에 있고 입력 goal에 있던 slot)은 값 그대로 · 그 slot 변경 없음
+     (다른 slot이 실제로 바뀌는 건 막지 않음. 준우님 PR #9 3차 리뷰)
+"""
+import datetime
+import json
+import pathlib
+import re
+import sys
+from collections import Counter
+
+BOOK_REQUIRED = ("departure", "arrival", "date")
+
+
+def check_goal_types(goal, where, ready=False):
+    probs = []
+    if not isinstance(goal, dict) or goal.get("task") != "book_ticket":
+        return probs
+    s = goal.get("slots") or {}
+    if "date" in s:
+        try:
+            datetime.date.fromisoformat(s["date"])
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s["date"]):
+                raise ValueError
+        except (TypeError, ValueError):
+            probs.append(f"S6 {where}.slots.date가 YYYY-MM-DD가 아님: {s['date']!r}")
+    if "time" in s and s["time"] is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(s["time"])):
+        probs.append(f"S6 {where}.slots.time이 HH:MM이 아님: {s['time']!r}")
+    if "passengers" in s and not (isinstance(s["passengers"], int) and not isinstance(s["passengers"], bool) and s["passengers"] >= 1):
+        probs.append(f"S6 {where}.slots.passengers가 1 이상 정수가 아님: {s['passengers']!r}")
+    for k in ("departure", "arrival"):
+        if k in s and not isinstance(s[k], str):
+            probs.append(f"S6 {where}.slots.{k}가 글자가 아님")
+    if ready:
+        for k in BOOK_REQUIRED:
+            if s.get(k) in (None, ""):
+                probs.append(f"S6 ready인데 필수 칸 {k}가 없음")
+    return probs
+
+
+def _key(v):
+    """목록 항목 비교용 키 (객체 항목도 비교되게)"""
+    return json.dumps(v, ensure_ascii=False, sort_keys=True)
+
+
+def _is_list_slot(before, after, slot):
+    return isinstance(before.get(slot), list) or isinstance(after.get(slot), list)
+
+
+def check_changes(before, after, changes):
+    """S5: changes가 입력 → 출력 slots 변화를 빠짐 · 남음 없이 설명하는지 (AI-02 규칙 14)
+
+    - 같은 slot의 변경은 모두 모아서 봐요(마지막 것만 보지 않음)
+    - 목록 slot: 항목마다 add(value = 더한 항목) · remove(before = 뺀 항목).
+      더한 항목들 = 출력 − 입력, 뺀 항목들 = 입력 − 출력 (같은 항목 여러 개도 셈). 목록 전체 set은 금지.
+      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음
+    - 한 값 slot: 변경은 하나만. 없던 칸 → add, 있던 칸 값 바뀜 → set(before 포함), 칸 없어짐 → remove
+    """
+    probs = []
+    by_slot = {}
+    for c in changes:
+        s = c.get("slot")
+        if s in ("package", "task"):
+            probs.append(f"S5 changes에 {s}가 있음(slot만 적음)")
+            continue
+        by_slot.setdefault(s, []).append(c)
+
+    for slot in sorted(set(before) | set(after) | set(by_slot), key=str):
+        cs = by_slot.get(slot, [])
+        b, a = before.get(slot), after.get(slot)
+        if _is_list_slot(before, after, slot):
+            if (slot in before and not isinstance(b, list)) or (slot in after and not isinstance(a, list)):
+                probs.append(f"S5 {slot}이 목록 ↔ 한 값으로 바뀜 (목록 slot은 목록으로만)")
+                continue
+            b, a = b or [], a or []
+            want_add = Counter(_key(x) for x in a) - Counter(_key(x) for x in b)
+            want_rm = Counter(_key(x) for x in b) - Counter(_key(x) for x in a)
+            got_add, got_rm = Counter(), Counter()
+            for c in cs:
+                op = c.get("op")
+                if op == "add":
+                    if isinstance(c.get("value"), list):
+                        probs.append(f"S5 {slot} add의 value가 목록 (목록 slot은 항목 하나씩)")
+                    got_add[_key(c.get("value"))] += 1
+                elif op == "remove":
+                    if isinstance(c.get("before"), list):
+                        probs.append(f"S5 {slot} remove의 before가 목록 (목록 slot은 항목 하나씩)")
+                    got_rm[_key(c.get("before"))] += 1
+                else:
+                    probs.append(f"S5 {slot}은 목록 slot이라 {op} 금지 (항목마다 add · remove)")
+            if got_add != want_add:
+                probs.append(f"S5 {slot} add 항목 {sorted(got_add.elements())} ≠ 실제로 더해진 {sorted(want_add.elements())}")
+            if got_rm != want_rm:
+                probs.append(f"S5 {slot} remove 항목 {sorted(got_rm.elements())} ≠ 실제로 빠진 {sorted(want_rm.elements())}")
+            continue
+
+        # 한 값 slot
+        if slot not in before and slot in after:
+            op, need_b, need_v = "add", None, a
+        elif slot in before and slot not in after:
+            op, need_b, need_v = "remove", b, None
+        elif slot in before and b != a:
+            op, need_b, need_v = "set", b, a
+        else:
+            op = None
+        if op is None:
+            if cs:
+                probs.append(f"S5 changes의 {slot}은 실제로 안 바뀜")
+            continue
+        if not cs:
+            probs.append(f"S5 {slot}이 바뀌었는데 changes에 없음 ({op})")
+            continue
+        if len(cs) > 1:
+            probs.append(f"S5 {slot}은 한 값 slot인데 변경이 {len(cs)}개 (하나만)")
+        for c in cs:
+            if c.get("op") != op:
+                probs.append(f"S5 {slot} op가 {c.get('op')} (실제 차이는 {op})")
+                continue
+            if op in ("add", "set") and c.get("value") != need_v:
+                probs.append(f"S5 {slot} value {c.get('value')!r} ≠ 출력 goal {need_v!r}")
+            if op in ("set", "remove") and c.get("before") != need_b:
+                probs.append(f"S5 {slot} before {c.get('before')!r} ≠ 입력 goal {need_b!r}")
+    return probs
+
+
+def check_keep_asked(q, a):
+    """S8: 「다른 날로 바꿀래」처럼 새 값 없이 되묻는 modify + clarify면, 되묻는 slot의 기존 값을 지우거나 바꾸지 않음.
+    goal 전체를 같게 강제하지 않고 되묻는 slot만 봐요(다른 slot은 실제로 바뀔 수 있음)."""
+    probs = []
+    if a.get("kind") != "modify" or a.get("status") != "clarify":
+        return probs
+    in_s = (q.get("goal") or {}).get("slots") or {}
+    out_s = (a.get("goal") or {}).get("slots") or {} if isinstance(a.get("goal"), dict) else {}
+    asked = [m for m in (a.get("missing") or []) if m not in ("task", "package") and m in in_s]
+    for slot in asked:
+        if slot not in out_s:
+            probs.append(f"S8 되묻는 {slot}의 기존 값을 지움 (새 값을 받기 전엔 그대로)")
+        elif out_s[slot] != in_s[slot]:
+            probs.append(f"S8 되묻는 {slot} 값을 바꿈 {in_s[slot]!r} → {out_s[slot]!r} (새 값을 받기 전엔 그대로)")
+        if any(c.get("slot") == slot for c in a.get("changes") or []):
+            probs.append(f"S8 되묻는 {slot}의 변경 내역이 있음 (새 값을 받은 뒤 기록)")
+    return probs
+
+
+def check_intent(q, a):
+    probs = []
+    phase, kind, status = q.get("phase"), a.get("kind"), a.get("status")
+    in_goal, out_goal = q.get("goal"), a.get("goal")
+    # S1
+    if status == "clarify" and isinstance(a.get("clarify"), dict):
+        if a["clarify"].get("about") not in (a.get("missing") or []):
+            probs.append(f"S1 clarify.about {a['clarify'].get('about')!r}가 missing {a.get('missing')}에 없음")
+    # S2
+    if kind in ("add", "modify") and phase != "guiding":
+        probs.append(f"S2 kind {kind}는 guiding에서만 (지금 {phase})")
+    if kind == "cancel" and phase not in ("clarifying", "guiding"):
+        probs.append(f"S2 kind cancel은 clarifying · guiding에서만 (지금 {phase})")
+    # S3
+    if status == "out_of_scope":
+        if phase == "idle" and out_goal is not None:
+            probs.append("S3 idle의 out_of_scope는 goal null")
+        if phase in ("clarifying", "guiding") and out_goal != in_goal:
+            probs.append(f"S3 {phase}의 out_of_scope는 입력 goal을 그대로 둬야 함")
+    changes = a.get("changes") or []
+    # S4
+    if in_goal is None and changes:
+        probs.append("S4 입력 goal이 null(처음 요청)인데 changes가 비어 있지 않음")
+    # S5
+    if in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
+        probs += check_changes(in_goal.get("slots") or {}, out_goal.get("slots") or {}, changes)
+    else:
+        for c in changes:
+            if c.get("slot") in ("package", "task"):
+                probs.append(f"S5 changes에 {c.get('slot')}가 있음(slot만 적음)")
+    # S6
+    probs += check_goal_types(in_goal, "입력 goal")
+    probs += check_goal_types(out_goal, "출력 goal", ready=(status == "ready" and kind != "cancel"))
+    # S8
+    probs += check_keep_asked(q, a)
+    return probs
+
+
+def check_pick(q, a):
+    probs = []
+    if a.get("action") == "TAP":
+        idxs = {c.get("idx") for c in q.get("candidates") or []}
+        if a.get("pick") not in idxs:
+            probs.append(f"S7 pick {a.get('pick')}이 candidates {sorted(idxs)}에 없음")
+    probs += check_goal_types(q.get("goal"), "입력 goal")
+    return probs
+
+
+def main(ex_dir):
+    ex_dir = pathlib.Path(ex_dir)
+    manifest = json.loads((ex_dir / "manifest.json").read_text(encoding="utf-8"))
+    load = lambda f: json.loads((ex_dir / f).read_text(encoding="utf-8"))
+    fails = checked = 0
+    for m in manifest:
+        if m.get("expect") == "schema_fail" or m["kind"] != "response" or "pair" not in m:
+            continue
+        checked += 1
+        q, a = load(m["pair"]), load(m["file"])
+        probs = check_intent(q, a) if m["operationId"] == "aiIntent" else check_pick(q, a)
+        if m.get("expect") == "semantic_fail":
+            if probs:
+                print(f"ok   {m['file']} 틀린 예시를 잡음 → {probs[0]}")
+            else:
+                fails += 1
+                print(f"FAIL {m['file']} 틀린 예시인데 못 잡음")
+        elif probs:
+            fails += 1
+            for p in probs:
+                print(f"FAIL {m['file']} (짝 {m['pair']}): {p}")
+        else:
+            print(f"ok   {m['file']} (짝 {m['pair']})")
+    print(f"\n뜻 검사 {checked}쌍 중 실패 {fails}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(2)
+    sys.exit(main(sys.argv[1]))

@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": "AI_BUSY",
+    "message": "concurrency limit 8 reached",
+    "retryable": true,
+    "retry_after_ms": null,
+    "upstream_status": null
+  },
+  "meta": {
+    "latency_ms": 1,
+    "input_tokens": 0,
+    "output_tokens": 0
+  }
+}

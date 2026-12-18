@@ -1,0 +1,35 @@
+{
+  "kind": "add",
+  "status": "ready",
+  "goal": {
+    "package": "com.kakao.talk",
+    "version": null,
+    "task": "send_photo",
+    "slots": {
+      "recipient": [
+        "손녀",
+        "아들"
+      ]
+    }
+  },
+  "changes": [
+    {
+      "slot": "recipient",
+      "op": "add",
+      "value": "아들"
+    }
+  ],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "손녀분과 아드님께 사진을 보낼게요. 맞으세요?",
+  "meta": {
+    "latency_ms": 1500,
+    "input_tokens": 2200,
+    "output_tokens": 110,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

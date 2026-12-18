@@ -1,0 +1,18 @@
+{
+  "text": "그만할래",
+  "today": "2026-12-03",
+  "phase": "guiding",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "asked": null,
+  "step": "search"
+}

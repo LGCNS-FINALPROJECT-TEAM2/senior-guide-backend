@@ -1,0 +1,15 @@
+{
+  "action": "PICK_BY_USER",
+  "pick": null,
+  "scroll": null,
+  "say": "타실 열차를 골라 주세요",
+  "confidence": 0.9,
+  "expect_next": "좌석 · 예매 화면",
+  "meta": {
+    "latency_ms": 1730,
+    "input_tokens": 980,
+    "output_tokens": 45,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

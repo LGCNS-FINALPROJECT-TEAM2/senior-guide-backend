@@ -1,0 +1,449 @@
+openapi: 3.1.0
+info:
+  title: 효자손 C2 · 서버 ↔ AI 계약
+  version: 0.2.2
+  summary: 의도 파악(AI-02) · 칸 고르기 요청 · 응답 · 실패
+  description: |
+    **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
+
+    - 주인: 플랫폼(김우석) · AI(박준우) 공동. 승인: 박준우. 바꿀 땐 PR + 승인 + `CHANGELOG.md`
+    - 의도 파악(`/ai/v1/intent`)의 입력 · 출력 뜻과 규칙은 **AI-02 요청 해석 입출력 명세 v1.0(준우님)**를 그대로 옮겼어요. 뜻이 다르면 AI-02 문서가 맞고, 이 파일을 고쳐요
+    - 예시: `examples/korail-ai/` · 순서가 있는 시험: `examples/scenarios.md`
+    - 내부망에서만 열려요(폰은 못 부름). 출입증 대신 망 분리
+
+    ## 공통 규칙
+    | 항목 | 규칙 |
+    |---|---|
+    | 이름 | **JSON 키 `snake_case`**(AI-02와 같게). 정해진 값은 소문자(AI-02) 또는 `UPPER_SNAKE`(칸 고르기 `action`, 오류 `code`) |
+    | 모르는 칸 | 받는 쪽은 모르는 칸을 무시해요 |
+    | 요청 헤더 | `X-Trace-Id`(폰 요청부터 이어지는 추적 번호) · `X-Job-Id`(**판단 작업 번호**: 같은 화면 판단 · 같은 발언 해석은 다시 해도 같은 값) · `X-Request-Id`(**AI 호출 한 번마다** 새 값) · `X-Attempt`(그 작업의 몇 번째 호출, 1부터) · `X-Timeout-Ms`(이 호출에 쓸 수 있는 최대 시간) |
+    | 성공 | HTTP 200 + 결과 본문(맨 끝에 `meta`) |
+    | 실패 | HTTP 4xx · 5xx + `{ "error": { code, message, retryable, retry_after_ms, upstream_status }, "meta" }` |
+    | 개인정보 | 계정 정보 · 기기 정보는 보내지 않음. 화면 글자는 폰에서 가린 뒤. AI 서비스는 `text`(어르신 말) · 화면 글자를 로그에 원문으로 남기지 않음 |
+
+    ## 시간 (판단 작업 하나 기준)
+    | 항목 | 규칙 |
+    |---|---|
+    | 작업 | `/pick` = **같은 화면 판단 하나**(같은 `snapshotId`) · `/intent` = **어르신 발언 하나의 해석**(같은 `utteranceId`, C1) |
+    | 전체 마감 | 서버가 **작업을 처음 받은 때부터 15초**. 다시 하기 · `AI_BUSY` 뒤 자리 잡기 · 기다림을 **모두 포함** |
+    | `X-Timeout-Ms` | 서버가 **15초 마감까지 남은 시간**으로 계산해 호출마다 넣음. 넘으면 AI 서비스가 504 `MODEL_TIMEOUT` |
+    | 8초 | 서버가 폰에 `WAIT`을 주는 시점(C1 `AI_TIMEOUT` = **폰 응답 기다림을 끝냄**). **서버 → AI 호출은 끊지 않고 계속** |
+    | `MODEL_TIMEOUT` | **AI 처리 한도에 닿음**(C2). C1 `AI_TIMEOUT`과 다른 뜻 |
+    | 다시 묻기 | 폰의 `WAITING` 재조회는 **마감을 새로 시작하지 않고** 같은 작업을 조회. 진행 중인 호출을 새로 만들지 않음 |
+    | 결과 받아 주기 | **마감 전에 검증까지 끝나 저장한 결과**는 폰이 마감 뒤에 조회해도 줌 · **마감까지 안 끝난 작업은 닫고**, 그 뒤 온 결과는 버림 · **화면이 바뀌거나 어르신이 안내를 끝내면** 마감 전에 끝났어도 이전 작업 결과를 보여 주지 않음 |
+    | 최종 실패 뒤 | `WAIT`을 되풀이하지 않음. `/pick`은 직접 고르기(C1 `PICK_BY_USER`), `/intent`는 다시 말해 달라고 함(C1 `ASK`). 새 작업은 어르신이 다시 요청할 때만 |
+
+    ## 다시 하기 (재시도)
+    - **AI 서비스는 다시 하지 않아요**(Anthropic SDK `max_retries=0`). 다시 할지는 **서버 한 곳**에서 정해요
+    - 서버의 **모델 호출 다시 하기는 같은 작업 전체에서 최대 1번**. `AI_BUSY`로 **모델을 부르기 전에 거절**된 경우의 자리 잡기는 이 1번과 따로 세지만, 15초 마감은 그대로
+    - `retryable: true`는 **다시 해도 된다는 뜻이지 다시 하라는 뜻이 아니에요.** 서버는 `code` · 남은 시간 · 이미 쓴 다시 하기 횟수를 같이 봐요. `retry_after_ms`만큼 기다리면 마감을 넘으면 다시 하지 않아요
+    - 다시 할 때마다 **새 `X-Request-Id` · `X-Attempt` +1, `X-Job-Id`는 그대로**(같은 작업으로 추적)
+    - `SCHEMA_INVALID` 뒤 다시 할 때만 `retry_hint`를 넣어요. **검증 경로 · 기대 형식만** 담고 어르신 말 · 화면 글자는 넣지 않아요(예: `changes[0].before: set이면 필수`)
+
+    ## 누구 잘못인가 (실패 책임)
+    | 상황 | 누가 | 처리 |
+    |---|---|---|
+    | 서버가 보낸 C2 입력이 틀림 | 서버 | AI 서비스가 400 `BAD_REQUEST` → 서버는 다시 안 함, 경보 |
+    | 모델 출력이 형식 · 의미 규칙을 어김 | 모델 | AI 서비스가 502 `SCHEMA_INVALID` |
+    | AI 서비스 코드가 예상 못 한 예외 | AI 서비스 | 500 `INTERNAL_ERROR`(아래). `UPSTREAM_ERROR`로 숨기지 않음 |
+    | 형식은 맞는데 위험 버튼을 고름 | — | **형식 오류가 아님.** 서버 안전 정책(하네스)으로 직접 고르기 |
+    - **서버도 AI 응답을 다시 검증**해요(스키마 + 의미 검사, `tools/check_semantics.py`와 같은 규칙). 통과 못 한 결과는 **세션에 반영하지도 폰에 보내지도 않아요**
+
+    ## 실패 코드와 서버 처리 (실패 처리 설계 F1 ~ F12)
+    | HTTP | `error.code` | 뜻 | `retryable` | 서버 처리 | F |
+    |---|---|---|---|---|---|
+    | 504 | `MODEL_TIMEOUT` | `X-Timeout-Ms` 안에 모델이 답 안 함 | false | 같은 작업은 자동으로 다시 안 함 → 최종 실패 | F1 · F9 |
+    | 502 | `UPSTREAM_RATE_LIMITED` | 모델 API 429(요청 한도) | true | `retry_after_ms` · 남은 시간을 보고 다시 | F2 |
+    | 502 | `UPSTREAM_OVERLOADED` | 모델 API 529 | true | 남은 시간 안에서 다시 | F3 |
+    | 502 | `UPSTREAM_ERROR` | 모델 API 500 등 | true | 남은 시간 안에서 다시 | F3 |
+    | 502 | `UPSTREAM_CONNECTION` | 모델 API 연결 끊김 · 연결 시간 초과 | true | 남은 시간 안에서 다시 | F4 |
+    | 502 | `SCHEMA_INVALID` | 모델 출력이 형식 · 의미 규칙과 다름 | true | `retry_hint`를 붙여 다시 | F5 |
+    | 502 | `MODEL_REFUSED` | 모델이 안전 이유로 거절 | false | 다시 안 함, 직접 고르기 | F7 |
+    | 502 | `UPSTREAM_CONFIG` | 모델 API 400 · 401 · 403 · 404 · **비용 한도** | false | 다시 안 함, 운영 경보 | F7 |
+    | 400 | `BAD_REQUEST` | 서버가 보낸 요청 모양이 틀림 | false | 다시 안 함, 개발 오류 확인 | F7 |
+    | 503 | `AI_BUSY` | AI 서비스 동시 처리 한도가 꽉 참(모델 호출 전 거절) | true | 폰에 `WAIT`(`AI_BUSY`), 전체 마감 안에서 자리 다시 잡기 | F12 |
+    | 500 | `INTERNAL_ERROR` | AI 서비스 코드의 예상 못 한 예외 | false | 다시 안 함(같은 입력이면 같은 오류), 경보, 회로 차단 횟수에 셈 → 직접 고르기 · 다시 말해 달라기 | F7 · F8 |
+    - **모델 API 오류는 HTTP 숫자와 오류 내용을 같이 보고** 나눠요. 같은 429라도 **비용 한도 · 설정 문제는 `UPSTREAM_CONFIG`**(일시적 요청 한도로 보지 않음). 모델 API의 HTTP 숫자는 `upstream_status`에 적어요
+    - 서버 → AI 연결 자체가 안 되면(AI 서비스가 죽음) 서버가 F8(회로 차단)로 처리 — 이 파일 밖
+    - `meta`는 **호출 1건 기준**이에요. 첫 호출과 다시 한 호출의 합계는 서버가 `X-Job-Id`로 모아요. 모델을 부르기 전에 거절해 토큰을 안 썼으면 `0`, 부른 뒤 사용량을 알 수 없으면 `null`
+servers:
+  - url: http://ai:8000
+    description: 개발(Compose 안 이름)
+# 내부망에서만 열림 — 출입증 없음(망 분리). 최종에 서비스 사이 인증을 넣으면 여기
+security: []
+
+paths:
+  /ai/v1/intent:
+    post:
+      operationId: aiIntent
+      summary: 의도 파악 — 어르신 말을 목표로 (AI-02)
+      description: |
+        서버가 세션에서 `phase` · `goal` · `asked` · `step`을 꺼내고 `today`(KST)를 넣어 불러요.
+        **`BUTTON`(네 · 아니요)은 서버가 처리하고 이 API를 부르지 않아요.** 되묻기 횟수도 서버가 세요(상한 넘으면 이 API를 안 부름).
+
+        **범위 밖(`status: out_of_scope`)은 이번 말만 처리하지 않는 것**이고, 하던 안내를 끝내지 않아요(AI-02 `goal` 설명).
+        | 입력 `phase` | 출력 `goal` | 서버 처리(C1) |
+        |---|---|---|
+        | `idle` | `null` | `STOP` + `OUT_OF_SCOPE`. 목표가 없어 안내를 시작하지 않음 |
+        | `clarifying` | 입력 `goal` 그대로 | 안 된다고 알린 뒤 **하던 질문을 다시** `ASK`(`notices`에 이유) |
+        | `guiding` | 입력 `goal` 그대로 | 안 된다고 알린 뒤 `GUIDE`(`target` 없음) → 폰이 **지금 화면으로 `next`**, 하던 안내 이어 감 |
+        - 이때 세션의 `goal` · `phase` · `asked` · 진행 위치는 **바꾸지 않고**, 목표 바꾸기 · 그만두기로도 기록하지 않아요. 지나간 화면의 버튼 안내를 다시 쓰지 않아요
+        - **서버는 `kind`보다 `status: out_of_scope`를 먼저 봐요.** 안내 중 안내 밖 요청은 `kind: new`로 와도(AI-02 예시와 같음) 목표 교체로 읽지 않아요
+        - `alternative`가 있어도 **목표를 저절로 바꾸지 않고** 어르신께 확인(`ASK`)을 받아요
+        - 결제 화면에 왔다는 이유만으로 `payment_or_auth`를 쓰지 않아요. 그건 **결제 · 인증을 대신 해 달라는 요청**이고, 위험 화면에서 안내를 멈추는 건 서버 규칙(C1 `STOP` + `RISK_SCREEN`)이에요
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Attempt'
+        - $ref: '#/components/parameters/TimeoutMs'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntentInput' }
+      responses:
+        '200':
+          description: 해석 결과
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntentOutput' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        '503': { $ref: '#/components/responses/Busy' }
+        '504': { $ref: '#/components/responses/Timeout' }
+
+  /ai/v1/pick:
+    post:
+      operationId: aiPick
+      summary: 칸 고르기 — 목표 + 가린 화면 후보 → 누를 번호 하나
+      description: |
+        서버가 공용 지도에 없는 화면일 때만 불러요(지도에 있으면 AI 0회).
+        `pick`은 반드시 `candidates[].idx` 중 하나여야 해요. 아니면 서버가 버리고, 위험 버튼이면 서버 안전 정책으로 직접 고르기를 줘요.
+      parameters:
+        - $ref: '#/components/parameters/TraceId'
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Attempt'
+        - $ref: '#/components/parameters/TimeoutMs'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PickInput' }
+      responses:
+        '200':
+          description: 고른 결과 (`action`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickOutput' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '502': { $ref: '#/components/responses/Upstream' }
+        '503': { $ref: '#/components/responses/Busy' }
+        '504': { $ref: '#/components/responses/Timeout' }
+
+components:
+  parameters:
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: true
+      description: 폰 요청부터 이어지는 추적 번호 (로그를 한 줄로 잇기)
+      schema: { type: string }
+    JobId:
+      name: X-Job-Id
+      in: header
+      required: true
+      description: 판단 작업 번호 (서버가 만듦). 같은 화면 판단 · 같은 발언 해석을 다시 해도 같은 값
+      schema: { type: string }
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      description: 이 AI 호출 번호 (서버가 만듦, 다시 하면 새 값)
+      schema: { type: string }
+    Attempt:
+      name: X-Attempt
+      in: header
+      required: true
+      description: 이 작업의 몇 번째 호출인지 (1부터)
+      schema: { type: integer, minimum: 1, maximum: 5 }
+    TimeoutMs:
+      name: X-Timeout-Ms
+      in: header
+      required: true
+      description: 이 호출에 쓸 수 있는 최대 시간(ms) = 작업 15초 마감까지 남은 시간. 넘으면 504 `MODEL_TIMEOUT`
+      schema: { type: integer, minimum: 1, maximum: 15000 }
+
+  responses:
+    BadRequest:
+      description: 서버가 보낸 요청 모양이 틀림
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Internal:
+      description: AI 서비스 코드의 예상 못 한 예외 (`INTERNAL_ERROR`)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Upstream:
+      description: 모델 API 쪽 실패 · 모델 출력 형식 틀림 · 거절
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Busy:
+      description: AI 서비스 동시 처리 한도가 꽉 참
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+    Timeout:
+      description: X-Timeout-Ms 안에 모델이 답 안 함
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorOutput' } } }
+
+  schemas:
+    # ---------- 공통 ----------
+    Goal:
+      type: object
+      description: |
+        목표. `package` · `task` 목록과 할 일별 `slots` 모양은 PLT-12 설정(AI-02 7절)이 원본.
+        **코레일 `book_ticket`**: 필수 `departure` · `arrival` · `date`(YYYY-MM-DD), 선택 `time`(HH:MM) · `passengers`(1 이상 정수).
+        `time`이 없으면 되묻지 않고 열차 목록에서 어르신이 직접 골라요. 어르신이 말한 시간은 그대로 둬요.
+        할 일별 필수 칸 · 타입은 `tools/check_semantics.py`(서버 의미 검사와 같은 규칙)가 확인해요
+      required: [package, version, task, slots]
+      properties:
+        package: { type: string, examples: [com.korail.talk] }
+        version: { type: [string, 'null'], description: '앱 버전. 모르면 null (AI-02 미확정 10)' }
+        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task"' }
+        slots:
+          type: object
+          description: 할 일별 값. 날짜는 YYYY-MM-DD, 시간은 HH:MM
+          additionalProperties: true
+    Meta:
+      type: object
+      description: |
+        호출 **1건** 측정값. 모델이 만들지 않고 AI 서비스가 붙임(AI-02 규칙 9).
+        모델 호출 전에 거절해 토큰을 안 썼으면 0, 호출 뒤 사용량을 알 수 없으면 null
+      required: [latency_ms, input_tokens, output_tokens]
+      properties:
+        latency_ms: { type: integer, minimum: 0, description: 요청 받은 때부터 돌려줄 때까지 }
+        input_tokens: { type: [integer, 'null'], minimum: 0 }
+        output_tokens: { type: [integer, 'null'], minimum: 0 }
+        model: { type: string, description: '쓴 모델 ID (예: claude-haiku-5-5)' }
+        prompt_version: { type: string, description: 프롬프트 판 (같은 입력 같은 출력 확인용) }
+    Alternative:
+      description: 대신 도울 수 있는 지원 앱 · 할 일. 있어도 목표를 저절로 바꾸지 않음(서버가 확인 받음)
+      oneOf:
+        - type: object
+          required: [package, task]
+          properties:
+            package: { type: string }
+            task: { type: string }
+        - { type: 'null' }
+    OutOfScope:
+      type: object
+      description: |
+        이번 말 전체를 처리할 수 없는 이유. `reason`은 4개(`one_at_a_time`은 여기 못 씀).
+        이유가 겹치면 `payment_or_auth` → `device_setting` → `unsupported_app` → `unsupported_task` 순으로 더 구체적인 것
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          description: |
+            `unsupported_app` 지원 안 하는 앱 · `unsupported_task` 지원 앱이지만 안 하는 일 ·
+            `payment_or_auth` 결제 · 인증을 대신 해 달라는 요청 · `device_setting` 글자 크기 · 와이파이 같은 폰 설정
+          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting]
+        message: { type: string, maxLength: 200 }
+        alternative: { $ref: '#/components/schemas/Alternative' }
+    Notice:
+      type: object
+      description: 이번 말 중 처리하지 않은 일 하나(AI-02 규칙 13). `reason`은 5개 모두
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          description: '`OutOfScope`의 4개 + `one_at_a_time`(여러 지원 업무 중 이번에 처리하지 않은 나머지)'
+          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting, one_at_a_time]
+        message: { type: string, maxLength: 200 }
+        alternative: { $ref: '#/components/schemas/Alternative' }
+    ErrorOutput:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              enum: [MODEL_TIMEOUT, UPSTREAM_RATE_LIMITED, UPSTREAM_OVERLOADED, UPSTREAM_ERROR, UPSTREAM_CONNECTION, SCHEMA_INVALID, MODEL_REFUSED, UPSTREAM_CONFIG, BAD_REQUEST, AI_BUSY, INTERNAL_ERROR]
+            message: { type: string, description: 개발자용. 어르신 말 · 화면 글자를 넣지 않음 }
+            retryable: { type: boolean, description: '다시 하면 나아질 수 있나 (다시 할 의무 아님, 서버가 정함)' }
+            retry_after_ms: { type: [integer, 'null'], minimum: 0, description: 모델 API가 알려 준 기다릴 시간 (429 등) }
+            upstream_status: { type: [integer, 'null'], description: 모델 API의 HTTP 숫자 (기록용) }
+        meta: { $ref: '#/components/schemas/Meta' }
+
+    # ---------- intent (AI-02 v1.0) ----------
+    IntentInput:
+      type: object
+      required: [text, today, phase, goal, asked, step]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500, description: 받아쓴 문장 또는 글자 요청 }
+        today: { type: string, format: date, description: KST 오늘 }
+        phase: { type: string, enum: [idle, clarifying, guiding] }
+        goal:
+          oneOf:
+            - { $ref: '#/components/schemas/Goal' }
+            - { type: 'null' }
+        asked: { type: [string, 'null'], description: 'clarifying이면 필수 — 직전 clarify.about. 그 밖엔 null' }
+        step:
+          description: guiding이면 필수 — 지금 화면 단계 종류. 그 밖엔 null
+          oneOf:
+            - { type: string, enum: [search, cart, consent, payment, done, other] }
+            - { type: 'null' }
+        retry_hint: { type: [string, 'null'], description: 'SCHEMA_INVALID 뒤 다시 할 때만. 검증 경로 · 기대 형식만(어르신 말 · 화면 글자 금지)' }
+      allOf:
+        - if: { properties: { phase: { const: idle } } }
+          then: { properties: { goal: { type: 'null' }, asked: { type: 'null' }, step: { type: 'null' } } }
+        - if: { properties: { phase: { const: clarifying } } }
+          then: { properties: { goal: { type: object }, asked: { type: string }, step: { type: 'null' } } }
+        - if: { properties: { phase: { const: guiding } } }
+          then: { properties: { goal: { type: object }, step: { type: string }, asked: { type: 'null' } } }
+    Change:
+      type: object
+      description: |
+        입력 · 출력 `goal`의 slot 차이 하나(AI-02 규칙 14). `value` · `before`의 실제 타입 · null 허용은 그 slot 정의로 검사.
+        **목록 slot**(예: `recipient: ["손녀"]`)은 항목마다 `add`(`value` = 더한 항목 하나) · `remove`(`before` = 뺀 항목 하나)로 적고 목록 전체 `set`은 금지.
+        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만
+      required: [slot, op]
+      properties:
+        slot: { type: string, description: 'slot 이름. package · task는 적지 않음' }
+        op: { type: string, enum: [add, set, remove] }
+        value: { description: add · set일 때 새 값 }
+        before: { description: set · remove일 때 이전 값 }
+      allOf:
+        - if: { properties: { op: { const: add } } }
+          then: { required: [value] }
+        - if: { properties: { op: { const: set } } }
+          then: { required: [value, before] }
+        - if: { properties: { op: { const: remove } } }
+          then: { required: [before] }
+    IntentOutput:
+      type: object
+      required: [kind, status, goal, changes, unresolved, missing, clarify, confirm, out_of_scope, notices, meta]
+      properties:
+        kind: { type: string, enum: [new, add, modify, cancel] }
+        status: { type: string, enum: [ready, clarify, out_of_scope] }
+        goal:
+          oneOf:
+            - { $ref: '#/components/schemas/Goal' }
+            - { type: 'null' }
+        changes:
+          type: array
+          description: |
+            입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상.
+            「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
+          items: { $ref: '#/components/schemas/Change' }
+        unresolved: { type: array, items: { type: string } }
+        missing: { type: array, items: { type: string } }
+        clarify:
+          oneOf:
+            - type: object
+              required: [about, question]
+              properties:
+                about: { type: string, description: missing 중 하나 }
+                question: { type: string }
+                options: { type: array, items: { type: string } }
+            - { type: 'null' }
+        confirm: { type: [string, 'null'], description: ready일 때 필수 — 시작 전 확인 문장 }
+        out_of_scope:
+          oneOf:
+            - { $ref: '#/components/schemas/OutOfScope' }
+            - { type: 'null' }
+        notices: { type: array, items: { $ref: '#/components/schemas/Notice' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+      allOf:
+        - if: { properties: { status: { const: ready } } }
+          then: { properties: { confirm: { type: string }, missing: { maxItems: 0 } } }
+        - if:
+            properties: { status: { const: ready }, kind: { enum: [new, add, modify] } }
+          then:
+            properties:
+              goal: { type: object, required: [task], properties: { task: { type: string } }, additionalProperties: true }
+        - if:
+            properties: { status: { const: ready }, kind: { enum: [add, modify] } }
+          then: { properties: { changes: { minItems: 1 } } }
+        - if: { properties: { status: { const: clarify } } }
+          then: { properties: { clarify: { type: object }, missing: { minItems: 1 } } }
+        - if: { properties: { status: { const: out_of_scope } } }
+          then: { properties: { out_of_scope: { type: object } } }
+        - if: { properties: { kind: { const: cancel } } }
+          then: { properties: { goal: { type: 'null' } } }
+
+    # ---------- pick ----------
+    PickInput:
+      type: object
+      required: [goal, step, candidates]
+      properties:
+        goal: { $ref: '#/components/schemas/Goal' }
+        step: { type: [string, 'null'], enum: [search, cart, consent, payment, done, other, null] }
+        candidates:
+          type: array
+          description: 누를 수 있는 칸만 (폰에서 가린 뒤)
+          minItems: 1
+          maxItems: 150
+          items: { $ref: '#/components/schemas/Candidate' }
+        info:
+          type: array
+          description: 누를 수 없는 글자 (제목 · 안내)
+          items: { type: string }
+          maxItems: 100
+        history:
+          type: array
+          description: 최근 3단계에서 고른 칸 글자만 (화면 전체는 안 보냄)
+          maxItems: 3
+          items:
+            type: object
+            required: [picked]
+            properties:
+              picked: { type: string }
+        retry_hint: { type: [string, 'null'], description: 'SCHEMA_INVALID 뒤 다시 할 때만. 검증 경로 · 기대 형식만(어르신 말 · 화면 글자 금지)' }
+    Candidate:
+      type: object
+      required: [idx, role]
+      properties:
+        idx: { type: integer, minimum: 0, description: 'C1 next 요청의 elements[].idx 그대로' }
+        text: { type: [string, 'null'] }
+        desc: { type: [string, 'null'] }
+        role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
+        selected: { type: boolean }
+        editable: { type: boolean }
+        bounds:
+          type: array
+          description: '[왼, 위, 오른, 아래] — 위치 판단용. AI 서비스도 로그에 남기지 않음'
+          items: { type: integer }
+          minItems: 4
+          maxItems: 4
+    PickOutput:
+      type: object
+      required: [action, pick, scroll, say, confidence, meta]
+      properties:
+        action:
+          type: string
+          enum: [TAP, SCROLL, WAIT, PICK_BY_USER, UNKNOWN]
+          description: |
+            `TAP` pick 칸을 누르게 · `SCROLL` 더 봐야 함 · `WAIT` 로딩 중으로 보임 ·
+            `PICK_BY_USER` 어르신이 골라야 하는 화면(좌석 · 열차 시간 등) · `UNKNOWN` 모르겠음
+        pick: { type: [integer, 'null'], minimum: 0, description: 'TAP일 때만 candidates[].idx 중 하나 · 그 밖엔 null' }
+        scroll:
+          description: SCROLL일 때만 객체 · 그 밖엔 null
+          oneOf:
+            - type: object
+              required: [dir]
+              properties:
+                dir: { type: string, enum: [NEXT, PREV] }
+            - { type: 'null' }
+        say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
+        meta: { $ref: '#/components/schemas/Meta' }
+      allOf:
+        - if: { properties: { action: { const: TAP } } }
+          then: { properties: { pick: { type: integer }, scroll: { type: 'null' } } }
+        - if: { properties: { action: { const: SCROLL } } }
+          then: { properties: { scroll: { type: object }, pick: { type: 'null' } } }
+        - if: { properties: { action: { enum: [WAIT, PICK_BY_USER, UNKNOWN] } } }
+          then: { properties: { pick: { type: 'null' }, scroll: { type: 'null' } } }
