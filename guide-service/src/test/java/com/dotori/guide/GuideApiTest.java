@@ -247,6 +247,106 @@ class GuideApiTest {
         assertThat(r.path("error").path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
     }
 
+    // ---------- 12/18 통합 뒤 수정 ----------
+
+    private String startGuiding() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        return sid;
+    }
+
+    private JsonNode voice(String sid, String text, String n) throws IOException {
+        ObjectNode req = (ObjectNode) withSession(c1("ok02-intent-voice.request"), sid);
+        req.put("requestId", "6f0d2c1e-01" + n);
+        req.put("utteranceId", "utt_01" + n);
+        ((ObjectNode) req.path("input")).put("text", text);
+        return req;
+    }
+
+    @Test
+    void paymentFailedBecomesAsk() throws Exception {
+        String sid = startGuiding();
+        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        pick.put("action", "UNKNOWN");
+        pick.putNull("pick");
+        pick.putObject("blocked").put("reason", "payment_failed").put("message", "결제가 안 됐어요");
+        stubAi("/ai/v1/pick", pick, 0);
+        JsonNode r = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("ask").path("text").asText()).isEqualTo("결제가 안 됐어요. 다시 해 볼까요?");
+        assertThat(r.path("ask").path("options").toString()).isEqualTo("[\"다시 하기\",\"그만하기\"]");
+        assertThat(r.has("blocked")).isFalse();
+    }
+
+    @Test
+    void spokenYesDuringConfirmOpensAppWithoutAi() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        JsonNode r = call("/v1/guide/intent", voice(sid, "네.", "01"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).hasSize(1);
+    }
+
+    @Test
+    void changeWhileGuidingKeepsGuidingWithoutReopeningApp() throws Exception {
+        String sid = startGuiding();
+        ObjectNode modify = (ObjectNode) c2("ok01-intent-new");
+        modify.put("kind", "modify");
+        ((ObjectNode) modify.path("goal").path("slots")).put("arrival", "부산");
+        modify.putArray("changes").addObject().put("slot", "arrival").put("op", "set").put("value", "부산")
+                .put("before", "대전");
+        modify.put("confirm", "도착역을 부산으로 바꿀까요?");
+        stubAi("/ai/v1/intent", modify, 0);
+        JsonNode ask = call("/v1/guide/intent", voice(sid, "부산으로 바꿔 줘", "02"), ACCOUNT, 200);
+        assertThat(ask.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+
+        // 「아니요」면 바꾸기 전 목표로 이어 감
+        JsonNode no = call("/v1/guide/intent", voice(sid, "아니요", "03"), ACCOUNT, 200);
+        assertThat(no.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(no.path("goal").path("slots").path("arrival").asText()).isEqualTo("대전");
+
+        // 다시 바꾸고 「네」면 앱을 다시 열지 않고 GUIDE
+        call("/v1/guide/intent", voice(sid, "부산으로 바꿔 줘", "04"), ACCOUNT, 200);
+        JsonNode yes = call("/v1/guide/intent", voice(sid, "네", "05"), ACCOUNT, 200);
+        assertThat(yes.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(yes.path("goal").path("slots").path("arrival").asText()).isEqualTo("부산");
+    }
+
+    @Test
+    void askingForAppSendsNoGoalWithoutPackage() throws Exception {
+        ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
+        clarify.put("status", "clarify");
+        ((ObjectNode) clarify.path("goal")).putNull("package");
+        ((ObjectNode) clarify.path("goal")).putNull("task");
+        clarify.putArray("missing").add("package");
+        clarify.putObject("clarify").put("about", "package").put("question", "어느 앱에서 할까요?");
+        clarify.putNull("confirm");
+        stubAi("/ai/v1/intent", clarify, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.has("goal")).isFalse();
+    }
+
+    @Test
+    void textElementPointsToParentButton() throws Exception {
+        String sid = startGuiding();
+        ObjectNode req = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        // 누를 수 없는 A11Y 글자 칸(idx 6)이 부모 「출발」 버튼(idx 3)을 가리킴(C1 0.12.0)
+        ObjectNode label = ((com.fasterxml.jackson.databind.node.ArrayNode) req.path("screen").path("elements"))
+                .addObject();
+        label.put("idx", 6).put("text", "서울").put("role", "TEXT").put("clickable", false).put("src", "A11Y")
+                .put("parentIdx", 3);
+        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        pick.put("pick", 6);
+        stubAi("/ai/v1/pick", pick, 0);
+        JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).isEqualTo(3);
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/pick"))
+                .withRequestBody(matchingJsonPath("$.candidates[?(@.idx == 6)]")));
+    }
+
     // ---------- 출입증 ----------
 
     @Test
