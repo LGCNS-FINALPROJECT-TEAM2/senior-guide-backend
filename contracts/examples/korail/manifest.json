@@ -594,5 +594,32 @@
     "operationId": "guideNext",
     "kind": "request",
     "note": "(0.15.0) 민감한지 애매한 입력 칸(할인 번호): text null + filled, desc엔 칸 이름만(C4 uncertain_input_fields)"
+  },
+  {
+    "file": "ok31-end-user-reported-done.request.json",
+    "operationId": "guideEnd",
+    "kind": "request",
+    "note": "(0.16.0) 승차권 화면은 못 봤는데 「예매를 마쳤어요」(화면 502) → USER_REPORTED_DONE"
+  },
+  {
+    "file": "ok31-end-user-reported-done.response.json",
+    "operationId": "guideEnd",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.16.0) 세션 끝. 통계에서 COMPLETED와 따로 셈"
+  },
+  {
+    "file": "ok32-health.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.16.0) 앱 켤 때, 출입증 없이"
+  },
+  {
+    "file": "fail17-health-upgrade.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 426,
+    "note": "(0.16.0) X-App-Version이 최소 판 아래 → 업데이트 안내, 다시 안 보냄"
   }
 ]
