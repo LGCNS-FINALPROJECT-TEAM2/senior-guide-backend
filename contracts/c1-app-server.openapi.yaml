@@ -1350,6 +1350,10 @@ components:
             description: (0.14.0) SENSITIVE_SCREEN이면 STOP · source RULE(AI 안 부름)이고 sensitiveKind가 꼭 있고 짚을 칸 · 넘기기는 없음
             required: [sensitiveKind]
             properties: { status: { const: STOP }, source: { const: RULE }, target: { type: 'null' }, scroll: { type: 'null' } }
+        - if: { required: [source], properties: { source: { enum: [MAP, RULE] } } }
+          then:
+            description: (0.14.0 · 우진님 #22 리뷰 12/18) source MAP · RULE이면 AI를 안 불렀으니 timing.aiMs는 0(SENSITIVE_SCREEN 포함). 측정값이 잘못 기록되는 경우를 잡음
+            properties: { timing: { properties: { aiMs: { const: 0 } } } }
         - if: { required: [sensitiveKind] }
           then:
             description: (0.14.0) sensitiveKind는 STOP + SENSITIVE_SCREEN일 때만
