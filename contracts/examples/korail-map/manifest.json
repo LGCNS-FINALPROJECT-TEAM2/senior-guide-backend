@@ -48,5 +48,10 @@
     "file": "bad09-confirm-not-important.json",
     "expect": "fail",
     "note": "확인받고 짚는 「예매」 선에 important false(M9)"
+  },
+  {
+    "file": "bad10-date-placeholder-no-date-slot.json",
+    "expect": "fail",
+    "note": "업무 slots에 date가 없는데 날짜 빈칸 {date_say} · {date_ym} · {date_d}를 씀(M4, 박준우 #25 리뷰 12/17)"
   }
 ]

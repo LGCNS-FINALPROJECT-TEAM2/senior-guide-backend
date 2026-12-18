@@ -621,5 +621,13 @@
     "kind": "response",
     "httpStatus": 426,
     "note": "(0.16.0) X-App-Version이 최소 판 아래 → 업데이트 안내, 다시 안 보냄"
+  },
+  {
+    "file": "bad13-next-sensitive-aims.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀림: SENSITIVE_SCREEN(source RULE)인데 timing.aiMs 9(AI 안 불렀으니 0, 우진님 #22 리뷰 12/18)",
+    "expect": "schema_fail"
   }
 ]
