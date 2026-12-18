@@ -201,7 +201,7 @@
         "pick": "only"
       },
       "say": "'닫기'를 누르세요",
-      "important": false,
+      "important": true,
       "status": "ACTIVE",
       "source": "manual"
     },
