@@ -24,11 +24,11 @@
 | `examples/account/` | C1 로그인 · 로그아웃 · 동의 예시 14개 | | |
 | `examples/v090/` | C1 0.9.0 새 칸 예시 23개: 사진 요청 한 바퀴 · 사진 못 보냄 · LEARN · choices · scroll AUTO · 미동의 GUIDE · goal로 다시 열기 · AI 한도 · traces 두 번 · 413 · 426 · 틀린 예시 4 | | |
 | `examples/v040-ai/` | C2 0.4.0 예시 12개: analyze 요청 · 응답 · label · does 후보 · alt_pick · DONE · external_ai false · user_context · 틀린 예시 3 | | |
-| `examples/v060-ai/` | C2 0.6.0 예시 18개: 값 없는 book_ticket ready · 앱 모름(package null) clarify · 값 없는 pick · llm_latency_ms · 틀린 예시 7 | | |
+| `examples/v060-ai/` | C2 0.6.0 예시 21개(정상 요청 6 · 정상 응답 7 · 오류 예시 8). 값 없는 book_ticket ready · 앱 모름(package null) clarify · 값 없는 pick · llm_latency_ms · 앱을 되묻던 중 범위 밖 답 | | |
 | `examples/apps/` | C3 0.3.0 `GET /v1/apps/{package}` 예시 7개(지원 단계 다섯 · 틀린 예시 2) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
 | `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S10 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
-| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경) · S6 · S8 · S9 · S10 단위 시험 28개 | | |
+| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경 · 생략과 null) · S6 · S8 · S9 · S10 단위 시험 34개 | | |
 | `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M7(없는 화면 · STOP 화면에서 짚기 · 확인 없이 결제 짚기 · 모르는 빈칸 · 경로 끊김 등). 발행 전 운영도 같은 규칙 | | |
 | `tools/check_common.py` | C1 · C2의 상태 · 이유 · 오류 코드 · 짚기 방식(`tapPolicy`) · 헤더 · 시간 상한이 C4와 같은지 | | |
 | `tools/check_privacy.py` | C1 요청 예시가 C4 가리기(긴 글 · 잔액 · 리뷰)를 지키는지 P1 ~ P3 (0.8.0) | | |
