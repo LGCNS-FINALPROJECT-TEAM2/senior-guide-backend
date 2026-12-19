@@ -61,9 +61,9 @@
 | O4 | `unresolved`는 필수 그대로 + 「지금은 늘 `[]`」 | 칸을 빼면 깨지는 변경. AI-02 v3.4에서 채우는 경우가 아직 없음 |
 | O5 | 서버 호출 기록 규칙(C2 공통 규칙 · C4 `c2_call_log`) | 서버 호출 기록 코드가 아직 없음(main의 `guide-service` `AiClient`는 빈 경계). 규칙만 먼저 |
 
-- **검사**: `check_semantics.py` S6 바꿈(ready 필수 칸 검사 지움) · 새 S9(package null 조건) · S10(모델 시간 ≤ 전체). 단위 시험 28개(9개 더함)
-- **확인 필요**: 앱을 되묻는 중 범위 밖 말이 오면 S3(입력 goal 그대로)과 O2(`out_of_scope`에서 null 막음)가 부딪힘. AI 파트와 정할 것
-- **예시**: `examples/v060-ai/` 18개: ok01 값 없음 ready · ok02 날짜만 · ok03 앱 모름 clarify · ok04 앱 대답 · ok05 값 없는 pick · ok06 모델 안 부름 / bad01 ready + package null · bad02 clarify인데 missing에 package 없음 · bad03 날짜 형식 · bad04 시간 · 인원 형식 · bad05 pick package null · bad06 LLM 시간 > 전체 · bad07 LLM 시간 음수
+- **검사** S5는 slot 생략과 null을 같게 봅니다. 값에서 null로 바뀌면 remove, null에서 값이 생기면 add입니다. S6는 값이 있을 때만 형식을 검사합니다. S9는 package null 조건을, S10은 모델 시간이 전체 시간 이하인지 검사합니다. 단위 시험은 총 34개입니다.
+- **앱을 되묻는 중 범위 밖 답을 받은 경우** `clarifying`에서 `asked: package`인 상태로 `out_of_scope`가 오면 입력 goal을 그대로 유지합니다. 이 경우에만 범위 밖 응답에서도 package가 null인 채로 남을 수 있습니다(S3 · S9).
+- **예시** `examples/v060-ai/` 21개(정상 요청 6 · 정상 응답 7 · 오류 예시 8). ok01 값 없음 ready · ok02 날짜만 · ok03 앱 모름 clarify · ok04 앱 대답 · ok05 값 없는 pick · ok06 모델 안 부름 · ok07 앱을 되묻던 중 범위 밖 답에 입력 goal 유지 / bad01 ready + package null · bad02 clarify인데 missing에 package 없음 · bad03 날짜 형식 · bad04 시간 · 인원 형식 · bad05 pick package null · bad06 LLM 시간 > 전체 · bad07 LLM 시간 음수 · bad08 앱을 되묻던 중 범위 밖 답에 goal 변경
 
 ## C2 0.5.0 · C1 0.11.0: 바뀐 점 (12/10, 막힌 화면 · TBD-42 · SFR-052)
 근거 = AI 파트 C2 수정 요청(12/10): 품절 · 마감 · 결제 실패 같은 막힘은 어르신이 말하지 않아도 화면에서 생기고, 그 화면을 보는 건 `/pick`. `/intent`의 `out_of_scope`는 「이번 말만 건너뜀」이라 뜻이 안 맞음.
