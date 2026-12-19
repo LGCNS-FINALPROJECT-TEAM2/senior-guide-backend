@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.3
+  version: 0.6.4
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -608,6 +608,13 @@ components:
             width: { type: integer, minimum: 1 }
             height: { type: integer, minimum: 1 }
             masked: { const: true }
+        screen:
+          type: object
+          description: '(0.6.4 · 서현님 12/19) 폰 화면 크기(화면 좌표 기준, 픽셀). 서버가 C1 next `device.screenW` · `screenH`를 그대로 옮김. 폰이 줄여 보낸 사진(`image.width` · `height`)과 `candidates[].bounds`(화면 좌표)의 비율을 알아 사진 위에 번호를 그리고, 응답 `elements[].box`를 화면 좌표로 바꾸는 데 씀. C1에 값이 없으면 칸을 뺌(선택)'
+          required: [w, h]
+          properties:
+            w: { type: integer, minimum: 1 }
+            h: { type: integer, minimum: 1 }
         candidates:
           type: array
           minItems: 1
@@ -648,7 +655,7 @@ components:
               idx: { type: [integer, 'null'], minimum: 0, description: 'candidates[].idx. 트리에 없는 칸(사진에서만 보임)이면 null + box' }
               box:
                 type: [array, 'null']
-                description: '트리에 없을 때만 [왼, 위, 오른, 아래]'
+                description: '트리에 없을 때만 [왼, 위, 오른, 아래]. (0.6.4) `candidates[].bounds`와 같은 **화면 좌표**(픽셀, 요청 `screen` 기준). 사진 좌표가 아님 — 사진이 줄어 있으면 AI가 `screen` · `image` 비율로 바꿔 냄'
                 items: { type: integer }
                 minItems: 4
                 maxItems: 4
