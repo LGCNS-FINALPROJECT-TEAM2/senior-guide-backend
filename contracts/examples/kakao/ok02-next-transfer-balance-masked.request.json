@@ -33,7 +33,7 @@
       },
       {
         "idx": 1,
-        "text": "아들에게",
+        "text": "[받는 사람]에게",
         "role": "TEXT",
         "clickable": false,
         "selected": false,

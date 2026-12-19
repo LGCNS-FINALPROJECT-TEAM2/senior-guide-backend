@@ -1,9 +1,9 @@
 {
-  "schema_version": "c3/0.3.0",
+  "schema_version": "c3/0.4.0",
   "package": "com.korail.talk",
   "category": "TRAVEL_AND_LOCAL",
-  "map_version": 1,
-  "published_at": "2026-12-09T09:00:00+09:00",
+  "map_version": 2,
+  "published_at": "2026-12-17T09:00:00+09:00",
   "app_version_range": {
     "from": "6.3.0",
     "to": null
@@ -26,6 +26,7 @@
         "K1_MAIN",
         "K5_TRAIN_LIST",
         "K6_RESERVE",
+        "K6P_PAYMENT",
         "K7_PAID"
       ],
       "done": {
@@ -45,17 +46,15 @@
     },
     {
       "key": "K1_MAIN",
-      "name": "승차권 예매 메인(편도 · 출발 · 도착 · 날짜 · 인원 · 열차 조회)",
+      "name": "승차권 예매 메인(조회 조건 입력)",
       "match": {
         "required_text": [
-          "승차권 예매"
+          "어디로 떠나볼까요?"
         ],
         "tokens": [
-          "TAB:편도",
-          "TAB:왕복",
-          "BUTTON:출발",
-          "BUTTON:도착",
-          "BUTTON:열차 조회"
+          "TEXT:어디로 떠나볼까요?",
+          "TEXT:열차 조회",
+          "TEXT:나의 티켓"
         ]
       },
       "risk": "NONE"
@@ -114,13 +113,24 @@
     },
     {
       "key": "K6_RESERVE",
-      "name": "예매 확인(「예매」 버튼) — 여기부터 어르신이 직접",
+      "name": "좌석 확인(「예매」 버튼) — 누르면 결제 화면이라 말하고 확인 뒤 짚기",
       "match": {
         "tokens": [
           "BUTTON:예매"
         ]
       },
-      "risk": "STOP"
+      "risk": "CONFIRM"
+    },
+    {
+      "key": "K6P_PAYMENT",
+      "name": "결제(금액 · 결제 동의 · 「N원 결제」 · 카드 입력) — 안내하지 않고 어르신이 직접(SFR-037)",
+      "match": {
+        "required_text": [
+          "결제할 티켓"
+        ]
+      },
+      "risk": "WAIT",
+      "sensitive_kind": "PAYMENT"
     },
     {
       "key": "K7_PAID",
@@ -151,11 +161,12 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text": "출발",
+        "text_has": "출발역",
+        "text_not_has": "바꾸기",
         "region": "main",
         "pick": "only"
       },
-      "say": "'출발'을 누르세요",
+      "say": "'출발역'을 누르세요",
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -182,11 +193,12 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text": "도착",
+        "text_has": "도착역",
+        "text_not_has": "바꾸기",
         "region": "main",
         "pick": "only"
       },
-      "say": "'도착'을 누르세요",
+      "say": "'도착역'을 누르세요",
       "status": "ACTIVE",
       "source": "manual"
     },
@@ -213,7 +225,7 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text_has": "출발일",
+        "text_has": "가는날",
         "region": "main",
         "pick": "only"
       },
@@ -245,7 +257,7 @@
       "action": "TAP",
       "selector": {
         "role": "BUTTON",
-        "text_has": "어른",
+        "text_has": "인원,",
         "region": "main",
         "pick": "only"
       },
@@ -296,7 +308,7 @@
       "selector": {
         "role": "BUTTON",
         "text": "열차 조회",
-        "region": "bottom",
+        "region": "main",
         "pick": "only"
       },
       "say": "'열차 조회'를 누르세요",
@@ -312,6 +324,33 @@
       "say": "타실 열차를 골라 주세요",
       "status": "ACTIVE",
       "source": "manual"
+    },
+    {
+      "id": "e10-reserve",
+      "feature": "book_ticket",
+      "from": "K6_RESERVE",
+      "to": "K6P_PAYMENT",
+      "action": "TAP",
+      "selector": {
+        "role": "BUTTON",
+        "text": "예매",
+        "region": "bottom",
+        "pick": "only"
+      },
+      "confirm": true,
+      "say": "{date} {departure}에서 {arrival} 가는 열차 예매 버튼이에요. 누르면 결제 화면이고, 거기서는 직접 해 주세요. 누를까요?",
+      "status": "ACTIVE",
+      "source": "manual"
+    },
+    {
+      "id": "e11-wait-pay",
+      "feature": "book_ticket",
+      "from": "K6P_PAYMENT",
+      "to": "K7_PAID",
+      "action": "WAIT",
+      "say": "여기부터는 직접 해 주세요. 다 하시면 이어서 도와드릴게요",
+      "status": "ACTIVE",
+      "source": "manual"
     }
   ],
   "risk_rules": [
@@ -321,7 +360,7 @@
         "결제",
         "구매"
       ],
-      "note": "코레일: 확정 · 결제 버튼은 짚지 않음(공통 규칙에 더함)"
+      "note": "코레일: 「예매」(결제 화면으로 들어가는 버튼)는 말하고 확인 뒤 짚기. 결제 화면 안은 짚지 않음(C4 tap_policy · wait_screens)"
     }
   ]
 }

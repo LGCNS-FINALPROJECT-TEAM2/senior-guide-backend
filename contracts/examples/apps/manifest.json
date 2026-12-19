@@ -11,14 +11,14 @@
     "operationId": "getAppSupport",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.3.0) 지원 카테고리인데 지도 없음 — 「배우는 중」"
+    "note": "(0.5.0) 지도 없는 앱(처음 만난 앱 포함) — 「배우는 중」"
   },
   {
-    "file": "ok03-not-yet.response.json",
+    "file": "ok03-blocked.response.json",
     "operationId": "getAppSupport",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.3.0) 아직 검증 안 한 카테고리"
+    "note": "(0.5.0) 운영이 잠시 막은 앱 — 이유를 꼭 읽어 줌(PLT-82)"
   },
   {
     "file": "ok04-excluded.response.json",
@@ -28,19 +28,12 @@
     "note": "(0.3.0) 영구 제외"
   },
   {
-    "file": "ok05-checking.response.json",
-    "operationId": "getAppSupport",
-    "kind": "response",
-    "httpStatus": 200,
-    "note": "(0.3.0) (우리 추가) 표에 아직 없어 운영이 판정 중 → 1분 뒤 다시"
-  },
-  {
-    "file": "bad01-checking-no-retry.response.json",
+    "file": "bad01-blocked-no-reason.response.json",
     "operationId": "getAppSupport",
     "kind": "response",
     "httpStatus": 200,
     "expect": "schema_fail",
-    "note": "CHECKING인데 retry_after_ms 없음 → 틀림"
+    "note": "(0.5.0) BLOCKED인데 reason 없음 → 틀림"
   },
   {
     "file": "bad02-old-category.response.json",
