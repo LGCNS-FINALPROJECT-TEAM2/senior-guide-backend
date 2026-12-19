@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.16.1
+  version: 0.16.2
   summary: 로그인 4방식(카카오 · 네이버 · 구글 간편 로그인 · 휴대폰 문자 인증 가입) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -581,7 +581,7 @@ paths:
       description: |
         - 첫 요청은 `sessionId: null` → 서버가 만들어 돌려줌
         - **어르신 발언 하나마다 폰이 `utteranceId`를 새로 만들어요.** 같은 발언을 다시 묻는(`WAIT` 뒤) 요청은 같은 `utteranceId` + `stuck: WAITING`이고 `input`을 안 보내도 돼요
-        - `input.type: BUTTON`(네 · 아니요 · 고르기)은 **AI를 부르지 않고** 서버가 처리
+        - `input.type: BUTTON`의 네 · 아니요는 **AI를 부르지 않고** 서버가 처리. (0.16.2 · [안], 12/24 계약 확정 때 다시) 되묻기 고르기(`ask.options` 중 하나)는 서버가 그 글자를 어르신 대답으로 C2 의도 파악에 넘겨요(`phase: clarifying`). C2 `clarify.options`가 글자뿐이고 앱을 되물을 땐 `goal.task`도 비어 있어, 서버 혼자서는 목표를 채우거나 확인 문장을 만들 수 없어서예요. 대답을 넘기는 것은 되묻기 횟수를 늘리지 않고, AI가 또 되물을 때만 늘어요. 고르기에 값을 붙여 서버가 직접 처리할지는 AI 파트 취합(12/22) 뒤 C2와 같이 정해요
         - 되묻기 횟수는 서버가 셈. 같은 목표에서 1번(설정값, 0.13.0 · TBD-14)을 넘으면 `PICK_BY_USER` + `CLARIFY_LIMIT`
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
@@ -1063,7 +1063,7 @@ components:
           description: '`NONE` 새 발언(기본) · `WAITING` `WAIT` 뒤 같은 발언의 결과를 다시 물음(새 AI 호출 안 함)'
         input: { $ref: '#/components/schemas/IntentInput' }
         installedApps:
-          type: array
+          type: [array, 'null']
           description: '지원 앱 중 깔린 것의 패키지 이름. (0.16.0 · SFR-055 · 12/18 결정) 폰이 지원 앱 목록(C3 `/v1/apps`) 중 설치된 것만 확인해서 보내요(안드로이드는 설치 앱 전체 목록을 볼 수 없어 정해 둔 목록만 확인). 서버는 같은 목록에서 이름을 붙여 C2 `installed_apps`로 AI에 넘기고, AI는 이 안에서만 앱을 고르거나 되물어요. (0.16.1 · 우진님 #30 리뷰) C2와 같게 50개까지 · 항목은 C3 `package` 모양(`^[a-zA-Z][\w.]*$`, 200자까지). 칸 없음 · `null` = 정보 없음(옛 앱, AI가 앱을 제한하지 않음) · `[]` = 확인했는데 지원 앱 중 깔린 것이 없음(서버는 C2에 `[]` 그대로, AI가 어떻게 답할지는 C2 `installed_apps`). 둘은 다른 뜻이라 앱은 확인을 못 했으면 `[]` 대신 칸을 빼거나 `null`'
           maxItems: 50
           items: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-zA-Z][\w.]*$' }

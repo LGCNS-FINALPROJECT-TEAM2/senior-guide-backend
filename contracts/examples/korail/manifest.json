@@ -644,6 +644,12 @@
     "note": "(0.16.1) 커넥톰으로 알아본 단계는 C3 화면 key, 못 알아본 단계는 null"
   },
   {
+    "file": "ok34-intent-installed-apps-unknown.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.16.2) 설치 앱을 확인하지 못한 앱은 installedApps null(정보 없음, 우진님 #30 리뷰 12/19)"
+  },
+  {
     "file": "bad14-health-200-down.response.json",
     "operationId": "health",
     "kind": "response",
