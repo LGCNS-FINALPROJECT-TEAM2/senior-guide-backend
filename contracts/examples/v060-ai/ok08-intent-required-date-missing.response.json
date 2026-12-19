@@ -1,0 +1,33 @@
+{
+  "kind": "new",
+  "status": "clarify",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "arrival": "부산"
+    }
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [
+    "date"
+  ],
+  "clarify": {
+    "about": "date",
+    "question": "언제 가세요?",
+    "options": []
+  },
+  "confirm": null,
+  "out_of_scope": null,
+  "notices": [],
+  "meta": {
+    "latency_ms": 1900,
+    "llm_latency_ms": 1650,
+    "input_tokens": 2100,
+    "output_tokens": 140,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v3.4"
+  }
+}

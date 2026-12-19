@@ -1,0 +1,28 @@
+{
+  "traceId": "7d9e6c1a-3b2f-4c8d-9e1a-5f6b7c8d9e0f",
+  "package": "com.korail.talk",
+  "versionName": "6.2.1",
+  "task": "book_ticket",
+  "endType": "COMPLETED",
+  "steps": [
+    {
+      "frameSig": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+      "element": {
+        "role": "BUTTON",
+        "cls": "android.widget.Button",
+        "rid": null,
+        "region": "MIDDLE"
+      },
+      "result": "MOVED",
+      "ms": 2400,
+      "screenKey": "K1_MAIN"
+    },
+    {
+      "frameSig": "b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2b4e2",
+      "element": null,
+      "result": "MOVED",
+      "ms": 800,
+      "screenKey": null
+    }
+  ]
+}
