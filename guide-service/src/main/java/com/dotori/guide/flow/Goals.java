@@ -25,7 +25,8 @@ final class Goals {
 
     @SuppressWarnings("unchecked")
     static Goal toC1(Map<String, Object> goal) {
-        if (goal == null) {
+        // 앱을 되묻는 중(C2 package null)은 C1 Goal(package 필수)을 어기니 goal을 싣지 않는다(통합 뒤 수정)
+        if (goal == null || goal.get("package") == null) {
             return null;
         }
         Object slots = goal.get("slots");

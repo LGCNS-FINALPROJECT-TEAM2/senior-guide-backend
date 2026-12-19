@@ -107,11 +107,15 @@ public class NextFlow {
         return map(req, newSessionId, out.result(), req.screen().elements(), t0);
     }
 
-    /** 누를 수 있는 칸만 후보로(C2 candidates). 좌표는 AI 판단용으로만 넘기고 서버는 저장 · 로그 안 함. */
+    /**
+     * 후보 = 누를 수 있는 칸 + 부모 번호(parentIdx)가 있는 글자 칸(C2 candidates).
+     * C1 0.12.0: OCR 글자와 누를 수 없는 A11Y 글자 칸도 parentIdx로 누를 버튼을 가리킬 수 있음. 짚을 때는 부모로 바꿈.
+     * 좌표는 AI 판단용으로만 넘기고 서버는 저장 · 로그 안 함.
+     */
     private static List<Map<String, Object>> candidates(List<Element> elements) {
         List<Map<String, Object>> list = new ArrayList<>();
         for (Element e : elements) {
-            if (!Boolean.TRUE.equals(e.clickable())) {
+            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null) {
                 continue;
             }
             if (list.size() == MAX_CANDIDATES) {
@@ -149,7 +153,7 @@ public class NextFlow {
         }
         List<String> info = new ArrayList<>();
         for (Element e : req.screen().elements()) {
-            if (!Boolean.TRUE.equals(e.clickable()) && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
+            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
                 info.add(e.text());
             }
         }
@@ -171,14 +175,20 @@ public class NextFlow {
         switch (action) {
             case "TAP" -> {
                 Element picked = find(elements, out.path("pick"));
+                // 글자 칸을 골랐으면 부모 버튼으로(OCR · 누를 수 없는 A11Y 글자 칸, C1 0.12.0)
+                Element target = picked;
+                if (picked != null && !Boolean.TRUE.equals(picked.clickable()) && picked.parentIdx() != null) {
+                    target = find(elements, picked.parentIdx());
+                }
                 // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
-                if (picked == null || !Boolean.TRUE.equals(picked.clickable())
-                        || Boolean.FALSE.equals(picked.enabled()) || confidence < minConfidence) {
+                if (target == null || !Boolean.TRUE.equals(target.clickable())
+                        || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
-                int idx = "OCR".equals(picked.src()) && picked.parentIdx() != null ? picked.parentIdx() : picked.idx();
+                int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
-                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE", new Target(idx, picked.text()),
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
+                        new Target(idx, picked.text() != null ? picked.text() : target.text()),
                         null, say, "AI", confidence, expect, null, null, null, null, null, timing(t0, aiMs));
             }
             case "SCROLL" -> {
@@ -213,8 +223,15 @@ public class NextFlow {
             case "UNKNOWN" -> {
                 JsonNode b = out.path("blocked");
                 String reason = b.path("reason").asText("");
-                // 결제 실패는 묻지 않는다(12/15 결정). 막힌 이유가 있을 때만 STOP + SCREEN_BLOCKED
-                if (b.isObject() && !reason.isEmpty() && !"payment_failed".equals(reason)
+                // 결제 실패는 C4 payment_failed_response와 같은 ASK(C1 0.11.0 · 우진님 · 준우님 12/18)
+                if ("payment_failed".equals(reason)) {
+                    String q = "결제가 안 됐어요. 다시 해 볼까요?";
+                    return new NextResponse(req.requestId(), req.snapshotId(), sid, "ASK", null, null, q, "AI", null,
+                            null, null, null, new Ask("QUESTION", q, List.of("다시 하기", "그만하기")), null, null,
+                            timing(t0, aiMs));
+                }
+                // 막힌 이유가 있을 때만 STOP + SCREEN_BLOCKED
+                if (b.isObject() && !reason.isEmpty()
                         && b.path("message").isTextual()) {
                     String message = b.path("message").asText();
                     return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, message, "AI",
@@ -231,10 +248,10 @@ public class NextFlow {
     }
 
     private static Element find(List<Element> elements, JsonNode pick) {
-        if (!pick.isInt()) {
-            return null;
-        }
-        int idx = pick.asInt();
+        return pick.isInt() ? find(elements, pick.asInt()) : null;
+    }
+
+    private static Element find(List<Element> elements, int idx) {
         return elements.stream().filter(e -> e.idx() == idx).findFirst().orElse(null);
     }
 
