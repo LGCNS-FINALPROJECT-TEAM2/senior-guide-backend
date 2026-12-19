@@ -629,5 +629,63 @@
     "httpStatus": 200,
     "note": "틀림: SENSITIVE_SCREEN(source RULE)인데 timing.aiMs 9(AI 안 불렀으니 0, 우진님 #22 리뷰 12/18)",
     "expect": "schema_fail"
+  },
+  {
+    "file": "fail18-health-down.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 503,
+    "note": "(0.16.1) 점검 · 넘침 → 「잠깐만요」, Retry-After 뒤 다시. 503은 DOWN만"
+  },
+  {
+    "file": "ok33-traces-screen-key.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "(0.16.1) 커넥톰으로 알아본 단계는 C3 화면 key, 못 알아본 단계는 null"
+  },
+  {
+    "file": "bad14-health-200-down.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림: 200인데 DOWN(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad15-health-503-up.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 503,
+    "expect": "schema_fail",
+    "note": "틀림: 503인데 UP(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad16-health-detail.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림: 내부 상세(DB 이름) 노출. health 본문은 status만(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad17-intent-installed-apps-51.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: installedApps 51개(C2 installed_apps 50개 상한과 같게, 우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad18-intent-installed-app-bad-package.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: 패키지 이름 대신 앱 이름(C3 package 모양 아님)"
+  },
+  {
+    "file": "bad19-traces-screen-key-lower.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: screenKey 소문자(C3 ScreenKey 모양 아님, 우진님 #30 리뷰 12/19)"
   }
 ]

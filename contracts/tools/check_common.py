@@ -1,4 +1,4 @@
-"""C1 · C2 값이 C4(c4-common.yaml)와 같은지 검사.
+"""C1 · C2 · C3 공통 규칙과 C1 · C3 응답의 추적 헤더를 검사.
 
 사용: python check_common.py <contracts 폴더>
 같지 않으면 다른 곳을 적고 1로 끝나요(CI 실패).
@@ -12,6 +12,28 @@ def load(p):
     return yaml.safe_load(p.read_text(encoding="utf-8"))
 
 
+def check_trace_headers(doc, errs, contract="C3"):
+    # 공통 응답은 한 번만 검사한다. 본문이 없는 304도 추적 번호가 필요하다.
+    # (C1 0.16.1 · 우진님 #30 리뷰) C1도 같은 규칙: health 200 · 503 · 426을 포함한 모든 응답
+    common = doc["components"].get("responses", {})
+    shared = {f"#/components/responses/{name}" for name in common}
+
+    def check(label, response):
+        header = response.get("headers", {}).get("X-Trace-Id", {})
+        if header.get("$ref") != "#/components/headers/TraceId":
+            errs.append(f"{contract} {label} 응답에 X-Trace-Id의 TraceId 참조가 없음")
+
+    for name, response in common.items():
+        check(name, response)
+    for path, ops in doc["paths"].items():
+        for method, op in ops.items():
+            if not isinstance(op, dict):
+                continue
+            for code, response in op.get("responses", {}).items():
+                if response.get("$ref") not in shared:
+                    check(f"{method.upper()} {path} {code}", response)
+
+
 def main(root):
     root = pathlib.Path(root)
     c4 = load(root / "c4-common.yaml")
@@ -20,6 +42,7 @@ def main(root):
     s1 = c1["components"]["schemas"]
     s2 = c2["components"]["schemas"]
     errs = []
+    check_trace_headers(c1, errs, "C1")
 
     def same(name, got, want):
         if list(got) != list(want):
@@ -47,6 +70,7 @@ def main(root):
     c3p = root / "c3-maps.openapi.yaml"
     if c3p.exists():
         c3 = load(c3p)
+        check_trace_headers(c3, errs)
         allowed = [e["code"] for e in c4["c1_errors"]] + [e["code"] for e in c4.get("c3_errors", [])]
         for code in c3["components"]["schemas"]["ErrorResponse"]["properties"]["error"]["properties"]["code"]["enum"]:
             if code not in allowed:
@@ -80,11 +104,11 @@ def main(root):
         errs.append(f"X-Timeout-Ms 상한: C4 {c4['timeouts_ms']['ai_call_max']['value']} / C2 {tm}")
 
     if errs:
-        print("C4와 다른 곳", len(errs), "개")
+        print("공통 규칙과 다른 곳", len(errs), "개")
         for e in errs:
             print(" -", e)
         return 1
-    print("C1 · C2가 C4와 같음 (상태 · 이유 · 오류 코드 · HTTP · 짚기 방식 · 헤더 · 시간 상한)")
+    print("공통 규칙 검사 통과 (상태 · 이유 · 오류 코드 · HTTP · 짚기 방식 · 헤더 · 시간 상한)")
     return 0
 
 

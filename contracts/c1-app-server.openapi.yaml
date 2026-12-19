@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.16.0
+  version: 0.16.1
   summary: 로그인 4방식(카카오 · 네이버 · 구글 간편 로그인 · 휴대폰 문자 인증 가입) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -180,16 +180,17 @@ paths:
       responses:
         '200':
           description: 쓸 수 있음
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/HealthResponse' }
+              schema: { $ref: '#/components/schemas/HealthUp' }
         '426': { $ref: '#/components/responses/UpgradeRequired' }
         '503':
           description: 점검 · 넘침 → 「잠깐만요」, Retry-After 뒤 다시
-          headers: { Retry-After: { $ref: '#/components/headers/RetryAfter' } }
+          headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' }, Retry-After: { $ref: '#/components/headers/RetryAfter' } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/HealthResponse' }
+              schema: { $ref: '#/components/schemas/HealthDown' }
   /v1/auth/kakao:
     post:
       tags: [auth]
@@ -759,57 +760,71 @@ components:
   responses:
     BadRequest:
       description: 칸이 빠졌거나 모양이 틀림 (개발 오류 — 로그)
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     AuthExpired:
       description: 출입증 없음 · 만료(`AUTH_EXPIRED`) → `POST /v1/auth/refresh` 뒤 **같은 `requestId`로** 같은 동작 다시
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     KakaoAuthFailed:
       description: 카카오 토큰 확인 실패(`KAKAO_AUTH_FAILED`) → 카카오 로그인부터 다시
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     SocialAuthFailed:
       description: '(0.10.0) 네이버 · 구글 토큰 확인 실패(`SOCIAL_AUTH_FAILED`) → 그 간편 로그인부터 다시. 카카오는 그대로 `KAKAO_AUTH_FAILED`'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     VerifyFailed:
       description: '(0.13.0) 인증번호 틀림(`VERIFY_FAILED`) → 「번호가 달라요. 다시 확인해 주세요」 · 10분 지남 · 모르는 verifyId(`VERIFY_EXPIRED`) → 「시간이 지났어요. 번호를 다시 받아 주세요」, `/v1/auth/phone/code`부터'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     LoginFailed:
       description: '(0.13.0) 그 휴대폰 번호의 계정이 없음(`LOGIN_FAILED`) → 휴대폰 번호 화면(104)부터'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneVerifyRequired:
       description: '(0.13.0) 번호 확인 표가 없음 · 만료 · 이미 씀 · 다른 번호의 표(`PHONE_VERIFY_REQUIRED`) → 휴대폰 번호 화면(104)부터'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneTaken:
       description: '(0.13.0) 이미 가입한 휴대폰 번호(`PHONE_TAKEN`) → 알리지 않고 같은 표로 `/v1/auth/phone/login`'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneRateLimited:
       description: '(0.13.0) 429 둘 중 하나. `RATE_LIMITED` = 문자를 너무 자주 받음(번호별 60초 · 하루 5통 [안]) 또는 정문 IP별 한도 → 「잠시 뒤 다시 해 볼게요」 · `LOGIN_BLOCKED` = 인증번호 5번 틀려 10분 막힘 → 「10분 뒤에 다시 해 주세요」 + 간편 로그인 버튼. 둘 다 `Retry-After` 뒤(정문 429는 본문 · 헤더가 없을 수 있어 10초)'
-      headers: { Retry-After: { $ref: '#/components/headers/RetryAfter' } }
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' }, Retry-After: { $ref: '#/components/headers/RetryAfter' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     RefreshInvalid:
       description: 새로 받기 표가 만료 · 이미 씀 · 탈퇴(`REFRESH_INVALID`) → 로그인 화면부터 다시
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     SessionNotFound:
       description: '세션이 정말 없음(30분 만료 · `end` 뒤) → `intent`부터 다시. DB 전환 · 접속 불가로 **읽지 못한 것**은 404가 아니라 503 `SERVER_BUSY`'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     StaleSnapshot:
       description: 이미 더 새 화면 요청이 있음 → 표시하지 않음
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     RateLimited:
       description: '너무 자주 보냄 → 「잠깐 쉬었다 할게요」, `Retry-After` 초 뒤 다시. 서버(계정별 한도 R7)나 **정문(IP별 한도 R18)**이 보냄. 정문이 보낸 429는 본문이 `ErrorResponse`가 아니고 `Retry-After`가 없을 수 있어요 → 앱은 HTTP 코드만 보고 10초(C4 `retry_after_default`)'
-      headers: { Retry-After: { $ref: '#/components/headers/RetryAfter' } }
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' }, Retry-After: { $ref: '#/components/headers/RetryAfter' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PayloadTooLarge:
       description: '(0.8.0) 본문이 256KB(C4 `request_limits`)를 넘음 → 개발 오류, 400처럼 다시 보내지 않고 로그. (0.9.0) `image`가 실린 `next`는 2MB까지 — 넘으면 앱은 사진 없이 `imageUnavailable: CAPTURE_FAILED`로 한 번 다시'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     UpgradeRequired:
       description: '(0.9.0) 앱 판(`X-App-Version`)이 최소 지원 판 아래(`UPGRADE_REQUIRED`) → 「새 판으로 업데이트해 주세요」 + 스토어로. 다시 보내지 않음. (0.16.0 · 석주님 질문 12/18) 막힘 풀기: 앱은 426을 저장하지 않고, 앱을 켤 때와 업데이트 화면의 「다시 확인」에서 `/v1/health`를 다시 불러요. 운영이 최소 판을 낮추면 그때 200이 와서 바로 풀려요(따로 알림 · 새 주소 없음)'
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     ServerError:
       description: 서버 오류 → 「잠시 문제가 있어요」
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     ServerBusy:
       description: '서버 넘침 · 점검 · **DB 전환 중(30 ~ 60초)** → 「잠깐만요」, `Retry-After` 초 뒤 **같은 `requestId`로** 다시'
-      headers: { Retry-After: { $ref: '#/components/headers/RetryAfter' } }
+      headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' }, Retry-After: { $ref: '#/components/headers/RetryAfter' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
 
   schemas:
@@ -868,11 +883,20 @@ components:
         slots:
           type: object
           additionalProperties: true
-    HealthResponse:
+    HealthUp:
       type: object
+      description: '(0.16.1 · 우진님 #30 리뷰) 200 본문. `status`는 `UP`만, 다른 칸(DB · 디스크 등 내부 상세)은 넣지 않음(`additionalProperties: false`)'
       required: [status]
+      additionalProperties: false
       properties:
-        status: { type: string, enum: [UP, DOWN], description: '(0.16.0) Spring actuator와 같은 값. 다른 세부는 넣지 않음' }
+        status: { type: string, const: UP, description: '(0.16.0) Spring actuator와 같은 값' }
+    HealthDown:
+      type: object
+      description: '(0.16.1 · 우진님 #30 리뷰) 503 본문. `status`는 `DOWN`만, 다른 칸은 넣지 않음'
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { type: string, const: DOWN }
     ErrorResponse:
       type: object
       required: [error, traceId]
@@ -1040,8 +1064,9 @@ components:
         input: { $ref: '#/components/schemas/IntentInput' }
         installedApps:
           type: array
-          description: '지원 앱 중 깔린 것의 패키지 이름. (0.16.0 · SFR-055 · 12/18 결정) 폰이 지원 앱 목록(C3 `/v1/apps`) 중 설치된 것만 확인해서 보내요(안드로이드는 설치 앱 전체 목록을 볼 수 없어 정해 둔 목록만 확인). 서버는 같은 목록에서 이름을 붙여 C2 `installed_apps`로 AI에 넘기고, AI는 이 안에서만 앱을 고르거나 되물어요'
-          items: { type: string }
+          description: '지원 앱 중 깔린 것의 패키지 이름. (0.16.0 · SFR-055 · 12/18 결정) 폰이 지원 앱 목록(C3 `/v1/apps`) 중 설치된 것만 확인해서 보내요(안드로이드는 설치 앱 전체 목록을 볼 수 없어 정해 둔 목록만 확인). 서버는 같은 목록에서 이름을 붙여 C2 `installed_apps`로 AI에 넘기고, AI는 이 안에서만 앱을 고르거나 되물어요. (0.16.1 · 우진님 #30 리뷰) C2와 같게 50개까지 · 항목은 C3 `package` 모양(`^[a-zA-Z][\w.]*$`, 200자까지). 칸 없음 · `null` = 정보 없음(옛 앱, AI가 앱을 제한하지 않음) · `[]` = 확인했는데 지원 앱 중 깔린 것이 없음(서버는 C2에 `[]` 그대로, AI가 어떻게 답할지는 C2 `installed_apps`). 둘은 다른 뜻이라 앱은 확인을 못 했으면 `[]` 대신 칸을 빼거나 `null`'
+          maxItems: 50
+          items: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-zA-Z][\w.]*$' }
         userContext:
           type: [object, 'null']
           description: |
@@ -1480,7 +1505,7 @@ components:
                   region: { type: string, enum: [TOP, MIDDLE, BOTTOM], description: 화면 세 칸 중 어디(좌표 대신) }
               result: { type: string, enum: [MOVED, WRONG_TAP, SAME_SCREEN, NOT_WORKING, LEFT_APP, ASKED, GAVE_UP], description: 'feedback 결과 값 + `ASKED` 되묻기 답 · `GAVE_UP` 포기(ADR-08)' }
               ms: { type: integer, minimum: 0, description: 이 단계에 걸린 시간 }
-              screenKey: { type: [string, 'null'], maxLength: 64, description: '(0.16.0 · AI 파트 12/18) 커넥톰으로 알아본 화면이면 그 화면 key(C3 `screens[].key`), 지도에 없거나 못 알아보면 null. 칸이 없는 옛 앱 기록은 화면별 집계에서 뺌' }
+              screenKey: { type: [string, 'null'], maxLength: 64, pattern: '^[A-Z][A-Z0-9_]*$', description: '(0.16.0 · AI 파트 12/18) 커넥톰으로 알아본 화면이면 그 화면 key(C3 `screens[].key`), 지도에 없거나 못 알아보면 null. 칸이 없는 옛 앱 기록은 화면별 집계에서 뺌. (0.16.1 · 우진님 #30 리뷰) 모양 · 길이는 C3 `ScreenKey`와 같음(대문자로 시작, 대문자 · 숫자 · `_`, 64자까지)' }
 
     # ---------- feedback ----------
     FeedbackRequest:

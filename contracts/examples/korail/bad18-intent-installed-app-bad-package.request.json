@@ -1,0 +1,12 @@
+{
+  "sessionId": null,
+  "requestId": "6f0d2c1e-0052",
+  "utteranceId": "utt_0052",
+  "input": {
+    "type": "TEXT",
+    "text": "기차표 예매"
+  },
+  "installedApps": [
+    "코레일톡"
+  ]
+}
