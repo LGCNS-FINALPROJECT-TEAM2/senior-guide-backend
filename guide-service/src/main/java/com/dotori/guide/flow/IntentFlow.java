@@ -1,0 +1,289 @@
+package com.dotori.guide.flow;
+
+import com.dotori.guide.ai.AiClient;
+import com.dotori.guide.ai.InFlightJobs;
+import com.dotori.guide.api.BadRequestException;
+import com.dotori.guide.api.GuideDtos.Ask;
+import com.dotori.guide.api.GuideDtos.AppRef;
+import com.dotori.guide.api.GuideDtos.IntentRequest;
+import com.dotori.guide.api.GuideDtos.IntentResponse;
+import com.dotori.guide.api.GuideDtos.Notice;
+import com.dotori.guide.api.SessionNotFoundException;
+import com.dotori.guide.consent.ConsentReader;
+import com.dotori.guide.session.GuideSession;
+import com.dotori.guide.session.GuideSession.Phase;
+import com.dotori.guide.session.SessionStore;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * POST /v1/guide/intent: 어르신 말 → 목표(C2 /ai/v1/intent) → 시작 전 확인 · 되묻기 · 범위 밖.
+ * 버튼 대답(네 · 아니요)은 AI 없이 서버가 처리한다(C1).
+ */
+@Service
+public class IntentFlow {
+
+    private static final Logger log = LoggerFactory.getLogger(IntentFlow.class);
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final List<String> YES_NO = List.of("YES", "NO");
+
+    private final SessionStore store;
+    private final InFlightJobs jobs;
+    private final AiClient ai;
+    private final ConsentReader consent;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+    private final long retryAfterMs;
+    private final int clarifyLimit;
+
+    IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
+               Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
+               @Value("${dotori.guide.clarify-limit:3}") int clarifyLimit) {
+        this.store = store;
+        this.jobs = jobs;
+        this.ai = ai;
+        this.consent = consent;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.retryAfterMs = retryAfter.toMillis();
+        this.clarifyLimit = clarifyLimit;
+    }
+
+    public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
+        GuideSession s = openSession(accountId, req);
+        String key = "intent:" + s.getId() + ":" + req.utteranceId();
+
+        if (req.waiting()) {
+            // WAIT 뒤 같은 발언의 결과를 다시 물음: 새 AI 호출을 만들지 않는다
+            return jobs.exists(key) ? finish(s, req, key) : giveUp(s, req);
+        }
+        if (req.input() == null) {
+            throw new BadRequestException("input is required unless stuck is WAITING");
+        }
+        String type = req.input().type();
+        if ("BUTTON".equals(type)) {
+            String value = req.input().value();
+            if (value == null || value.isBlank()) {
+                throw new BadRequestException("BUTTON needs value");
+            }
+            if (s.getPhase() == Phase.CONFIRMING && ("YES".equals(value) || "NO".equals(value))) {
+                return confirmAnswer(s, req, value);
+            }
+            // 되묻기의 고르기 버튼은 그 글자를 대답으로 본다
+            return startAi(accountId, traceId, s, req, key, value);
+        }
+        String text = req.input().text();
+        if (text == null || text.isBlank()) {
+            throw new BadRequestException("VOICE and TEXT need text");
+        }
+        return startAi(accountId, traceId, s, req, key, text);
+    }
+
+    private GuideSession openSession(String accountId, IntentRequest req) {
+        if (req.sessionId() == null) {
+            if (req.waiting()) {
+                throw new BadRequestException("WAITING needs sessionId");
+            }
+            return store.create(accountId);
+        }
+        return store.find(req.sessionId(), accountId)
+                .filter(s -> !s.isEnded())
+                .orElseThrow(SessionNotFoundException::new);
+    }
+
+    private IntentResponse confirmAnswer(GuideSession s, IntentRequest req, String value) {
+        if ("YES".equals(value)) {
+            s.setPhase(Phase.GUIDING);
+            store.save(s);
+            String pkg = Goals.packageOf(s.getGoal());
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
+                    null, new AppRef(pkg, null), Goals.toC1(s.getGoal()), Goals.openSay(pkg), null);
+        }
+        // 「아니요」면 같은 세션에서 무엇을 바꿀지 묻는다(AI 안 부름, C1 0.8.0)
+        s.setPhase(Phase.IDLE);
+        s.setGoal(null);
+        s.setAsked(null);
+        store.save(s);
+        String q = "어떻게 바꿀까요?";
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", null, null,
+                new Ask("QUESTION", q, null), null, null, q, null);
+    }
+
+    private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
+                                   String key, String text) {
+        Map<String, Object> input = c2Input(s, text, consent.externalAiAllowed(accountId));
+        jobs.start(key, s.getId(), h -> ai.intent(input, h), traceId);
+        return finish(s, req, key);
+    }
+
+    /** C2 IntentInput. 시작 전 확인 중에 말로 고치면 새 요청으로 본다(goal 없이 idle). */
+    private Map<String, Object> c2Input(GuideSession s, String text, boolean externalAi) {
+        Map<String, Object> in = new HashMap<>();
+        in.put("text", text);
+        in.put("today", LocalDate.now(clock.withZone(KST)).toString());
+        switch (s.getPhase()) {
+            case CLARIFYING -> {
+                in.put("phase", "clarifying");
+                in.put("goal", s.getGoal());
+                in.put("asked", s.getAsked());
+                in.put("step", null);
+            }
+            case GUIDING -> {
+                in.put("phase", "guiding");
+                in.put("goal", s.getGoal());
+                in.put("asked", null);
+                in.put("step", "other");
+            }
+            default -> {
+                in.put("phase", "idle");
+                in.put("goal", null);
+                in.put("asked", null);
+                in.put("step", null);
+            }
+        }
+        in.put("external_ai", externalAi);
+        return in;
+    }
+
+    private IntentResponse finish(GuideSession s, IntentRequest req, String key) {
+        InFlightJobs.Outcome out = jobs.await(key);
+        if (out.pending()) {
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "WAIT", null, retryAfterMs,
+                    null, null, null, "잠시만요", "AI_TIMEOUT");
+        }
+        if (out.error() != null) {
+            log.info("intent give up session={} code={}", s.getId(), out.error().code());
+            return giveUp(s, req);
+        }
+        try {
+            return map(s, req, out.result());
+        } catch (InvalidAiOutput e) {
+            // 서버도 AI 응답을 다시 검사한다. 못 넘으면 세션에 반영하지 않는다(C2)
+            log.warn("intent output rejected session={} rule={}", s.getId(), e.getMessage());
+            return giveUp(s, req);
+        }
+    }
+
+    private IntentResponse giveUp(GuideSession s, IntentRequest req) {
+        String q = "다시 한 번 말씀해 주세요";
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", null, null,
+                new Ask("QUESTION", q, null), null, null, q, "AI_RETRY_EXHAUSTED");
+    }
+
+    private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out) {
+        String status = out.path("status").asText();
+        List<Notice> notices = notices(out.path("notices"));
+        return switch (status) {
+            case "ready" -> ready(s, req, out, notices);
+            case "clarify" -> clarify(s, req, out, notices);
+            case "out_of_scope" -> outOfScope(s, req, out, notices);
+            default -> throw new InvalidAiOutput("unknown status");
+        };
+    }
+
+    private IntentResponse ready(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
+        if ("cancel".equals(out.path("kind").asText())) {
+            s.setPhase(Phase.IDLE);
+            s.setGoal(null);
+            store.save(s);
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "DONE", nullIfEmpty(notices),
+                    null, null, null, null, "알겠어요. 그만할게요", "USER_CANCELLED");
+        }
+        Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
+        String confirm = out.path("confirm").isTextual() ? out.path("confirm").asText() : null;
+        if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null || confirm == null) {
+            throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
+        }
+        s.setGoal(goal);
+        s.setPhase(Phase.CONFIRMING);
+        s.setAsked(null);
+        s.setClarifyCount(0);
+        store.save(s);
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
+                new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
+    }
+
+    private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
+        JsonNode c = out.path("clarify");
+        if (!c.isObject() || !c.path("about").isTextual() || !c.path("question").isTextual()) {
+            throw new InvalidAiOutput("clarify needs about, question");
+        }
+        int count = s.getClarifyCount() + 1;
+        s.setClarifyCount(count);
+        if (count > clarifyLimit) {
+            store.save(s);
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "PICK_BY_USER",
+                    nullIfEmpty(notices), null, null, null, Goals.toC1(s.getGoal()),
+                    "화면에서 직접 골라 주세요", "CLARIFY_LIMIT");
+        }
+        Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
+        s.setGoal(goal);
+        s.setPhase(Phase.CLARIFYING);
+        s.setAsked(c.path("about").asText());
+        store.save(s);
+        List<String> options = new ArrayList<>();
+        c.path("options").forEach(o -> options.add(o.asText()));
+        String q = c.path("question").asText();
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
+                new Ask("QUESTION", q, options.isEmpty() ? null : options), null, Goals.toC1(goal), q, null);
+    }
+
+    /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */
+    private IntentResponse outOfScope(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
+        JsonNode oos = out.path("out_of_scope");
+        String message = oos.path("message").asText("그건 아직 도와드릴 수 없어요.");
+        if (s.getGoal() == null) {
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
+                    null, null, null, null, message, "OUT_OF_SCOPE");
+        }
+        List<Notice> all = new ArrayList<>(notices);
+        all.add(new Notice(upper(oos.path("reason").asText("unsupported_task")), message));
+        if (s.getPhase() == Phase.CLARIFYING) {
+            String q = "아까 여쭌 것에 답해 주세요";
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", all, null,
+                    new Ask("QUESTION", q, null), null, Goals.toC1(s.getGoal()), message, null);
+        }
+        // 안내 중: 알리고 이어 감. 폰은 지금 화면으로 next
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "GUIDE", all, null,
+                null, null, Goals.toC1(s.getGoal()), message, null);
+    }
+
+    private static List<Notice> notices(JsonNode arr) {
+        List<Notice> list = new ArrayList<>();
+        if (arr.isArray()) {
+            for (JsonNode n : arr) {
+                if (list.size() == 5) {
+                    break;
+                }
+                list.add(new Notice(upper(n.path("reason").asText()), n.path("message").asText()));
+            }
+        }
+        return list;
+    }
+
+    private static List<Notice> nullIfEmpty(List<Notice> list) {
+        return list.isEmpty() ? null : list;
+    }
+
+    private static String upper(String s) {
+        return s.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    static final class InvalidAiOutput extends RuntimeException {
+        InvalidAiOutput(String rule) {
+            super(rule);
+        }
+    }
+}

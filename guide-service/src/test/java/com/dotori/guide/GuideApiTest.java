@@ -1,0 +1,322 @@
+package com.dotori.guide;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Instant;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * 계약 C1 0.11.0 예시(코레일 ok02 · ok03 · ok04 · ok09)를 그대로 보내고, C2 0.6.0 예시를 돌려주는 가짜 AI로
+ * 응답이 계약 예시와 같은지 본다. DB는 진짜 PostgreSQL 17(내장, Docker 없이), 출입증은 시험마다 새 열쇠.
+ */
+@SpringBootTest(properties = {
+        "dotori.ai.wait-budget=1s",
+        "dotori.ai.job-deadline=4s",
+        "dotori.ai.retry-after=3s"
+})
+@AutoConfigureMockMvc
+class GuideApiTest {
+
+    static final String ACCOUNT = "acc_test_1";
+    static final String NO_CONSENT_ACCOUNT = "acc_test_2";
+
+    static final EmbeddedPostgres PG = startPostgres();
+
+    static EmbeddedPostgres startPostgres() {
+        try {
+            EmbeddedPostgres pg = EmbeddedPostgres.builder().start();
+            try (var c = pg.getPostgresDatabase().getConnection(); var st = c.createStatement();
+                 InputStream in = GuideApiTest.class.getResourceAsStream("/db/test-account.sql")) {
+                st.execute(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+            return pg;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static final WireMockServer AI = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+
+    static {
+        AI.start();
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.url", () -> PG.getJdbcUrl("postgres", "postgres"));
+        r.add("spring.datasource.username", () -> "postgres");
+        r.add("spring.datasource.password", () -> "postgres");
+        r.add("dotori.auth.jwt-public-key", TestTokens::publicKeyBase64);
+        r.add("dotori.ai.intent-base-url", AI::baseUrl);
+        r.add("dotori.ai.pick-base-url", AI::baseUrl);
+    }
+
+    @AfterAll
+    static void stopAi() throws IOException {
+        AI.stop();
+        PG.close();
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @BeforeEach
+    void resetAi() {
+        AI.resetAll();
+    }
+
+    // ---------- 코레일 한 바퀴: 말 → 시작 전 확인 → 네 → 앱 열기 → 짚기 → 끝 ----------
+
+    @Test
+    void korailFlowMatchesContractExamples() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        stubAi("/ai/v1/pick", c2("ok02-pick-tap"), 0);
+
+        // ok02: 말 → ASK CONFIRM
+        JsonNode r1 = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        JsonNode e1 = c1("ok02-intent-voice.response");
+        String sid = r1.path("sessionId").asText();
+        assertThat(sid).startsWith("gs_");
+        assertThat(r1.path("status").asText()).isEqualTo(e1.path("status").asText());
+        assertThat(r1.path("ask")).isEqualTo(e1.path("ask"));
+        assertThat(r1.path("goal")).isEqualTo(e1.path("goal"));
+        // C1 예시의 say는 C2 confirm에서 나올 수 없는 짧은 문장이라 비교하지 않음(계약 예시 사이 차이, 확인 필요)
+        assertThat(r1.path("say").asText()).isNotBlank();
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withHeader("X-Attempt", equalTo("1"))
+                .withHeader("X-Job-Id", equalTo("intent:" + sid + ":utt_0001"))
+                .withRequestBody(matchingJsonPath("$.phase", equalTo("idle")))
+                .withRequestBody(matchingJsonPath("$.external_ai", equalTo("true"))));
+
+        // ok03: 네 → OPEN_APP (AI 안 부름)
+        JsonNode r2 = call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        JsonNode e2 = withSession(c1("ok03-intent-yes.response"), sid);
+        assertThat(r2).isEqualTo(e2);
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).hasSize(1);
+
+        // ok04: 화면 → GUIDE 「출발」
+        JsonNode r3 = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        JsonNode e3 = c1("ok04-next-ai.response");
+        for (String f : new String[] {"requestId", "snapshotId", "status", "target", "say", "source", "confidence",
+                "expectNext"}) {
+            assertThat(r3.path(f)).as(f).isEqualTo(e3.path(f));
+        }
+        assertThat(r3.path("timing").path("aiMs").asLong()).isEqualTo(2140);
+        assertThat(r3.has("sessionId")).isFalse();
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/pick"))
+                .withRequestBody(matchingJsonPath("$.goal.task", equalTo("book_ticket")))
+                .withRequestBody(matchingJsonPath("$.candidates[0].idx")));
+
+        // ok09: 끝 → DONE, 두 번째는 alreadyEnded
+        JsonNode r4 = call("/v1/guide/end", withSession(c1("ok09-end.request"), sid), ACCOUNT, 200);
+        assertThat(r4).isEqualTo(withSession(c1("ok09-end.response"), sid));
+        JsonNode r5 = call("/v1/guide/end", withSession(c1("ok09-end.request"), sid), ACCOUNT, 200);
+        assertThat(r5.path("alreadyEnded").asBoolean()).isTrue();
+
+        // 끝난 세션에 말하면 404
+        JsonNode r6 = call("/v1/guide/intent", withSession(c1("ok02-intent-voice.request"), sid), ACCOUNT, 404);
+        assertThat(r6.path("error").path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+    }
+
+    // ---------- 8초 WAIT: AI가 늦으면 「잠시만요」, 다시 물으면 같은 작업의 결과 ----------
+
+    @Test
+    void slowAiGivesWaitThenSameJobResult() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 1500);
+
+        JsonNode r1 = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r1.path("status").asText()).isEqualTo("WAIT");
+        assertThat(r1.path("reason").asText()).isEqualTo("AI_TIMEOUT");
+        assertThat(r1.path("retryAfterMs").asLong()).isEqualTo(3000);
+
+        ObjectNode again = mapper.createObjectNode();
+        again.put("sessionId", r1.path("sessionId").asText());
+        again.put("requestId", "6f0d2c1e-0001-b");
+        again.put("utteranceId", "utt_0001");
+        again.put("stuck", "WAITING");
+        JsonNode r2 = call("/v1/guide/intent", again, ACCOUNT, 200);
+        assertThat(r2.path("status").asText()).isEqualTo("ASK");
+        assertThat(r2.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        // 다시 물어도 AI는 한 번만 불림
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).hasSize(1);
+    }
+
+    @Test
+    void aiPastDeadlineGivesUp() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 6000);
+
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        ObjectNode again = mapper.createObjectNode();
+        again.put("sessionId", r.path("sessionId").asText());
+        again.put("utteranceId", "utt_0001");
+        again.put("stuck", "WAITING");
+        for (int i = 0; i < 6 && "WAIT".equals(r.path("status").asText()); i++) {
+            again.put("requestId", "retry-" + i);
+            r = call("/v1/guide/intent", again, ACCOUNT, 200);
+        }
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+    }
+
+    // ---------- 다시 하기: 일시적 실패는 같은 작업 번호로 1번만 ----------
+
+    @Test
+    void transientAiErrorRetriesOnceWithSameJob() throws Exception {
+        AI.stubFor(post(urlEqualTo("/ai/v1/intent")).inScenario("retry").whenScenarioStateIs(Scenario.STARTED)
+                .willReturn(aResponse().withStatus(502).withHeader("Content-Type", "application/json")
+                        .withBody("{\"error\":{\"code\":\"UPSTREAM_UNAVAILABLE\",\"message\":\"x\",\"retryable\":true}}"))
+                .willSetStateTo("second"));
+        AI.stubFor(post(urlEqualTo("/ai/v1/intent")).inScenario("retry").whenScenarioStateIs("second")
+                .willReturn(json(c2("ok01-intent-new"), 0)));
+
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        var calls = AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")));
+        assertThat(calls).hasSize(2);
+        assertThat(calls.get(1).getHeader("X-Attempt")).isEqualTo("2");
+        assertThat(calls.get(1).getHeader("X-Job-Id")).isEqualTo(calls.get(0).getHeader("X-Job-Id"));
+        assertThat(calls.get(1).getHeader("X-Request-Id")).isNotEqualTo(calls.get(0).getHeader("X-Request-Id"));
+    }
+
+    // ---------- 범위 밖 · 동의 · 서버 검사 ----------
+
+    @Test
+    void outOfScopeAtIdleStops() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok06-intent-out-of-scope"), 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("STOP");
+        assertThat(r.path("reason").asText()).isEqualTo("OUT_OF_SCOPE");
+    }
+
+    @Test
+    void noConsentRowSendsExternalAiFalse() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        call("/v1/guide/intent", c1("ok02-intent-voice.request"), NO_CONSENT_ACCOUNT, 200);
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(matchingJsonPath("$.external_ai", equalTo("false"))));
+    }
+
+    @Test
+    void pickOutsideCandidatesIsNotHighlighted() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        ObjectNode bad = (ObjectNode) c2("ok02-pick-tap");
+        bad.put("pick", 999);
+        stubAi("/ai/v1/pick", bad, 0);
+
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        JsonNode r = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(r.has("target")).isFalse();
+    }
+
+    @Test
+    void otherAccountCannotUseSession() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        JsonNode r = call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), NO_CONSENT_ACCOUNT, 404);
+        assertThat(r.path("error").path("code").asText()).isEqualTo("SESSION_NOT_FOUND");
+    }
+
+    // ---------- 출입증 ----------
+
+    @Test
+    void missingOrBadTokenIs401() throws Exception {
+        String body = mapper.writeValueAsString(c1("ok02-intent-voice.request"));
+        MvcResult none = mvc.perform(MockMvcRequestBuilders.post("/v1/guide/intent").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn();
+        assertThat(none.getResponse().getStatus()).isEqualTo(401);
+        assertThat(mapper.readTree(none.getResponse().getContentAsString()).path("error").path("code").asText())
+                .isEqualTo("AUTH_EXPIRED");
+
+        String otherKey = TestTokens.sign(ACCOUNT, TestTokens.generate(), Instant.now().plusSeconds(600));
+        assertThat(status("/v1/guide/intent", body, otherKey)).isEqualTo(401);
+        String expired = TestTokens.sign(ACCOUNT, TestTokens.KEYS, Instant.now().minusSeconds(600));
+        assertThat(status("/v1/guide/intent", body, expired)).isEqualTo(401);
+    }
+
+    @Test
+    void badRequestUsesContractErrorShape() throws Exception {
+        JsonNode r = call("/v1/guide/intent", mapper.readTree("{\"requestId\":\"r1\"}"), ACCOUNT, 400);
+        assertThat(r.path("error").path("code").asText()).isEqualTo("BAD_REQUEST");
+        assertThat(r.path("traceId").asText()).isNotBlank();
+    }
+
+    // ---------- 도우미 ----------
+
+    private JsonNode call(String path, JsonNode body, String account, int expectStatus) throws Exception {
+        MvcResult res = mvc.perform(MockMvcRequestBuilders.post(path)
+                        .header("Authorization", "Bearer " + TestTokens.token(account))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andReturn();
+        assertThat(res.getResponse().getStatus()).as(res.getResponse().getContentAsString()).isEqualTo(expectStatus);
+        assertThat(res.getResponse().getHeader("X-Trace-Id")).isNotBlank();
+        return mapper.readTree(res.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private int status(String path, String body, String token) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.post(path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getStatus();
+    }
+
+    private JsonNode withSession(JsonNode node, String sid) {
+        ObjectNode copy = node.deepCopy();
+        copy.put("sessionId", sid);
+        return copy;
+    }
+
+    private JsonNode c1(String name) throws IOException {
+        return read("/contracts/c1/" + name + ".json");
+    }
+
+    private JsonNode c2(String name) throws IOException {
+        return read("/contracts/c2/" + name + ".response.json");
+    }
+
+    private JsonNode read(String path) throws IOException {
+        try (InputStream in = getClass().getResourceAsStream(path)) {
+            assertThat(in).as(path).isNotNull();
+            return mapper.readTree(in);
+        }
+    }
+
+    private void stubAi(String path, JsonNode body, int delayMs) throws IOException {
+        AI.stubFor(post(urlEqualTo(path)).willReturn(json(body, delayMs)));
+    }
+
+    private com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder json(JsonNode body, int delayMs)
+            throws IOException {
+        return aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                .withFixedDelay(delayMs).withBody(mapper.writeValueAsBytes(body));
+    }
+}

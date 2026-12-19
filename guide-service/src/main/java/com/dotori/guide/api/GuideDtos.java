@@ -1,0 +1,174 @@
+package com.dotori.guide.api;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 계약 C1 0.11.0의 intent · next · end 요청 · 응답(이번에 쓰는 칸만).
+ * 모르는 칸은 무시한다(C4 compat). 응답은 값이 없는 칸을 보내지 않는다.
+ */
+public final class GuideDtos {
+
+    private GuideDtos() {
+    }
+
+    // ---------- intent ----------
+    public record IntentRequest(
+            @Size(max = 64) String sessionId,
+            @NotBlank @Size(max = 64) String requestId,
+            @NotBlank @Size(max = 64) String utteranceId,
+            String stuck,
+            @Valid IntentInput input,
+            List<String> installedApps,
+            Map<String, Object> userContext) {
+
+        public boolean waiting() {
+            return "WAITING".equals(stuck);
+        }
+    }
+
+    public record IntentInput(@NotBlank String type, @Size(max = 500) String text, String value) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record IntentResponse(
+            String sessionId,
+            String requestId,
+            String utteranceId,
+            String status,
+            List<Notice> notices,
+            Long retryAfterMs,
+            Ask ask,
+            AppRef app,
+            Goal goal,
+            String say,
+            String reason) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Notice(String reason, String text) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Ask(String type, String text, List<String> options) {
+    }
+
+    /** intent의 OPEN_APP은 deeplink를 null로도 보낸다(C1 예시와 같게). */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record AppRef(@JsonProperty("package") String packageName, String deeplink) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Goal(
+            @JsonProperty("package") String packageName,
+            String task,
+            Map<String, Object> slots) {
+    }
+
+    // ---------- next ----------
+    public record NextRequest(
+            @NotBlank @Size(max = 64) String sessionId,
+            @NotBlank @Size(max = 64) String requestId,
+            @NotBlank @Size(max = 64) String snapshotId,
+            @NotNull @Valid AppInfo app,
+            @NotNull @Valid Screen screen,
+            @NotBlank String stuck,
+            Map<String, Object> goal) {
+
+        public boolean waiting() {
+            return "WAITING".equals(stuck);
+        }
+    }
+
+    public record AppInfo(
+            @NotBlank @JsonProperty("package") String packageName,
+            String versionName,
+            Integer versionCode) {
+    }
+
+    public record Screen(String activity, @NotEmpty @Size(max = 300) List<@Valid Element> elements) {
+    }
+
+    public record Element(
+            @NotNull Integer idx,
+            String rid,
+            String cls,
+            @Size(max = 300) String text,
+            @Size(max = 300) String desc,
+            @NotBlank String role,
+            @NotNull Boolean clickable,
+            Boolean selected,
+            Boolean editable,
+            Boolean password,
+            Boolean filled,
+            List<Integer> bounds,
+            @NotBlank String src,
+            Boolean enabled,
+            Boolean checked,
+            Boolean scrollable,
+            Integer parentIdx) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NextResponse(
+            String requestId,
+            String snapshotId,
+            String sessionId,
+            String status,
+            Target target,
+            Scroll scroll,
+            String say,
+            String source,
+            Double confidence,
+            String expectNext,
+            String reason,
+            Long retryAfterMs,
+            Ask ask,
+            NextApp app,
+            Blocked blocked,
+            Timing timing) {
+    }
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Target(int idx, String text) {
+    }
+
+    public record Scroll(String dir, String mode) {
+    }
+
+    public record NextApp(@JsonProperty("package") String packageName) {
+    }
+
+    public record Blocked(String reason, String message) {
+    }
+
+    public record Timing(long serverMs, long aiMs) {
+    }
+
+    // ---------- end ----------
+    public record EndRequest(
+            @NotBlank @Size(max = 64) String sessionId,
+            @NotBlank @Size(max = 64) String requestId,
+            @NotBlank String endType,
+            String snapshotId,
+            Integer localSteps) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record EndResponse(String sessionId, String status, String say, boolean alreadyEnded) {
+    }
+
+    // ---------- error ----------
+    public record ErrorResponse(ErrorBody error, String traceId) {
+    }
+
+    public record ErrorBody(String code, String message) {
+    }
+}
