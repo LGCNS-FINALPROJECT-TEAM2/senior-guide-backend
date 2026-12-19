@@ -92,6 +92,14 @@ def main(root):
         if e["c1_reason"] not in c4["reason"]:
             errs.append(f"C4 c2_errors {e['code']}.c1_reason = {e['c1_reason']} 가 reason에 없음")
 
+    # C2 0.6.0부터 C4 호출 기록과 두 시간 필드의 이름이 같아야 한다.
+    meta = s2["Meta"]["properties"]
+    if "llm_latency_ms" in meta or "c2_call_log" in c4:
+        log = c4.get("c2_call_log", {})
+        for key in ("latency_ms", "llm_latency_ms"):
+            if key not in meta or key not in log.get("fields", []) or key not in log:
+                errs.append(f"C2 Meta와 C4 c2_call_log의 시간 필드 불일치: {key}")
+
     # C2 헤더 이름 · X-Timeout-Ms 상한
     params = {v["name"]: v for v in c2["components"].get("parameters", {}).values()}
     for h, spec in c4["headers"].items():

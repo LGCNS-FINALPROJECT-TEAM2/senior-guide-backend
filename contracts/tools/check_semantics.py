@@ -106,6 +106,9 @@ def check_changes(before, after, changes):
       입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음
     - 한 값 slot: 변경은 하나만. 없던 칸 → add, 있던 칸 값 바뀜 → set(before 포함), 칸 없어짐 → remove
     """
+    # C2 0.6.0에서 slot 생략과 null은 모두 말하지 않은 값이다.
+    before = {k: v for k, v in before.items() if v is not None}
+    after = {k: v for k, v in after.items() if v is not None}
     probs = []
     by_slot = {}
     for c in changes:
