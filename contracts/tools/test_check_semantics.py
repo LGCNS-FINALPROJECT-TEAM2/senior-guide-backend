@@ -1,0 +1,190 @@
+"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
+PR #9 준우님 2차 리뷰(fd870bc 기준)의 확인 사례를 그대로 넣었어요."""
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null  # noqa: E402
+
+
+def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
+def rm(b, slot="recipient"): return {"slot": slot, "op": "remove", "before": b}
+def st(v, b, slot="passengers"): return {"slot": slot, "op": "set", "value": v, "before": b}
+
+
+class ListSlot(unittest.TestCase):
+    def ok(self, b, a, ch): self.assertEqual(check_changes(b, a, ch), [])
+    def bad(self, b, a, ch): self.assertNotEqual(check_changes(b, a, ch), [])
+
+    def test_add_one(self):  # 리뷰 1 예시
+        self.ok({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들"]}, [add("아들")])
+
+    def test_whole_set_rejected(self):  # 리뷰 1: 전체 set 금지
+        self.bad({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들"]},
+                 [{"slot": "recipient", "op": "set", "value": ["손녀", "아들"], "before": ["손녀"]}])
+
+    def test_add_two(self):  # 리뷰 2-1
+        self.ok({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들", "며느리"]}, [add("아들"), add("며느리")])
+
+    def test_add_and_remove(self):  # 리뷰 2-2
+        self.ok({"recipient": ["손녀", "아들"]}, {"recipient": ["손녀", "딸"]}, [rm("아들"), add("딸")])
+
+    def test_wrong_then_right(self):  # 리뷰 2-3
+        self.bad({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들"]}, [add("딸"), add("아들")])
+
+    def test_missing_one_of_two(self):
+        self.bad({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들", "며느리"]}, [add("아들")])
+
+    def test_duplicate_items_counted(self):
+        self.bad({"recipient": ["손녀"]}, {"recipient": ["손녀", "아들"]}, [add("아들"), add("아들")])
+
+    def test_new_list_slot_from_nothing(self):  # 없던 목록 = 빈 목록에서 항목마다 add
+        self.ok({}, {"recipient": ["손녀", "아들"]}, [add("손녀"), add("아들")])
+        self.bad({}, {"recipient": ["손녀", "아들"]}, [add(["손녀", "아들"])])
+
+    def test_object_items(self):
+        it = {"menu": "짜장면", "quantity": 2}
+        self.ok({"items": []}, {"items": [it]}, [add(it, "items")])
+
+    def test_list_to_scalar_rejected(self):
+        self.bad({"recipient": ["손녀"]}, {"recipient": "손녀"}, [])
+
+
+class ScalarSlot(unittest.TestCase):
+    def test_null_and_omitted_are_unchanged(self):
+        self.assertEqual(check_changes({}, {"time": None}, []), [])
+        self.assertEqual(check_changes({"time": None}, {}, []), [])
+        self.assertNotEqual(check_changes({}, {"time": None}, [add(None, "time")]), [])
+
+    def test_value_to_null_requires_remove(self):
+        before, after = {"time": "07:00"}, {"time": None}
+        self.assertEqual(check_changes(before, after, [rm("07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, [st(None, "07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, []), [])
+
+    def test_null_to_value_requires_add(self):
+        before, after = {"time": None}, {"time": "07:00"}
+        self.assertEqual(check_changes(before, after, [add("07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, []), [])
+
+    def test_only_null_is_omitted(self):
+        for value in (0, False, ""):
+            with self.subTest(value=value):
+                self.assertNotEqual(check_changes({}, {"flag": value}, []), [])
+
+    def test_set_ok(self):
+        self.assertEqual(check_changes({"passengers": 2}, {"passengers": 3}, [st(3, 2)]), [])
+
+    def test_conflicting_duplicates(self):  # 리뷰 2-4
+        self.assertNotEqual(check_changes({"passengers": 2}, {"passengers": 3}, [st(4, 2), st(3, 2)]), [])
+
+    def test_same_duplicates_also_rejected(self):
+        self.assertNotEqual(check_changes({"passengers": 2}, {"passengers": 3}, [st(3, 2), st(3, 2)]), [])
+
+    def test_unchanged_slot_in_changes(self):
+        self.assertNotEqual(check_changes({"passengers": 2}, {"passengers": 2}, [st(2, 2)]), [])
+
+    def test_package_task_not_allowed(self):
+        self.assertNotEqual(check_changes({}, {}, [{"slot": "task", "op": "set", "value": "a", "before": "b"}]), [])
+
+
+def _modify_clarify(in_slots, out_slots, changes, missing):
+    q = {"text": "-", "today": "2026-12-03", "phase": "guiding", "asked": None, "step": "search",
+         "goal": {"package": "com.korail.talk", "version": None, "task": "book_ticket", "slots": in_slots}}
+    a = {"kind": "modify", "status": "clarify", "changes": changes, "missing": missing,
+         "clarify": {"about": missing[0], "question": "-"}, "confirm": None, "out_of_scope": None, "notices": [],
+         "unresolved": [],
+         "goal": {"package": "com.korail.talk", "version": None, "task": "book_ticket", "slots": out_slots}}
+    return check_intent(q, a)
+
+
+class KeepAskedSlot(unittest.TestCase):  # S8, 준우님 PR #9 3차 리뷰 1
+    base = {"departure": "서울", "arrival": "대전", "date": "2026-12-05", "passengers": 2}
+
+    def test_keep_and_empty_changes_ok(self):
+        self.assertEqual(_modify_clarify(self.base, dict(self.base), [], ["date"]), [])
+
+    def test_drop_asked_slot_rejected(self):  # 리뷰 예: date 지우고 remove 기록
+        out = {k: v for k, v in self.base.items() if k != "date"}
+        self.assertNotEqual(_modify_clarify(self.base, out, [rm("2026-12-05", "date")], ["date"]), [])
+
+    def test_change_asked_slot_rejected(self):
+        out = dict(self.base, date="2026-12-06")
+        self.assertNotEqual(_modify_clarify(self.base, out, [st("2026-12-06", "2026-12-05", "date")], ["date"]), [])
+
+    def test_other_slot_changes_allowed(self):  # 「3명으로 바꾸고 날짜도 바꿀래」: passengers는 바뀌고 date만 되물음
+        out = dict(self.base, passengers=3)
+        self.assertEqual(_modify_clarify(self.base, out, [st(3, 2)], ["date"]), [])
+
+
+def _goal(slots, package="com.korail.talk"):
+    return {"package": package, "version": None, "task": "book_ticket", "slots": slots}
+
+
+class OptionalSlots(unittest.TestCase):  # S6 (C2 0.6.0, PLT-01 ③ · SFR-016)
+    def test_empty_slots_ok(self):
+        self.assertEqual(check_goal_types(_goal({}), "출력 goal"), [])
+
+    def test_null_values_ok(self):
+        self.assertEqual(check_goal_types(_goal({"date": None, "time": None, "passengers": None}), "출력 goal"), [])
+
+    def test_bad_formats_rejected(self):
+        for slots in ({"date": "12월 5일"}, {"date": "2026-02-30"}, {"time": "7시"}, {"time": "24:00"},
+                      {"passengers": 0}, {"passengers": "2"}, {"passengers": True}, {"departure": ""}):
+            with self.subTest(slots=slots):
+                self.assertNotEqual(check_goal_types(_goal(slots), "출력 goal"), [])
+
+
+def _intent(phase, asked, in_goal, status, out_goal, missing):
+    q = {"text": "-", "today": "2026-12-16", "phase": phase, "asked": asked, "step": None, "goal": in_goal}
+    a = {"kind": "new", "status": status, "goal": out_goal, "changes": [], "unresolved": [], "missing": missing,
+         "clarify": {"about": missing[0], "question": "-"} if missing else None,
+         "confirm": None if missing else "-", "out_of_scope": None, "notices": [],
+         "meta": {"latency_ms": 900, "input_tokens": 1, "output_tokens": 1}}
+    return q, a
+
+
+class PackageNull(unittest.TestCase):  # S9 (C2 0.6.0)
+    def test_clarify_package_ok(self):
+        q, a = _intent("idle", None, None, "clarify", dict(_goal({}, None), task=None), ["package", "task"])
+        self.assertEqual(check_package_null(q, a), [])
+
+    def test_ready_package_null_rejected(self):
+        q, a = _intent("idle", None, None, "ready", _goal({}, None), [])
+        self.assertNotEqual(check_package_null(q, a), [])
+
+    def test_clarify_other_slot_package_null_rejected(self):
+        q, a = _intent("idle", None, None, "clarify", _goal({}, None), ["date"])
+        self.assertNotEqual(check_package_null(q, a), [])
+
+    def test_input_null_only_when_asked_package(self):
+        q, a = _intent("clarifying", "package", dict(_goal({}, None), task=None), "ready", _goal({}), [])
+        self.assertEqual(check_package_null(q, a), [])
+        q, a = _intent("clarifying", "date", _goal({}, None), "ready", _goal({}), [])
+        self.assertNotEqual(check_package_null(q, a), [])
+
+    def test_out_of_scope_keeps_asked_package_goal(self):  # 우진님 리뷰 12/17
+        g = dict(_goal({}, None), task=None)
+        q, a = _intent("clarifying", "package", g, "out_of_scope", g, [])
+        self.assertEqual(check_package_null(q, a), [])
+
+    def test_out_of_scope_package_null_other_cases_rejected(self):
+        g = dict(_goal({}, None), task=None)
+        q, a = _intent("idle", None, None, "out_of_scope", g, [])
+        self.assertNotEqual(check_package_null(q, a), [])
+        q, a = _intent("clarifying", "package", dict(g, task="book_ticket"), "out_of_scope", g, [])
+        self.assertNotEqual(check_package_null(q, a), [])
+
+
+class MetaLatency(unittest.TestCase):  # S10 (C2 0.6.0)
+    def test_model_within_total(self):
+        self.assertEqual(check_meta({"meta": {"latency_ms": 1900, "llm_latency_ms": 1600}}), [])
+        self.assertEqual(check_meta({"meta": {"latency_ms": 5}}), [])
+
+    def test_model_over_total_rejected(self):
+        self.assertNotEqual(check_meta({"meta": {"latency_ms": 1000, "llm_latency_ms": 1200}}), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

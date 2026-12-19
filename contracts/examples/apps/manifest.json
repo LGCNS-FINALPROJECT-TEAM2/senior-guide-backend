@@ -1,0 +1,53 @@
+[
+  {
+    "file": "ok01-supported.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 지도 있음"
+  },
+  {
+    "file": "ok02-learning.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 지원 카테고리인데 지도 없음 — 「배우는 중」"
+  },
+  {
+    "file": "ok03-not-yet.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 아직 검증 안 한 카테고리"
+  },
+  {
+    "file": "ok04-excluded.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 영구 제외"
+  },
+  {
+    "file": "ok05-checking.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) (우리 추가) 표에 아직 없어 운영이 판정 중 → 1분 뒤 다시"
+  },
+  {
+    "file": "bad01-checking-no-retry.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "CHECKING인데 retry_after_ms 없음 → 틀림"
+  },
+  {
+    "file": "bad02-old-category.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "옛 카테고리 이름 → 틀림(0.3.0)"
+  }
+]

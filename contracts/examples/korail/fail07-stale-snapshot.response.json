@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "STALE_SNAPSHOT",
+    "message": "newer snapshot snap_0009 exists"
+  },
+  "traceId": "tr_7d1f"
+}

@@ -1,0 +1,25 @@
+{
+  "kind": "new",
+  "status": "ready",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {}
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "confirm": "코레일톡에서 기차표 예매를 도와드릴게요. 시작할까요?",
+  "out_of_scope": null,
+  "notices": [],
+  "meta": {
+    "latency_ms": 1900,
+    "llm_latency_ms": 1650,
+    "input_tokens": 2100,
+    "output_tokens": 140,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v3.4"
+  }
+}

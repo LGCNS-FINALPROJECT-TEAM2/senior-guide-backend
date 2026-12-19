@@ -1,0 +1,10 @@
+# 계약 파일 문법 검사 설정 (Redocly CLI). 쓰는 법: npx @redocly/cli lint --config contracts/redocly.yaml contracts/*.openapi.yaml
+extends:
+  - recommended
+rules:
+  # if/then으로 「status가 WAIT이면 reason 필수」처럼 조건부 필수를 쓰는데, 이 규칙은 그걸 「정의 안 된 칸」으로 잘못 봄
+  no-required-schema-properties-undefined: off
+  # 팀 내부 계약이라 라이선스 칸 없음
+  info-license: off
+  # 개발용 주소(localhost)를 일부러 적어 둠
+  no-server-example.com: off

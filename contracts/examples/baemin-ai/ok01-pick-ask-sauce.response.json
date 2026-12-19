@@ -1,0 +1,23 @@
+{
+  "action": "ASK",
+  "pick": null,
+  "scroll": null,
+  "say": "어떤 소스로 할까요?",
+  "confidence": 0.85,
+  "expect_next": null,
+  "ask": {
+    "slot": "sauce",
+    "question": "소스를 골라야 해요. 어떤 소스로 할까요?",
+    "options": [
+      "랜치",
+      "마요네즈"
+    ]
+  },
+  "meta": {
+    "latency_ms": 2100,
+    "input_tokens": 950,
+    "output_tokens": 70,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

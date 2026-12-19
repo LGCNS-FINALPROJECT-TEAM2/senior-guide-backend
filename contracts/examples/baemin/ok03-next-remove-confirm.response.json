@@ -1,0 +1,23 @@
+{
+  "requestId": "b0000000-0005",
+  "snapshotId": "snap_b005",
+  "status": "CONFIRM",
+  "target": {
+    "idx": 2,
+    "text": "삭제"
+  },
+  "confirm": {
+    "confirmId": "cf_b005",
+    "say": "에그마요가 장바구니에서 지워져요. 지울까요?",
+    "kind": "REMOVE",
+    "amount": null,
+    "recipient": null,
+    "expiresInMs": 120000
+  },
+  "source": "AI",
+  "confidence": 0.9,
+  "timing": {
+    "serverMs": 2000,
+    "aiMs": 1850
+  }
+}

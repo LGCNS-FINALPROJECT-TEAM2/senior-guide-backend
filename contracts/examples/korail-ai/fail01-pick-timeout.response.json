@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": "MODEL_TIMEOUT",
+    "message": "no model response within 15000 ms",
+    "retryable": false,
+    "retry_after_ms": null,
+    "upstream_status": null
+  },
+  "meta": {
+    "latency_ms": 15003,
+    "input_tokens": 900,
+    "output_tokens": 0,
+    "model": "claude-haiku-5-5"
+  }
+}
