@@ -586,7 +586,7 @@ paths:
         - 첫 요청은 `sessionId: null` → 서버가 만들어 돌려줌
         - **어르신 발언 하나마다 폰이 `utteranceId`를 새로 만들어요.** 같은 발언을 다시 묻는(`WAIT` 뒤) 요청은 같은 `utteranceId` + `stuck: WAITING`이고 `input`을 안 보내도 돼요
         - `input.type: BUTTON`의 네 · 아니요는 **AI를 부르지 않고** 서버가 처리. (0.16.2 · [안], 12/24 계약 확정 때 다시) 되묻기 고르기(`ask.options` 중 하나)는 서버가 그 글자를 어르신 대답으로 C2 의도 파악에 넘겨요(`phase: clarifying`). C2 `clarify.options`가 글자뿐이고 앱을 되물을 땐 `goal.task`도 비어 있어, 서버 혼자서는 목표를 채우거나 확인 문장을 만들 수 없어서예요. 대답을 넘기는 것은 되묻기 횟수를 늘리지 않고, AI가 또 되물을 때만 늘어요. 고르기에 값을 붙여 서버가 직접 처리할지는 AI 파트 취합(12/22) 뒤 C2와 같이 정해요
-        - 되묻기 횟수는 서버가 셈. 같은 목표에서 1번(설정값, 0.13.0 · TBD-14)을 넘으면 `PICK_BY_USER` + `CLARIFY_LIMIT`
+        - 되묻기 횟수는 서버가 셈. 같은 목표에서 1번(C4 `clarify_limit`, 0.13.0 · TBD-14)을 넘으면 `PICK_BY_USER` + `CLARIFY_LIMIT`
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
         - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
