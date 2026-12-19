@@ -1,4 +1,4 @@
-"""C3 지도 파일 검사: 모양(JSON Schema) + 뜻(M1 ~ M6).
+"""C3 지도 파일 검사: 모양(JSON Schema) + 뜻(M1 ~ M9).
 
 사용: python check_map.py <c3-connectome.schema.json> <지도 예시 폴더>
 폴더의 manifest.json에 {file, expect: pass|fail}. pass는 통과해야, fail은 걸려야 성공.
@@ -7,11 +7,13 @@
 뜻 규칙
   M1 화면 key · 선 id가 겹치지 않음
   M2 선 · 업무 경로 · 완료 화면이 지도에 있는 화면만 가리킴
-  M3 STOP 화면(못 읽는 보안 화면)에서 나가는 TAP · SCROLL 선이 없음(짚지 않음)
-  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만
-  M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외)
+  M3 STOP 화면(못 읽는 보안 화면) · WAIT 화면(민감 화면, 0.6.0)에서 나가는 TAP · SCROLL · PICK_BY_USER 선이 없음(짚지 않음)
+  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만(엔진이 만드는 값 RESERVED는 예외, 0.6.1: 날짜 값 · 홈 표시값). 날짜 값(date_*)은 그 업무 slots에 date가 있을 때만(0.6.2)
+  M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외. WAIT 화면은 WAIT 선으로 이어 둠)
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
-  M7 CONFIRM 화면(결제 · 확정 · 로그인)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
+  M7 CONFIRM 화면(결제 · 송금 화면으로 들어가는 버튼이 있는 화면)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
+  M8 (0.6.0) WAIT PAYMENT · TRANSFER 화면으로 들어가는 TAP은 confirm: true
+  M9 (0.6.2) confirm: true 선은 important: false가 아님(확인받는 단계는 말풍선을 빼지 않음)
 """
 import json
 import pathlib
@@ -21,8 +23,17 @@ from collections import deque
 
 from jsonschema import Draft202012Validator
 
+NO_TAP = ("TAP", "SCROLL", "PICK_BY_USER")  # M3: STOP · WAIT 화면에서 나가면 안 되는 선 (우진님 리뷰 12/17: 둘이 같은 목록)
+
 SLOT = re.compile(r"\{([a-z][a-z0-9_]*)\}")
-RESERVED = {"button_text"}  # 업무 slot이 아니라 화면에서 채우는 빈칸
+# 업무 slot이 아니라 엔진이 안내 순간 만드는 빈칸 (0.6.1, 커넥톰 명세서 v1.0 「날짜 슬롯 처리」 · 「홈 표시값」, 이름은 [안])
+RESERVED = {
+    "button_text",  # 짚을 버튼의 화면 글자
+    "date_home", "date_ym", "date_d", "date_say",  # slot date에서 만듦
+    "home_departure", "home_passengers", "home_seat",  # 예매 홈 칸에서 읽음
+}
+# (0.6.2 · 박준우 #25 리뷰) 날짜 빈칸은 slot date에서 만드니 그 업무 slots에 date가 있을 때만 허용
+DATE_RESERVED = {"date_home", "date_ym", "date_d", "date_say"}
 
 
 def strings(x):
@@ -46,6 +57,8 @@ def semantics(m):
             errs.append(f"M1 {name} 겹침: {sorted(dup)}")
     known = set(keys)
     risk = {s["key"] for s in m["screens"] if s["risk"] == "STOP"}
+    wait = {s["key"] for s in m["screens"] if s["risk"] == "WAIT"}
+    money = {s["key"] for s in m["screens"] if s["risk"] == "WAIT" and s.get("sensitive_kind") in ("PAYMENT", "TRANSFER")}
     confirm = {s["key"] for s in m["screens"] if s["risk"] == "CONFIRM"}
     feats = {f["key"]: f for f in m["features"]}
     all_slots = {s for f in m["features"] for s in f.get("slots", [])}
@@ -54,14 +67,20 @@ def semantics(m):
         for end in ("from", "to"):
             if e[end] not in known:
                 errs.append(f"M2 선 {e['id']}.{end} = {e[end]} 없는 화면")
-        if e["from"] in risk and e["action"] in ("TAP", "SCROLL"):
+        if e["from"] in risk and e["action"] in NO_TAP:
             errs.append(f"M3 선 {e['id']}: STOP 화면 {e['from']}에서 {e['action']}")
+        if e["from"] in wait and e["action"] in NO_TAP:
+            errs.append(f"M3 선 {e['id']}: WAIT 화면 {e['from']}에서 {e['action']}(민감 화면은 짚지 않음)")
+        if e["to"] in money and e["action"] == "TAP" and not e.get("confirm"):
+            errs.append(f"M8 선 {e['id']}: 결제 · 송금 화면 {e['to']}으로 들어가는 TAP에 confirm 없음")
         if e["from"] in confirm and e["action"] == "TAP" and not e.get("confirm"):
             errs.append(f"M7 선 {e['id']}: CONFIRM 화면 {e['from']}에서 confirm 없이 TAP")
+        if e.get("confirm") and e.get("important") is False:
+            errs.append(f"M9 선 {e['id']}: confirm 선은 important false 안 됨(말풍선을 빼지 않음)")
         allowed = set(feats[e["feature"]].get("slots", [])) if e.get("feature") in feats else all_slots
         for s in strings({k: v for k, v in e.items() if k in ("say", "selector", "repeat_until")}):
             for slot in SLOT.findall(s):
-                if slot not in allowed and slot not in RESERVED:
+                if slot not in allowed and (slot not in RESERVED or (slot in DATE_RESERVED and "date" not in allowed)):
                     errs.append(f"M4 선 {e['id']}: 빈칸 {{{slot}}}가 업무 slots에 없음")
         if e.get("feature") and e["feature"] not in feats:
             errs.append(f"M2 선 {e['id']}.feature = {e['feature']} 없는 업무")

@@ -8,10 +8,10 @@
   },
   "confirm": {
     "confirmId": "cf_k002",
-    "say": "아드님께 10,000원 보내는 버튼이에요. 누를까요?",
+    "say": "[받는 사람]께 10,000원 보내는 버튼이에요. 누를까요?",
     "kind": "TRANSFER",
     "amount": "10,000원",
-    "recipient": "아들",
+    "recipient": "[받는 사람]",
     "expiresInMs": 120000
   },
   "source": "AI",

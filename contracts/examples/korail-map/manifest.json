@@ -2,22 +2,22 @@
   {
     "file": "ok01-korail-map.json",
     "expect": "pass",
-    "note": "코레일 예매 지도 첫 판(설명용, 실제 녹화로 만든 것 아님)"
+    "note": "코레일 예매 지도 4판(설명용, 실제 녹화로 만든 것 아님). 결제 화면은 WAIT(0.6.0). 도착역이 목록 밖이면 아래로 넘기기(0.6.2, 명세서 v1.1)"
   },
   {
     "file": "bad01-edge-unknown-screen.json",
     "expect": "fail",
-    "note": "선이 없는 화면을 가리킴"
+    "note": "선이 없는 화면 K9_NOWHERE를 가리킴(M2)"
   },
   {
     "file": "bad02-tap-on-risk-screen.json",
     "expect": "fail",
-    "note": "STOP 화면(못 읽는 보안 화면)에서 짚는 선"
+    "note": "STOP 화면(못 읽는 보안 화면)에서 짚는 선(M3)"
   },
   {
     "file": "bad03-unknown-slot.json",
     "expect": "fail",
-    "note": "업무에 없는 빈칸 {seat_class}"
+    "note": "업무에 없는 빈칸 {seat_class}(M4)"
   },
   {
     "file": "bad04-coordinates-in-selector.json",
@@ -27,6 +27,31 @@
   {
     "file": "bad05-confirm-missing.json",
     "expect": "fail",
-    "note": "결제 화면(CONFIRM)에서 확인 없이 짚는 선"
+    "note": "결제 화면으로 들어가는 「예매」를 확인 없이 짚음(M7 · M8)"
+  },
+  {
+    "file": "bad06-tap-on-wait-screen.json",
+    "expect": "fail",
+    "note": "(0.6.0) WAIT 결제 화면 안에서 「N원 결제」를 짚음 — 확인을 붙여도 안 됨(M3, SFR-037)"
+  },
+  {
+    "file": "bad07-wait-without-kind.json",
+    "expect": "fail",
+    "note": "(0.6.0) WAIT 화면에 sensitive_kind가 없음(모양 검사)"
+  },
+  {
+    "file": "bad08-pick-on-stop-screen.json",
+    "expect": "fail",
+    "note": "M3: STOP 화면(K5_TRAIN_LIST)에서 PICK_BY_USER 선(e09-pick-train). STOP · WAIT 모두 TAP · SCROLL · PICK_BY_USER 금지(우진님 리뷰 12/17)"
+  },
+  {
+    "file": "bad09-confirm-not-important.json",
+    "expect": "fail",
+    "note": "확인받고 짚는 「예매」 선에 important false(M9)"
+  },
+  {
+    "file": "bad10-date-placeholder-no-date-slot.json",
+    "expect": "fail",
+    "note": "업무 slots에 date가 없는데 날짜 빈칸 {date_say} · {date_ym} · {date_d}를 씀(M4, 박준우 #25 리뷰 12/17)"
   }
 ]

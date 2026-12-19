@@ -100,40 +100,27 @@
     "file": "ok15-next-login-password.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "로그인 화면 — 입력 칸은 값 대신 filled만, 비밀번호 칸 text null"
+    "note": "로그인 화면 — 폰이 비밀번호 칸으로 민감 화면을 알아봐야 하나 놓쳐서 보낸 경우(입력 칸은 filled만, 비밀번호 칸 text null)"
   },
   {
     "file": "ok15-next-login-password.response.json",
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "비밀번호 칸 = SELF_INPUT(칸만 짚고 앱이 자동완성 · 지문)"
+    "note": "(C1 0.14.0) 로그인 화면 = STOP + SENSITIVE_SCREEN(LOGIN), 짚지 않고 기다림"
   },
   {
     "file": "ok16-next-pay-confirm.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "결제 화면 — 「28,600원 결제」 금액이 읽힘(12/3 실측), 카드 칸은 filled만"
+    "note": "결제 화면(카드 칸 · 결제 동의) — 폰이 놓쳐서 보낸 경우"
   },
   {
     "file": "ok16-next-pay-confirm.response.json",
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "AI가 찾은 결제 버튼도 같은 짚기 단계 → CONFIRM(PAY, 28,600원)"
-  },
-  {
-    "file": "ok17-next-pay-yes.request.json",
-    "operationId": "guideNext",
-    "kind": "request",
-    "note": "「네」 뒤 다시 읽은 화면 (금액 그대로)"
-  },
-  {
-    "file": "ok17-next-pay-yes.response.json",
-    "operationId": "guideNext",
-    "kind": "response",
-    "httpStatus": 200,
-    "note": "금액 · 대상 칸 · 화면 같음 → GUIDE(CONFIRM_THEN_GUIDE). 확인 대조는 규칙이라 AI 0회"
+    "note": "(C1 0.14.0) 결제 화면 = STOP + SENSITIVE_SCREEN(PAYMENT). 0.13.0까지는 결제 버튼 CONFIRM PAY"
   },
   {
     "file": "ok08-next-paid.request.json",
@@ -312,20 +299,20 @@
     "file": "fail12-next-pay-changed.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "「네」 했는데 다시 읽은 화면의 금액이 57,200원(인원이 바뀜)"
+    "note": "좌석 화면에서 「예매」에 「네」 했는데 다시 읽은 화면의 금액이 57,200원(인원이 바뀜)"
   },
   {
     "file": "fail12-next-pay-changed.response.json",
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "강조하지 않고 다시 CONFIRM + CONFIRM_CHANGED(새 confirmId cf_0003)"
+    "note": "강조하지 않고 다시 CONFIRM(BOOK) + CONFIRM_CHANGED(새 confirmId cf_0003). 결제 화면으로 들어가는 버튼이라 「직접 해 주세요」를 붙임"
   },
   {
     "file": "fail13-next-pay-no.request.json",
     "operationId": "guideNext",
     "kind": "request",
-    "note": "확인에 「아니요」"
+    "note": "좌석 화면 「예매」 확인에 「아니요」"
   },
   {
     "file": "fail13-next-pay-no.response.json",
@@ -450,7 +437,7 @@
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "안내 글자를 SELF_INPUT으로 짚음, 지문은 어르신이"
+    "note": "(C1 0.14.0) 지문 창 = STOP + SENSITIVE_SCREEN(AUTH). 0.13.0까지는 SELF_INPUT으로 짚음"
   },
   {
     "file": "ok21-next-return-app.request.json",
@@ -580,5 +567,40 @@
     "kind": "response",
     "httpStatus": 200,
     "note": "글자 칸으로 고르고 target은 parentIdx(버튼). OCR과 같은 규칙"
+  },
+  {
+    "file": "bad12-next-sensitive-source-ai.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀림: SENSITIVE_SCREEN인데 source AI(민감 화면은 서버 규칙으로만, 우진님 리뷰 12/17)",
+    "expect": "schema_fail"
+  },
+  {
+    "file": "ok29-next-after-restart.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.15.0) 앱이 꺼졌다 켜진 뒤: ok07과 같은 화면을 새 requestId · snapshotId로, confirmation 없음(석주님 #10 의견)"
+  },
+  {
+    "file": "ok29-next-after-restart.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "기억하던 확인(cf_0001)은 버리고 새 CONFIRM(cf_0002). 꺼지기 전 「네」는 안 씀"
+  },
+  {
+    "file": "ok30-next-uncertain-input.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.15.0) 민감한지 애매한 입력 칸(할인 번호): text null + filled, desc엔 칸 이름만(C4 uncertain_input_fields)"
+  },
+  {
+    "file": "bad13-next-sensitive-aims.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀림: SENSITIVE_SCREEN(source RULE)인데 timing.aiMs 9(AI 안 불렀으니 0, 우진님 #22 리뷰 12/18)",
+    "expect": "schema_fail"
   }
 ]

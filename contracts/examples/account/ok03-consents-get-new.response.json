@@ -20,7 +20,7 @@
     },
     {
       "type": "SCREEN_IMAGE",
-      "agreed": true,
+      "agreed": false,
       "termsVersion": null,
       "updatedAt": null
     }

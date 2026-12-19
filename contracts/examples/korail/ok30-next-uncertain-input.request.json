@@ -1,7 +1,7 @@
 {
   "sessionId": "gs_8a1f",
-  "requestId": "6f0d2c1e-0015",
-  "snapshotId": "snap_0023",
+  "requestId": "6f0d2c1e-0032",
+  "snapshotId": "snap_0032",
   "app": {
     "package": "com.korail.talk",
     "versionName": "6.3.1",
@@ -17,7 +17,7 @@
     "elements": [
       {
         "idx": 0,
-        "text": "결제",
+        "text": "승차권 할인 받기",
         "role": "TEXT",
         "clickable": false,
         "selected": false,
@@ -25,32 +25,16 @@
         "password": false,
         "bounds": [
           40,
-          200,
+          300,
           1040,
-          300
+          400
         ],
         "src": "A11Y"
       },
       {
         "idx": 1,
-        "text": "12월 5일 13:00 KTX 서울 → 대전 · 어른 2명",
-        "role": "TEXT",
-        "clickable": false,
-        "selected": false,
-        "editable": false,
-        "password": false,
-        "bounds": [
-          40,
-          320,
-          1040,
-          420
-        ],
-        "src": "A11Y"
-      },
-      {
-        "idx": 2,
         "text": null,
-        "desc": "카드 번호",
+        "desc": "할인 번호",
         "role": "INPUT",
         "clickable": true,
         "selected": false,
@@ -59,31 +43,15 @@
         "filled": true,
         "bounds": [
           40,
-          600,
+          440,
           1040,
-          740
+          560
         ],
         "src": "A11Y"
       },
       {
-        "idx": 3,
-        "text": "결제 내용을 확인했으며 동의합니다",
-        "role": "BUTTON",
-        "clickable": true,
-        "selected": true,
-        "editable": false,
-        "password": false,
-        "bounds": [
-          40,
-          1700,
-          1040,
-          1800
-        ],
-        "src": "A11Y"
-      },
-      {
-        "idx": 4,
-        "text": "28,600원 결제",
+        "idx": 2,
+        "text": "적용",
         "role": "BUTTON",
         "clickable": true,
         "selected": false,
@@ -93,15 +61,11 @@
           40,
           2100,
           1040,
-          2240
+          2260
         ],
         "src": "A11Y"
       }
     ]
-  },
-  "confirmation": {
-    "confirmId": "cf_0002",
-    "answer": "YES"
   },
   "stuck": "NONE"
 }

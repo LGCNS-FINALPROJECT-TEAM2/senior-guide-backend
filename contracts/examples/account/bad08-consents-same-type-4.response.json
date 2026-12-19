@@ -1,0 +1,28 @@
+{
+  "consents": [
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": false,
+      "termsVersion": null,
+      "updatedAt": null
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": true,
+      "termsVersion": null,
+      "updatedAt": null
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": false,
+      "termsVersion": null,
+      "updatedAt": null
+    },
+    {
+      "type": "SCREEN_IMAGE",
+      "agreed": false,
+      "termsVersion": null,
+      "updatedAt": null
+    }
+  ]
+}
