@@ -55,7 +55,7 @@ public class IntentFlow {
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
-               @Value("${dotori.guide.clarify-limit:3}") int clarifyLimit) {
+               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -86,7 +86,8 @@ public class IntentFlow {
             if (s.getPhase() == Phase.CONFIRMING && ("YES".equals(value) || "NO".equals(value))) {
                 return confirmAnswer(s, req, value);
             }
-            // 되묻기의 고르기 버튼은 그 글자를 대답으로 본다
+            // 되묻기의 고르기 버튼은 그 글자를 대답으로 C2에 넘긴다(C1 0.16.2 [안]). C2 options가 글자뿐이라
+            // 서버 혼자 목표를 채울 수 없음. 넘기는 것만으로는 되묻기 횟수가 늘지 않고, AI가 또 되물을 때만 늘어난다
             return startAi(accountId, traceId, s, req, key, value);
         }
         String text = req.input().text();

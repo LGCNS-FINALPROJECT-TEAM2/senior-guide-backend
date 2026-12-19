@@ -329,6 +329,32 @@ class GuideApiTest {
     }
 
     @Test
+    void clarifyOnceThenPickByUser() throws Exception {
+        // 되묻기는 1번(C1 0.13.0 · TBD-14). 고르기 버튼 대답은 AI에 글자로 넘기고, AI가 또 되물으면 직접 고르기
+        ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
+        clarify.put("status", "clarify");
+        ((ObjectNode) clarify.path("goal")).putNull("package");
+        ((ObjectNode) clarify.path("goal")).putNull("task");
+        clarify.putArray("missing").add("package");
+        ObjectNode c = clarify.putObject("clarify").put("about", "package").put("question", "어느 앱에서 할까요?");
+        c.putArray("options").add("코레일톡");
+        clarify.putNull("confirm");
+        stubAi("/ai/v1/intent", clarify, 0);
+        JsonNode first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(first.path("status").asText()).isEqualTo("ASK");
+        String sid = first.path("sessionId").asText();
+
+        ObjectNode button = (ObjectNode) voice(sid, "", "11");
+        button.putObject("input").put("type", "BUTTON").put("value", "코레일톡");
+        JsonNode second = call("/v1/guide/intent", button, ACCOUNT, 200);
+        assertThat(second.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(second.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(matchingJsonPath("$.text", equalTo("코레일톡")))
+                .withRequestBody(matchingJsonPath("$.phase", equalTo("clarifying"))));
+    }
+
+    @Test
     void textElementPointsToParentButton() throws Exception {
         String sid = startGuiding();
         ObjectNode req = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
