@@ -783,7 +783,7 @@ components:
       headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneVerifyRequired:
-      description: '(0.13.0) 번호 확인 표가 없음 · 만료 · 이미 씀 · 다른 번호의 표(`PHONE_VERIFY_REQUIRED`) → 휴대폰 번호 화면(104)부터'
+      description: '(0.13.0) 번호 확인 표가 없음 · 만료 · 로그인에 이미 쓴 표 · 다른 번호의 표(`PHONE_VERIFY_REQUIRED`) → 휴대폰 번호 화면(104)부터. (0.15.4 석주님 #27 리뷰) 가입에만 쓴 유효한 표는 403이 아님: 409 `PHONE_TAKEN` 뒤 같은 표로 로그인에 한 번 쓸 수 있어요(`phoneVerifyToken` 예외 · signup 설명 ② · 예시 account ok10). C4 `c1_errors` 403과 같은 뜻'
       headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneTaken:
