@@ -1,0 +1,260 @@
+package com.dotori.guide.flow;
+
+import com.dotori.guide.ai.AiClient;
+import com.dotori.guide.ai.InFlightJobs;
+import com.dotori.guide.api.GuideDtos.Ask;
+import com.dotori.guide.api.GuideDtos.Blocked;
+import com.dotori.guide.api.GuideDtos.Element;
+import com.dotori.guide.api.GuideDtos.NextRequest;
+import com.dotori.guide.api.GuideDtos.NextResponse;
+import com.dotori.guide.api.GuideDtos.Scroll;
+import com.dotori.guide.api.GuideDtos.Target;
+import com.dotori.guide.api.GuideDtos.Timing;
+import com.dotori.guide.api.SessionNotFoundException;
+import com.dotori.guide.consent.ConsentReader;
+import com.dotori.guide.session.GuideSession;
+import com.dotori.guide.session.GuideSession.Phase;
+import com.dotori.guide.session.SessionStore;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
+ * 12/18 범위: 커넥톰 · 민감 화면 규칙 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
+ */
+@Service
+public class NextFlow {
+
+    private static final Logger log = LoggerFactory.getLogger(NextFlow.class);
+    private static final int MAX_CANDIDATES = 150;
+    private static final int MAX_INFO = 100;
+
+    private final SessionStore store;
+    private final InFlightJobs jobs;
+    private final AiClient ai;
+    private final ConsentReader consent;
+    private final long retryAfterMs;
+    private final double minConfidence;
+
+    NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent,
+             @Value("${dotori.ai.retry-after}") Duration retryAfter,
+             @Value("${dotori.ai.min-confidence}") double minConfidence) {
+        this.store = store;
+        this.jobs = jobs;
+        this.ai = ai;
+        this.consent = consent;
+        this.retryAfterMs = retryAfter.toMillis();
+        this.minConfidence = minConfidence;
+    }
+
+    public NextResponse handle(String accountId, String traceId, NextRequest req) {
+        long t0 = System.nanoTime();
+        String newSessionId = null;
+        GuideSession s = store.find(req.sessionId(), accountId).filter(x -> !x.isEnded()).orElse(null);
+        if (s == null) {
+            // 세션이 없어도 요청에 goal이 있으면 404 대신 새 세션으로 이어 감(C1 0.9.0 · SFR-030)
+            if (req.goal() == null || req.goal().get("task") == null) {
+                throw new SessionNotFoundException();
+            }
+            s = store.create(accountId);
+            Map<String, Object> goal = new LinkedHashMap<>();
+            goal.put("package", req.app().packageName());
+            goal.put("version", null);
+            goal.put("task", req.goal().get("task"));
+            goal.put("slots", req.goal().getOrDefault("slots", Map.of()));
+            s.setGoal(goal);
+            s.setPhase(Phase.GUIDING);
+            store.save(s);
+            newSessionId = s.getId();
+        }
+        if (s.getGoal() == null) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
+        }
+
+        String key = "pick:" + s.getId() + ":" + req.snapshotId();
+        List<Map<String, Object>> candidates = candidates(req.screen().elements());
+        if (req.waiting()) {
+            if (!jobs.exists(key)) {
+                return giveUp(req, newSessionId, t0);
+            }
+        } else {
+            if (candidates.isEmpty()) {
+                return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "누를 곳을 찾지 못했어요", t0);
+            }
+            Map<String, Object> input = pickInput(s, req, candidates, consent.externalAiAllowed(accountId));
+            jobs.start(key, s.getId(), h -> ai.pick(input, h), traceId);
+        }
+
+        InFlightJobs.Outcome out = jobs.await(key);
+        if (out.pending()) {
+            return new NextResponse(req.requestId(), req.snapshotId(), newSessionId, "WAIT", null, null, "잠시만요",
+                    "AI", null, null, "AI_TIMEOUT", retryAfterMs, null, null, null, timing(t0, 0));
+        }
+        if (out.error() != null) {
+            log.info("pick give up session={} code={}", s.getId(), out.error().code());
+            return giveUp(req, newSessionId, t0);
+        }
+        return map(req, newSessionId, out.result(), req.screen().elements(), t0);
+    }
+
+    /** 누를 수 있는 칸만 후보로(C2 candidates). 좌표는 AI 판단용으로만 넘기고 서버는 저장 · 로그 안 함. */
+    private static List<Map<String, Object>> candidates(List<Element> elements) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Element e : elements) {
+            if (!Boolean.TRUE.equals(e.clickable())) {
+                continue;
+            }
+            if (list.size() == MAX_CANDIDATES) {
+                break;
+            }
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("idx", e.idx());
+            c.put("text", e.text());
+            c.put("desc", e.desc());
+            c.put("role", e.role());
+            c.put("selected", Boolean.TRUE.equals(e.selected()));
+            c.put("editable", Boolean.TRUE.equals(e.editable()));
+            c.put("enabled", e.enabled() == null || e.enabled());
+            if (e.checked() != null) {
+                c.put("checked", e.checked());
+            }
+            c.put("scrollable", Boolean.TRUE.equals(e.scrollable()));
+            c.put("src", e.src());
+            c.put("parent_idx", e.parentIdx());
+            c.put("rid", e.rid());
+            c.put("cls", e.cls());
+            if (e.bounds() != null && e.bounds().size() == 4) {
+                c.put("bounds", e.bounds());
+            }
+            list.add(c);
+        }
+        return list;
+    }
+
+    private static Map<String, Object> pickInput(GuideSession s, NextRequest req, List<Map<String, Object>> candidates,
+                                                 boolean externalAi) {
+        Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
+        if (goal.get("package") == null) {
+            goal.put("package", req.app().packageName());
+        }
+        List<String> info = new ArrayList<>();
+        for (Element e : req.screen().elements()) {
+            if (!Boolean.TRUE.equals(e.clickable()) && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
+                info.add(e.text());
+            }
+        }
+        Map<String, Object> in = new HashMap<>();
+        in.put("goal", goal);
+        in.put("step", null);
+        in.put("candidates", candidates);
+        in.put("info", info);
+        in.put("history", List.of());
+        in.put("external_ai", externalAi);
+        return in;
+    }
+
+    private NextResponse map(NextRequest req, String sid, JsonNode out, List<Element> elements, long t0) {
+        long aiMs = out.path("meta").path("latency_ms").asLong(0);
+        String say = out.path("say").isTextual() ? out.path("say").asText() : null;
+        double confidence = out.path("confidence").asDouble(0);
+        String action = out.path("action").asText();
+        switch (action) {
+            case "TAP" -> {
+                Element picked = find(elements, out.path("pick"));
+                // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
+                if (picked == null || !Boolean.TRUE.equals(picked.clickable())
+                        || Boolean.FALSE.equals(picked.enabled()) || confidence < minConfidence) {
+                    return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+                }
+                int idx = "OCR".equals(picked.src()) && picked.parentIdx() != null ? picked.parentIdx() : picked.idx();
+                String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE", new Target(idx, picked.text()),
+                        null, say, "AI", confidence, expect, null, null, null, null, null, timing(t0, aiMs));
+            }
+            case "SCROLL" -> {
+                String dir = out.path("scroll").path("dir").asText();
+                if (!"NEXT".equals(dir) && !"PREV".equals(dir)) {
+                    return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+                }
+                // 도토리가 밀지 않고 어르신이 직접 밀게(AUTO 빼기 [제안], PLT-50 ⑤)
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE", null, new Scroll(dir, "USER"),
+                        say, "AI", confidence, null, null, null, null, null, null, timing(t0, aiMs));
+            }
+            case "WAIT" -> {
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "WAIT", null, null, "잠시만요", "AI",
+                        null, null, "LOADING", retryAfterMs, null, null, null, timing(t0, aiMs));
+            }
+            case "ASK" -> {
+                JsonNode a = out.path("ask");
+                if (!a.path("question").isTextual()) {
+                    return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+                }
+                List<String> options = new ArrayList<>();
+                a.path("options").forEach(o -> options.add(o.asText()));
+                String q = a.path("question").asText();
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "ASK", null, null, q, "AI", null, null,
+                        null, null, new Ask("QUESTION", q, options.isEmpty() ? null : options), null, null,
+                        timing(t0, aiMs));
+            }
+            case "DONE" -> {
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "DONE", null, null, say, "AI", null,
+                        null, null, null, null, null, null, timing(t0, aiMs));
+            }
+            case "UNKNOWN" -> {
+                JsonNode b = out.path("blocked");
+                String reason = b.path("reason").asText("");
+                // 결제 실패는 묻지 않는다(12/15 결정). 막힌 이유가 있을 때만 STOP + SCREEN_BLOCKED
+                if (b.isObject() && !reason.isEmpty() && !"payment_failed".equals(reason)
+                        && b.path("message").isTextual()) {
+                    String message = b.path("message").asText();
+                    return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, message, "AI",
+                            null, null, "SCREEN_BLOCKED", null, null, null,
+                            new Blocked(reason.toUpperCase(Locale.ROOT), message), timing(t0, aiMs));
+                }
+                return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+            }
+            default -> {
+                // PICK_BY_USER(좌석 · 열차 시간처럼 어르신이 골라야 함) 포함
+                return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+            }
+        }
+    }
+
+    private static Element find(List<Element> elements, JsonNode pick) {
+        if (!pick.isInt()) {
+            return null;
+        }
+        int idx = pick.asInt();
+        return elements.stream().filter(e -> e.idx() == idx).findFirst().orElse(null);
+    }
+
+    private NextResponse pickByUser(NextRequest req, String sid, String reason, long t0, long aiMs) {
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
+                "화면에서 직접 골라 주세요", "AI", null, null, reason, null, null, null, null, timing(t0, aiMs));
+    }
+
+    private NextResponse giveUp(NextRequest req, String sid, long t0) {
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
+                "화면에서 직접 골라 주세요", "AI", null, null, "AI_RETRY_EXHAUSTED", null, null, null, null,
+                timing(t0, 0));
+    }
+
+    private static NextResponse rule(NextRequest req, String sid, String status, String reason, String say, long t0) {
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, status, null, null, say, "RULE", 1.0, null,
+                reason, null, null, null, null, timing(t0, 0));
+    }
+
+    private static Timing timing(long t0, long aiMs) {
+        return new Timing((System.nanoTime() - t0) / 1_000_000, aiMs);
+    }
+}
