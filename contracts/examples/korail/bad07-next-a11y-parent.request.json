@@ -29,8 +29,7 @@
           1040,
           280
         ],
-        "src": "A11Y",
-        "parentIdx": 1
+        "src": "A11Y"
       },
       {
         "idx": 1,
@@ -62,7 +61,8 @@
           1040,
           960
         ],
-        "src": "A11Y"
+        "src": "A11Y",
+        "parentIdx": 1
       },
       {
         "idx": 3,
@@ -75,8 +75,11 @@
           1020,
           600
         ],
-        "src": "OCR",
-        "parentIdx": 1
+        "src": "A11Y",
+        "parentIdx": 1,
+        "selected": false,
+        "editable": false,
+        "password": false
       },
       {
         "idx": 4,
@@ -89,8 +92,11 @@
           1020,
           840
         ],
-        "src": "OCR",
-        "parentIdx": 2
+        "src": "A11Y",
+        "parentIdx": 2,
+        "selected": false,
+        "editable": false,
+        "password": false
       }
     ]
   },

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: C3 커넥톰 지도 내려받기 (폰 앱 ↔ 운영 서버)
-  version: 0.3.0
+  version: 0.4.0
   description: |
     폰이 지원 앱 목록과 앱별 지도(발행된 판)를 받아 가는 API예요. 정문이 `/v1/maps/*`를 ② 운영으로 보내요(ADR-01, 어르신 요청 길 밖). 지도 파일 모양은 `c3-connectome.schema.json`.
     공통 규칙(출입증 · `X-Trace-Id` · 오류 본문 · 모르는 칸 무시)은 C1과 같아요(`c4-common.yaml`).
@@ -14,7 +14,11 @@ info:
     | 어르신이 쓰는 앱의 버전이 지도 범위 밖일 때 | 지도 없이 AI로(안전한 쪽). 서버도 같은 규칙 |
 
     ## 판 번호
-    - 앱마다 `map_version`이 하나. 발행(운영 서비스)할 때마다 +1, `ETag` = `"<package>-v<map_version>"`
+    - 앱마다 `map_version`이 하나. 발행(운영 서비스)할 때마다 +1
+    - (0.4.0) `ETag` = `"<package>-v<map_version>-<appVersion>"`(`GET /v1/maps/{package}`의 쿼리 `appVersion`, 생략하면 `any`). 0.3.0까지는 `"<package>-v<map_version>"`이라 대상 앱 버전이 바뀌어도 같은 ETag → 옛 ETag를 보내면 304가 나가 폰이 옛 버전 범위 지도를 계속 쓰는 구멍이 있었음(앱 PR #10 의견 1, 12/16 합의)
+    - 서버는 쿼리에서 한 번 디코딩한 버전 원문으로 지도 범위를 판정해요. `ETag`에 넣을 때만 영문자·숫자·`-._~`를 그대로 두고 나머지는 UTF-8 바이트별로 `%HH`(대문자 16진수)로 적어요. 원문 `%`도 `%25`로 바꿔요. 실제 버전명이 `any`이면 `%61ny`로 적어 생략한 경우와 구분해요.
+    - 예를 들어 버전명 `7.1.4 "beta"`는 `"com.korail.talk-v3-7.1.4%20%22beta%22"`가 돼요. 앱은 받은 `ETag`를 따옴표까지 그대로 보관하고, 같은 버전을 다시 조회할 때 `If-None-Match`로 보내요.
+    - (0.4.0) 앱은 **대상 앱 버전이 바뀌면 `If-None-Match` 없이** 다시 받아요. 서버도 ETag에 버전이 들어가 같은 경우를 막아요(두 겹)
     - 안내 서버도 같은 판을 메모리에 두고 1분마다 판 번호를 확인, **검사를 통과한 판만** 교체(실패면 옛 판 유지)
     - 판이 바뀌어도 화면 `key`는 그대로라, 진행 중 안내는 새 판으로 이어져요
 
@@ -59,17 +63,18 @@ paths:
         - name: appVersion
           in: query
           required: false
-          description: 폰에 깔린 앱 versionName. 주면 그 버전에 맞는 선 · 화면만 줌(`valid` 범위로 거름)
+          description: 폰에 깔린 대상 앱의 versionName. 원문으로 `valid` 범위를 거르고, 위 판 번호 규칙에 따라 `ETag`의 버전 부분을 만들어요.
           schema: { type: string }
         - name: If-None-Match
           in: header
           required: false
+          description: '가진 판의 ETag. (0.4.0) 대상 앱 버전이 바뀌었으면 보내지 않음'
           schema: { type: string }
       responses:
         '200':
           description: 지도
           headers:
-            ETag: { schema: { type: string } }
+            ETag: { description: '(0.4.0) "<package>-v<map_version>-<appVersion 또는 any>"', schema: { type: string, examples: ['"com.korail.talk-v3-7.1.4"'] } }
             X-Trace-Id: { $ref: '#/components/headers/TraceId' }
           content:
             application/json:
