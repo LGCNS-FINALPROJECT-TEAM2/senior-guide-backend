@@ -5,6 +5,8 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C2 서버 ↔ AI | 0.6.0 | 2026-12-16 | AI 파트 질문 5개(AI-02 v3.4) · 우진님 할 일 8개: ① `book_ticket` slot `departure` · `arrival` · `date` · `time` · `passengers` **모두 선택**(PLT-01 ③ · SFR-016, 값이 있을 때만 형식 검사 S6) ② `goal.package` null은 `clarify` + `missing`에 `package`일 때만(입력은 `clarifying` + `asked: package`일 때만, `/pick`은 늘 글자, 스키마 + S9. 예외: 앱을 되묻던 중 범위 밖 말이면 `out_of_scope`가 입력 goal을 그대로, 우진님 리뷰 12/17 · 예시 ok07 · bad08) ③ `Meta`에 선택 칸 `llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null, 이름은 AI 파트 제안, S10 ≤ `latency_ms`) ④ `unresolved`는 필수 그대로, 「지금은 늘 `[]`」 설명 ⑤ 서버 호출 기록에 `latency_ms` · `llm_latency_ms` 같이 남기는 규칙. ⚠ 뜻 변경: ready 필수 칸 없어짐(서버가 받는 범위가 넓어짐, 깨짐 없음). 아래 「C2 0.6.0 · C4 0.2.3」 | 김우석 | 박준우 (대기) |
+| C4 공통 | 0.2.3 | 2026-12-16 | 새 `c2_call_log`(7-1절): 서버의 C2 호출 기록 칸 목록 · `latency_ms` · `llm_latency_ms` 뜻 · 말 · 화면 글자 안 남김. 머리말 판 번호 고침(0.2.1 → 0.2.3) | 김우석 | 박준우 · 김우진 (대기) |
 | C2 서버 ↔ AI | 0.5.0 | 2026-12-10 | AI 파트 수정 요청(TBD-42 · SFR-052): `PickOutput`에 선택 칸 `blocked: { reason, message }`(대상 앱이 막은 화면) · 있으면 `action: UNKNOWN` · reason 6개 [안] · message 30자. 깨짐 없음. 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.11.0 | 2026-12-10 | 새 reason `SCREEN_BLOCKED`(STOP, 세션 유지) + 선택 칸 `blocked`. 결제 실패는 기존 `ASK` 그대로. 깨짐 없음(앱은 모르는 reason도 받을 수 있어야 함). 아래 「C2 0.5.0 · C1 0.11.0」 | 김우석 | 송석주 (대기) |
 | C4 공통 | 0.2.2 | 2026-12-10 | `reason` + `SCREEN_BLOCKED` · 결제 실패 규칙에 「AI의 `payment_failed`도 같은 ASK」 한 줄 | 김우석 | 송석주 · 박준우 (대기) |
@@ -31,6 +33,21 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## C2 0.6.0 · C4 0.2.3: 바뀐 점 (12/16, 말하지 않은 값 · 앱 모름 · 모델 시간)
+근거 = AI 파트 질문 5개(12/16, 준우님 AI-02 v3.4: LLM은 판단 정보만 돌려주고 Python이 C2 응답을 조립, 서버는 다시 검증) · 우석님 모두 「네」 · 우진님 할 일 8개. 고치지 않으면 값 없는 기차표 요청을 서버가 S6으로 거절해 12/18 1차 통합 시험이 막힘.
+
+| # | 고친 것 | 고른 이유 · 안 고른 것 |
+|---|---|---|
+| O1 | `book_ticket` slot 다섯 개 모두 선택. 칸 없음 · null = 말하지 않음, 값이 있을 때만 형식(날짜 YYYY-MM-DD · 시간 HH:MM · 인원 1 이상 정수 · 출발 · 도착 빈 글자 아님) | 기능 명세 PLT-01 ③ · SFR-016 「말하지 않은 값은 되묻지 않음」. 값은 대상 앱 화면에서 어르신이 고름. 안 고른 것: 출발 · 도착만 필수(SFR-016과 다름) |
+| O2 | `goal.package` 조건부 null: 출력 `clarify` + `missing`에 `package` · 입력 `clarifying` + `asked: package`. `/pick` 입력은 늘 글자 | 앱을 모르면 되물어야 하는데 0.5.0은 package 글자 필수라 넣을 값이 없었음. 안 고른 것: goal 전체 null(task · 들은 slot을 잃음) |
+| O3 | `Meta.llm_latency_ms` 선택 칸(정수 또는 null), `latency_ms`는 AI 서비스 전체 그대로 | 느린 곳이 외부 LLM인지 AI 서비스 안(검증 · 조립)인지 나눠 보려고. LLM을 안 부르면 null. 이름 · null은 준우님 AI 서비스 구현(12/16 #앱)과 같게, 처음 안 `model_latency_ms`에서 바꿈 |
+| O4 | `unresolved`는 필수 그대로 + 「지금은 늘 `[]`」 | 칸을 빼면 깨지는 변경. AI-02 v3.4에서 채우는 경우가 아직 없음 |
+| O5 | 서버 호출 기록 규칙(C2 공통 규칙 · C4 `c2_call_log`) | 서버 호출 기록 코드가 아직 없음(main의 `guide-service` `AiClient`는 빈 경계). 규칙만 먼저 |
+
+- **검사** S5는 slot 생략과 null을 같게 봅니다. 값에서 null로 바뀌면 remove, null에서 값이 생기면 add입니다. S6는 값이 있을 때만 형식을 검사합니다. S9는 package null 조건을, S10은 모델 시간이 전체 시간 이하인지 검사합니다. 단위 시험은 총 34개입니다.
+- **앱을 되묻는 중 범위 밖 답을 받은 경우** `clarifying`에서 `asked: package`인 상태로 `out_of_scope`가 오면 입력 goal을 그대로 유지합니다. 이 경우에만 범위 밖 응답에서도 package가 null인 채로 남을 수 있습니다(S3 · S9).
+- **예시** `examples/v060-ai/` 21개(정상 요청 6 · 정상 응답 7 · 오류 예시 8). ok01 값 없음 ready · ok02 날짜만 · ok03 앱 모름 clarify · ok04 앱 대답 · ok05 값 없는 pick · ok06 모델 안 부름 · ok07 앱을 되묻던 중 범위 밖 답에 입력 goal 유지 / bad01 ready + package null · bad02 clarify인데 missing에 package 없음 · bad03 날짜 형식 · bad04 시간 · 인원 형식 · bad05 pick package null · bad06 LLM 시간 > 전체 · bad07 LLM 시간 음수 · bad08 앱을 되묻던 중 범위 밖 답에 goal 변경
 
 ## C2 0.5.0 · C1 0.11.0: 바뀐 점 (12/10, 막힌 화면 · TBD-42 · SFR-052)
 근거 = AI 파트 C2 수정 요청(12/10): 품절 · 마감 · 결제 실패 같은 막힘은 어르신이 말하지 않아도 화면에서 생기고, 그 화면을 보는 건 `/pick`. `/intent`의 `out_of_scope`는 「이번 말만 건너뜀」이라 뜻이 안 맞음.

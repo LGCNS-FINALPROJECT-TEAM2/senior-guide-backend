@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.5.0
+  version: 0.6.0
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -23,6 +23,9 @@ info:
     | 외부 AI 끔 (0.4.0) | `external_ai: false`(외부 AI 전송 동의 없음, ADR-15)면 AI 서비스는 **외부 LLM을 부르지 않고** 국내 결정 모델로 판단하거나 `UNKNOWN`. `/analyze`는 사진이 없어 이때 오지 않음. 없으면 true [안] |
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
+    | 말하지 않은 값 (0.6.0) | 할 일별 slot은 **모두 선택**이에요. 어르신이 말하지 않은 값은 되묻지 않고 비워 둔 채 `ready`가 될 수 있어요(기능 명세 PLT-01 ③ · SFR-016). 값이 있을 때만 형식을 검사해요 |
+    | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
+    | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
     ## 시간 (판단 작업 하나 기준)
     | 항목 | 규칙 |
@@ -236,12 +239,18 @@ components:
       type: object
       description: |
         목표. `package` · `task` 목록과 할 일별 `slots` 모양은 PLT-12 설정(AI-02 7절)이 원본.
-        **코레일 `book_ticket`**: 필수 `departure` · `arrival` · `date`(YYYY-MM-DD), 선택 `time`(HH:MM) · `passengers`(1 이상 정수).
-        `time`이 없으면 되묻지 않고 열차 목록에서 어르신이 직접 골라요. 어르신이 말한 시간은 그대로 둬요.
-        할 일별 필수 칸 · 타입은 `tools/check_semantics.py`(서버 의미 검사와 같은 규칙)가 확인해요
+        **코레일 `book_ticket`**(0.6.0): `departure` · `arrival` · `date`(YYYY-MM-DD) · `time`(HH:MM) · `passengers`(1 이상 정수) **모두 선택**.
+        어르신이 말하지 않은 값은 되묻지 않아요(기능 명세 PLT-01 ③ · SFR-016). 값이 없으면 칸을 빼거나 null이고, 대상 앱 화면에서 어르신이 직접 골라요. 어르신이 말한 값은 그대로 둬요.
+        값이 있을 때만 형식을 `tools/check_semantics.py` S6(서버 의미 검사와 같은 규칙)이 확인해요. 0.5.0까지는 `departure` · `arrival` · `date`가 ready에서 필수였어요
       required: [package, version, task, slots]
       properties:
-        package: { type: string, examples: [com.korail.talk] }
+        package:
+          type: [string, 'null']
+          examples: [com.korail.talk]
+          description: |
+            (0.6.0) 대상 앱. **null은 `IntentOutput.status`가 `clarify`이고 `missing`에 `package`가 있을 때만**(어느 앱인지 되물음).
+            그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `PickInput`에서는 늘 글자(스키마 · 뜻 검사 S9).
+            예외 하나: 앱을 되묻는 중(`clarifying` + `asked: package`) 범위 밖 말이 오면 `out_of_scope`가 입력 goal을 그대로 돌려줘요(S3). 이때만 `out_of_scope`에서 null(다음 말에서 앱 이름을 마저 받으려고. 우진님 리뷰 12/17, S9가 입력과 같은지 대조)
         version: { type: [string, 'null'], description: '앱 버전. 모르면 null (AI-02 미확정 10)' }
         task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task"' }
         slots:
@@ -252,10 +261,12 @@ components:
       type: object
       description: |
         호출 **1건** 측정값. 모델이 만들지 않고 AI 서비스가 붙임(AI-02 규칙 9).
-        모델 호출 전에 거절해 토큰을 안 썼으면 0, 호출 뒤 사용량을 알 수 없으면 null
+        모델 호출 전에 거절해 토큰을 안 썼으면 0, 호출 뒤 사용량을 알 수 없으면 null.
+        (0.6.0) 서버는 `latency_ms` · `llm_latency_ms`를 호출 기록에 같이 남겨요(위 「서버 호출 기록」)
       required: [latency_ms, input_tokens, output_tokens]
       properties:
-        latency_ms: { type: integer, minimum: 0, description: 요청 받은 때부터 돌려줄 때까지 }
+        latency_ms: { type: integer, minimum: 0, description: 'AI 서비스 전체 처리 시간. 요청 받은 때부터 돌려줄 때까지(모델 호출 · 검증 · 응답 조립 포함)' }
+        llm_latency_ms: { type: [integer, 'null'], minimum: 0, description: '(0.6.0 · 선택) 외부 LLM API 호출에 쓴 시간(ms). 한 호출 안에서 여러 번 불렀으면 합. LLM을 부르지 않았으면(결정 모델 · 부르기 전 거절) null(칸이 없어도 됨). latency_ms보다 클 수 없음(S10). 이름은 AI 파트 제안(12/16)' }
         input_tokens: { type: [integer, 'null'], minimum: 0 }
         output_tokens: { type: [integer, 'null'], minimum: 0 }
         model: { type: string, description: '쓴 모델 ID (예: claude-haiku-5-5)' }
@@ -357,6 +368,13 @@ components:
           then: { properties: { goal: { type: object }, asked: { type: string }, step: { type: 'null' } } }
         - if: { properties: { phase: { const: guiding } } }
           then: { properties: { goal: { type: object }, step: { type: string }, asked: { type: 'null' } } }
+        # (0.6.0) 앱을 되묻던 goal(package null)은 clarifying + asked package일 때만 다시 들어옴
+        - if:
+            required: [goal]
+            properties: { goal: { type: object, required: [package], properties: { package: { type: 'null' } }, additionalProperties: true } }
+          then:
+            required: [phase, asked]
+            properties: { phase: { const: clarifying }, asked: { const: package } }
     Change:
       type: object
       description: |
@@ -392,7 +410,10 @@ components:
             입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상.
             「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
           items: { $ref: '#/components/schemas/Change' }
-        unresolved: { type: array, items: { type: string } }
+        unresolved:
+          type: array
+          items: { type: string }
+          description: '필수 칸이에요. (0.6.0) **지금은 늘 빈 배열 `[]`**(AI-02 v3.4에서 채우는 경우가 아직 없음). 받는 쪽은 값이 와도 지금은 쓰지 않아요'
         missing: { type: array, items: { type: string } }
         clarify:
           oneOf:
@@ -427,13 +448,27 @@ components:
           then: { properties: { out_of_scope: { type: object } } }
         - if: { properties: { kind: { const: cancel } } }
           then: { properties: { goal: { type: 'null' } } }
+        # (0.6.0) package null은 clarify + missing에 package일 때만. 예외: 앱을 되묻던 goal을 out_of_scope가 그대로 돌려줄 때(입력과 같은지는 S3 · S9)
+        - if:
+            required: [goal]
+            properties: { goal: { type: object, required: [package], properties: { package: { type: 'null' } }, additionalProperties: true } }
+          then:
+            required: [status]
+            anyOf:
+              - required: [missing]
+                properties: { status: { const: clarify }, missing: { contains: { const: package } } }
+              - properties: { status: { const: out_of_scope } }
 
     # ---------- pick ----------
     PickInput:
       type: object
       required: [goal, step, candidates]
       properties:
-        goal: { $ref: '#/components/schemas/Goal' }
+        goal:
+          description: (0.6.0) `package`는 늘 글자(null 안 됨). slot은 모두 선택
+          allOf:
+            - { $ref: '#/components/schemas/Goal' }
+            - { type: object, properties: { package: { type: string } }, additionalProperties: true }
         step: { type: [string, 'null'], enum: [search, cart, consent, payment, done, other, null] }
         candidates:
           type: array

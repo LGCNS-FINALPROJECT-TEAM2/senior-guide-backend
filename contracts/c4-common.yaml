@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.2.1 (2026-12-09, 김우석 · 간편 로그인 3방식, 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.2.3 (2026-12-16, 김우석 · C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.2
+version: 0.2.3
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -142,6 +142,15 @@ c2_errors:
 # 다시 해도 안 됐거나 15초 마감이 지나면: next → PICK_BY_USER, intent → ASK (reason AI_RETRY_EXHAUSTED)
 # 회로 차단기가 열려 있으면(F8) AI를 부르지 않음: 지도에 있으면 GUIDE(source MAP), 없으면 PICK_BY_USER + AI_UNAVAILABLE
 # AI가 200으로 답했지만 판단을 못 함(PickOutput.action UNKNOWN · 후보에 없는 번호 · 확신 낮음, F6): PICK_BY_USER + AI_UNSURE
+
+# 7-1. 서버의 C2 호출 기록 (0.2.3 · C2 0.6.0) ---------------------------------------
+# AI 호출 한 번(X-Request-Id 하나)마다 한 줄. 성공 · 실패 모두. 느린 곳이 AI 서비스 안인지 외부 모델인지 나눠 보려고 두 시간을 같이 남김.
+# 어르신 말 · 화면 글자 · 사진은 남기지 않음(8절 screen_text_stored_on_server와 같음). 아직 서버 코드 없음(guide-service AiClient는 빈 경계, 12/16)
+c2_call_log:
+  fields: [trace_id, job_id, request_id, attempt, operation, http_status, error_code, latency_ms, llm_latency_ms, input_tokens, output_tokens, model, prompt_version]
+  latency_ms: "C2 meta.latency_ms 그대로 = AI 서비스 전체 처리 시간. meta가 없는 응답(연결 실패 등)이면 null"
+  llm_latency_ms: "C2 meta.llm_latency_ms 그대로 = 외부 모델 호출 시간. AI 서비스가 안 보냈으면(모델 안 부름) null"
+  server_wait_ms: "선택. 서버가 잰 호출 왕복 시간(연결 · 대기 포함). latency_ms와 차이가 망 · 대기 시간"
 
 # 8. 민감 화면 · 개인정보 ---------------------------------------------------------
 sensitive:
