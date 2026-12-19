@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.15.3
+  version: 0.15.4
   summary: 로그인 4방식(카카오 · 네이버 · 구글 간편 로그인 · 휴대폰 문자 인증 가입) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -745,7 +745,7 @@ components:
       description: '(0.13.0) 그 휴대폰 번호의 계정이 없음(`LOGIN_FAILED`) → 휴대폰 번호 화면(104)부터'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneVerifyRequired:
-      description: '(0.13.0) 번호 확인 표가 없음 · 만료 · 이미 씀 · 다른 번호의 표(`PHONE_VERIFY_REQUIRED`) → 휴대폰 번호 화면(104)부터'
+      description: '(0.13.0) 번호 확인 표가 없음 · 만료 · 로그인에 이미 쓴 표 · 다른 번호의 표(`PHONE_VERIFY_REQUIRED`) → 휴대폰 번호 화면(104)부터. (0.15.4 석주님 #27 리뷰) 가입에만 쓴 유효한 표는 403이 아님: 409 `PHONE_TAKEN` 뒤 같은 표로 로그인에 한 번 쓸 수 있어요(`phoneVerifyToken` 예외 · signup 설명 ② · 예시 account ok10). C4 `c1_errors` 403과 같은 뜻'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     PhoneTaken:
       description: '(0.13.0) 이미 가입한 휴대폰 번호(`PHONE_TAKEN`) → 알리지 않고 같은 표로 `/v1/auth/phone/login`'
