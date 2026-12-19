@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.9
+version: 0.2.10
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -134,7 +134,7 @@ c1_errors:
   - { http: 401, code: VERIFY_EXPIRED,    app: "「시간이 지났어요. 번호를 다시 받아 주세요」 → /v1/auth/phone/code부터 (0.2.5)" }
   - { http: 401, code: LOGIN_FAILED,      app: "그 번호의 계정이 없음 → 휴대폰 번호 화면(104)부터 (0.2.5, C1 /v1/auth/phone/login)" }
   - { http: 401, code: REFRESH_INVALID,   app: "로그인 화면부터 다시, 그 사람이 쓰던 방식으로 (C1 /v1/auth/refresh 실패)" }
-  - { http: 403, code: PHONE_VERIFY_REQUIRED, app: "번호 확인 표가 없음 · 만료 · 이미 씀 · 다른 번호 → 휴대폰 번호 화면(104)부터 (0.2.5, C1 /v1/auth/phone/signup · login)" }
+  - { http: 403, code: PHONE_VERIFY_REQUIRED, app: "번호 확인 표가 없음 · 만료 · 로그인에 이미 쓴 표 · 다른 번호 → 휴대폰 번호 화면(104)부터 (0.2.5, C1 /v1/auth/phone/signup · login). 가입에만 쓴 유효한 표는 409 PHONE_TAKEN 뒤 로그인에 한 번 쓸 수 있어 403이 아님 (0.2.10 우진님 #27 리뷰, C1 phoneVerifyToken 예외 · 예시 account ok10)" }
   - { http: 404, code: SESSION_NOT_FOUND, app: "「처음부터 다시 말씀해 주세요」 → 새 intent", only_when: "세션이 정말 없음(30분 만료 · end 뒤). DB 전환 · 접속 불가로 못 읽으면 503" }
   - { http: 409, code: STALE_SNAPSHOT,    app: "옛 화면 답이라 버림, 지금 화면으로 next" }
   - { http: 409, code: PHONE_TAKEN,       app: "알리지 않고 같은 표로 /v1/auth/phone/login (0.2.5, C1 /v1/auth/phone/signup)" }

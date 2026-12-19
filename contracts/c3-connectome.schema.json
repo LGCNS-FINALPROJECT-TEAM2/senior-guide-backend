@@ -19,7 +19,7 @@
       "required": ["min_overlap", "min_margin"],
       "properties": {
         "min_overlap": { "type": "number", "minimum": 0, "maximum": 1, "description": "화면 조각 겹침 비율 하한. 시제품 0.5" },
-        "min_margin": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "1등과 2등 화면 점수 차이 하한. 이보다 작으면 확정하지 않고 서버로(NOT_IDENTIFIED). (0.6.1) null이면 0.2로 봄. 시작값 0.2 = 단서 하나 차이(코레일 tokens 4 ~ 5개), 실기기 결과로 다시 정함(V-21). 점수 계산식은 커넥톰 명세서 v1.0 「화면 판별 점수」(직전 이동의 도착 화면은 min_overlap만 봄)" }
+        "min_margin": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "1등과 2등 화면 점수 차이 하한. 이보다 작으면 확정하지 않고 서버로(NOT_IDENTIFIED). (0.6.1) null이면 0.2로 봄. 시작값 0.2, 실기기 결과로 다시 정함(V-21). (0.6.2 · 커넥톰 명세서 v1.11, AI 파트 12/18) 직전 이동의 도착 화면이라도 min_overlap만 넘었다고 바로 정하지 않고, 단서가 일부만 맞거나 다른 화면 단서와 부딪히면 전체 후보와 비교해요. 로딩 화면은 화면이 바뀐 시점과 기다린 시간도 봐요. 점수 계산식은 커넥톰 명세서 「화면 판별 점수」" }
       }
     },
     "features": {
