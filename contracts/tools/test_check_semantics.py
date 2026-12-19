@@ -52,6 +52,27 @@ class ListSlot(unittest.TestCase):
 
 
 class ScalarSlot(unittest.TestCase):
+    def test_null_and_omitted_are_unchanged(self):
+        self.assertEqual(check_changes({}, {"time": None}, []), [])
+        self.assertEqual(check_changes({"time": None}, {}, []), [])
+        self.assertNotEqual(check_changes({}, {"time": None}, [add(None, "time")]), [])
+
+    def test_value_to_null_requires_remove(self):
+        before, after = {"time": "07:00"}, {"time": None}
+        self.assertEqual(check_changes(before, after, [rm("07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, [st(None, "07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, []), [])
+
+    def test_null_to_value_requires_add(self):
+        before, after = {"time": None}, {"time": "07:00"}
+        self.assertEqual(check_changes(before, after, [add("07:00", "time")]), [])
+        self.assertNotEqual(check_changes(before, after, []), [])
+
+    def test_only_null_is_omitted(self):
+        for value in (0, False, ""):
+            with self.subTest(value=value):
+                self.assertNotEqual(check_changes({}, {"flag": value}, []), [])
+
     def test_set_ok(self):
         self.assertEqual(check_changes({"passengers": 2}, {"passengers": 3}, [st(3, 2)]), [])
 
