@@ -1,0 +1,17 @@
+{
+  "requestId": "6f0d2c1e-0019",
+  "snapshotId": "snap_0019",
+  "status": "GUIDE",
+  "target": {
+    "idx": 1,
+    "text": "05:13 → 06:12  KTX 001  23,700원"
+  },
+  "say": "5시 13분 기차를 누르세요",
+  "source": "AI",
+  "confidence": 0.88,
+  "expectNext": "열차 고른 시트",
+  "timing": {
+    "serverMs": 2400,
+    "aiMs": 2210
+  }
+}

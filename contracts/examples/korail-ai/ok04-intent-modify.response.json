@@ -1,0 +1,36 @@
+{
+  "kind": "modify",
+  "status": "ready",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 3
+    }
+  },
+  "changes": [
+    {
+      "slot": "passengers",
+      "op": "set",
+      "value": 3,
+      "before": 2
+    }
+  ],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "3장으로 바꿀게요. 맞으세요?",
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 2300,
+    "output_tokens": 120,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

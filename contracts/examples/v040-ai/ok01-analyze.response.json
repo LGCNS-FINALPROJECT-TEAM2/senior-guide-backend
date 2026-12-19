@@ -1,0 +1,80 @@
+{
+  "screen": {
+    "name": "좌석 선택",
+    "purpose": "창측 · 내측 중 고르기",
+    "step": "other",
+    "risk": "none",
+    "pick_by_user": true,
+    "more_below": false
+  },
+  "elements": [
+    {
+      "idx": 1,
+      "label": "창측",
+      "role": "BUTTON",
+      "region": "MIDDLE",
+      "frame": true,
+      "does": "창가 자리로 고름",
+      "goes_to_step": null,
+      "danger": false
+    },
+    {
+      "idx": 2,
+      "label": "내측",
+      "role": "BUTTON",
+      "region": "MIDDLE",
+      "frame": true,
+      "does": "복도 쪽 자리로 고름",
+      "goes_to_step": null,
+      "danger": false
+    },
+    {
+      "idx": 3,
+      "label": "선택 완료",
+      "role": "BUTTON",
+      "region": "BOTTOM",
+      "frame": true,
+      "does": "고른 자리로 결제 화면에 감",
+      "goes_to_step": "payment",
+      "danger": false
+    },
+    {
+      "idx": null,
+      "box": [
+        900,
+        60,
+        1040,
+        140
+      ],
+      "label": "닫기",
+      "role": "BUTTON",
+      "region": "TOP",
+      "frame": true,
+      "does": "이전 화면으로",
+      "goes_to_step": null,
+      "danger": false
+    }
+  ],
+  "edges": [
+    {
+      "action": "TAP",
+      "target": {
+        "rid": "com.korail.talk:id/btn_done"
+      },
+      "label": "선택 완료"
+    }
+  ],
+  "unsure": [
+    {
+      "idx": null,
+      "why": "오른쪽 위 닫기 아이콘이 트리에 없음"
+    }
+  ],
+  "meta": {
+    "latency_ms": 5900,
+    "input_tokens": 2400,
+    "output_tokens": 420,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai05-v0.1"
+  }
+}

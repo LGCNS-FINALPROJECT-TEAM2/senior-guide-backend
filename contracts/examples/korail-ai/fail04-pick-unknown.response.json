@@ -1,0 +1,15 @@
+{
+  "action": "UNKNOWN",
+  "pick": null,
+  "scroll": null,
+  "say": null,
+  "confidence": 0.2,
+  "expect_next": null,
+  "meta": {
+    "latency_ms": 2600,
+    "input_tokens": 900,
+    "output_tokens": 30,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}

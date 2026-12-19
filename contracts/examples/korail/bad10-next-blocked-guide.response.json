@@ -1,0 +1,22 @@
+{
+  "requestId": "6f0d2c1e-0041",
+  "snapshotId": "snap_0041",
+  "status": "GUIDE",
+  "reason": "SCREEN_BLOCKED",
+  "blocked": {
+    "reason": "SOLD_OUT",
+    "message": "이 열차는 매진이에요"
+  },
+  "target": {
+    "idx": 4,
+    "text": "KTX 101"
+  },
+  "scroll": null,
+  "say": "이 열차를 누르세요",
+  "source": "AI",
+  "confidence": 0.8,
+  "timing": {
+    "serverMs": 12,
+    "aiMs": 1650
+  }
+}

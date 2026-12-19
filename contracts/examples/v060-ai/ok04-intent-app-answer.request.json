@@ -1,0 +1,13 @@
+{
+  "text": "코레일톡",
+  "today": "2026-12-16",
+  "phase": "clarifying",
+  "goal": {
+    "package": null,
+    "version": null,
+    "task": null,
+    "slots": {}
+  },
+  "asked": "package",
+  "step": null
+}

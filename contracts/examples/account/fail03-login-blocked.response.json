@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "LOGIN_BLOCKED",
+    "message": "too many wrong codes"
+  },
+  "traceId": "trace-fake-0003"
+}
