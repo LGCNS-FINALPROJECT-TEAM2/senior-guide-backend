@@ -16,13 +16,18 @@ import com.dotori.guide.session.GuideSession;
 import com.dotori.guide.session.GuideSession.Phase;
 import com.dotori.guide.session.SessionStore;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +35,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
+ * 12/22: C2 history(최근 짚은 칸 3개, {@link PickHistory}) · step(커넥톰 없으면 other)을 채움.
  * 12/18 범위: 커넥톰 · 민감 화면 규칙 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
  */
 @Service
@@ -38,21 +44,28 @@ public class NextFlow {
     private static final Logger log = LoggerFactory.getLogger(NextFlow.class);
     private static final int MAX_CANDIDATES = 150;
     private static final int MAX_INFO = 100;
+    /** AI에 실제로 보낸 후보 번호를 결과에 붙여 두는 칸(서버 안에서만, 폰 · 로그로 안 나감). */
+    static final String SENT_IDX = "_sentIdx";
 
     private final SessionStore store;
     private final InFlightJobs jobs;
     private final AiClient ai;
     private final ConsentReader consent;
+    private final PickHistory history;
+    private final NoConsentStop noConsent;
     private final long retryAfterMs;
     private final double minConfidence;
 
-    NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent,
+    NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
+             NoConsentStop noConsent,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
              @Value("${dotori.ai.min-confidence}") double minConfidence) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
         this.consent = consent;
+        this.history = history;
+        this.noConsent = noConsent;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
     }
@@ -61,10 +74,15 @@ public class NextFlow {
         long t0 = System.nanoTime();
         String newSessionId = null;
         GuideSession s = store.find(req.sessionId(), accountId).filter(x -> !x.isEnded()).orElse(null);
+        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(안내 도중 끈 경우 · WAIT 재조회 포함, 팀장 12/21 · PLT-17)
+        boolean allowed = consent.externalAiAllowed(accountId);
         if (s == null) {
             // 세션이 없어도 요청에 goal이 있으면 404 대신 새 세션으로 이어 감(C1 0.9.0 · SFR-030)
             if (req.goal() == null || req.goal().get("task") == null) {
                 throw new SessionNotFoundException();
+            }
+            if (!allowed) {
+                return stopNoConsent(req, null, t0);
             }
             s = store.create(accountId);
             Map<String, Object> goal = new LinkedHashMap<>();
@@ -76,6 +94,9 @@ public class NextFlow {
             s.setPhase(Phase.GUIDING);
             store.save(s);
             newSessionId = s.getId();
+        } else if (!allowed) {
+            noConsent.end(s);
+            return stopNoConsent(req, null, t0);
         }
         if (s.getGoal() == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
@@ -88,11 +109,16 @@ public class NextFlow {
                 return giveUp(req, newSessionId, t0);
             }
         } else {
+            // 새 화면이면 직전에 짚은 칸을 history에 1건 더함(재전송 · WAIT 재조회 · 되묻기 중은 기록 안 함)
+            List<Map<String, Object>> past = history.onScreen(s.getId(), req.snapshotId(), s.getPhase() == Phase.GUIDING);
             if (candidates.isEmpty()) {
                 return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "누를 곳을 찾지 못했어요", t0);
             }
-            Map<String, Object> input = pickInput(s, req, candidates, consent.externalAiAllowed(accountId));
-            jobs.start(key, s.getId(), h -> ai.pick(input, h), traceId);
+            Map<String, Object> input = pickInput(s, req, candidates, past, true);
+            ArrayNode sent = JsonNodeFactory.instance.arrayNode();
+            candidates.forEach(c -> sent.add((Integer) c.get("idx")));
+            // 처음 보낸 후보를 결과에 붙여 둠: WAIT 뒤 다시 물어도 이 목록으로 검사(우진님 #31 리뷰)
+            jobs.start(key, s.getId(), h -> withSent(ai.pick(input, h), sent), traceId);
         }
 
         InFlightJobs.Outcome out = jobs.await(key);
@@ -104,14 +130,22 @@ public class NextFlow {
             log.info("pick give up session={} code={}", s.getId(), out.error().code());
             return giveUp(req, newSessionId, t0);
         }
-        return map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        NextResponse res = map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        if ("GUIDE".equals(res.status()) && res.target() != null) {
+            history.guided(s.getId(), req.snapshotId(), res.target().text());
+        }
+        return res;
     }
 
-    /** 누를 수 있는 칸만 후보로(C2 candidates). 좌표는 AI 판단용으로만 넘기고 서버는 저장 · 로그 안 함. */
+    /**
+     * 후보 = 누를 수 있는 칸 + 부모 번호(parentIdx)가 있는 글자 칸(C2 candidates).
+     * C1 0.12.0: OCR 글자와 누를 수 없는 A11Y 글자 칸도 parentIdx로 누를 버튼을 가리킬 수 있음. 짚을 때는 부모로 바꿈.
+     * 좌표는 AI 판단용으로만 넘기고 서버는 저장 · 로그 안 함.
+     */
     private static List<Map<String, Object>> candidates(List<Element> elements) {
         List<Map<String, Object>> list = new ArrayList<>();
         for (Element e : elements) {
-            if (!Boolean.TRUE.equals(e.clickable())) {
+            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null) {
                 continue;
             }
             if (list.size() == MAX_CANDIDATES) {
@@ -142,25 +176,62 @@ public class NextFlow {
     }
 
     private static Map<String, Object> pickInput(GuideSession s, NextRequest req, List<Map<String, Object>> candidates,
-                                                 boolean externalAi) {
+                                                 List<Map<String, Object>> past, boolean externalAi) {
         Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
         if (goal.get("package") == null) {
             goal.put("package", req.app().packageName());
         }
         List<String> info = new ArrayList<>();
         for (Element e : req.screen().elements()) {
-            if (!Boolean.TRUE.equals(e.clickable()) && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
+            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
                 info.add(e.text());
             }
         }
         Map<String, Object> in = new HashMap<>();
         in.put("goal", goal);
-        in.put("step", null);
+        in.put("step", step());
         in.put("candidates", candidates);
         in.put("info", info);
-        in.put("history", List.of());
+        in.put("history", past);
         in.put("external_ai", externalAi);
         return in;
+    }
+
+    /**
+     * C2 PickInput.step(search · cart · consent · payment · done · other · null 중 하나).
+     * 커넥톰(MapCatalog)이 아직 없어 늘 other. 커넥톰이 들어오면 그 화면의 단계를 이 목록 안에서 골라 넣음
+     * (화면 key 자체는 이 칸 값이 아님, C2 0.6.5).
+     */
+    static String step() {
+        return "other";
+    }
+
+    private static JsonNode withSent(JsonNode out, ArrayNode sent) {
+        if (out instanceof ObjectNode o) {
+            ObjectNode copy = o.deepCopy();
+            copy.set(SENT_IDX, sent);
+            return copy;
+        }
+        return out;
+    }
+
+    private static Set<Integer> sentIdx(JsonNode out) {
+        Set<Integer> set = new HashSet<>();
+        out.path(SENT_IDX).forEach(n -> set.add(n.asInt()));
+        return set;
+    }
+
+    /**
+     * 고른 칸 → 짚을 칸(C1 0.12.0 parentIdx). OCR 글자는 부모가 있으면 늘 부모,
+     * A11Y는 누를 수 없는 글자 칸일 때만 부모. 부모가 없거나 누를 수 없으면 null(강조 안 함).
+     */
+    static Element targetOf(List<Element> elements, Element picked) {
+        if (picked == null) {
+            return null;
+        }
+        boolean useParent = picked.parentIdx() != null
+                && ("OCR".equals(picked.src()) || !Boolean.TRUE.equals(picked.clickable()));
+        return useParent ? find(elements, picked.parentIdx()) : picked;
     }
 
     private NextResponse map(NextRequest req, String sid, JsonNode out, List<Element> elements, long t0) {
@@ -170,15 +241,22 @@ public class NextFlow {
         String action = out.path("action").asText();
         switch (action) {
             case "TAP" -> {
-                Element picked = find(elements, out.path("pick"));
-                // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
-                if (picked == null || !Boolean.TRUE.equals(picked.clickable())
-                        || Boolean.FALSE.equals(picked.enabled()) || confidence < minConfidence) {
+                // AI에 보낸 후보에 없는 번호는 받지 않음(후보 150개 상한 밖 · WAIT 뒤 화면 다름, 우진님 #31 리뷰)
+                JsonNode pick = out.path("pick");
+                if (!pick.isInt() || !sentIdx(out).contains(pick.asInt())) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
-                int idx = "OCR".equals(picked.src()) && picked.parentIdx() != null ? picked.parentIdx() : picked.idx();
+                Element picked = find(elements, pick);
+                Element target = targetOf(elements, picked);
+                // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
+                if (target == null || !Boolean.TRUE.equals(target.clickable())
+                        || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
+                    return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+                }
+                int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
-                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE", new Target(idx, picked.text()),
+                return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
+                        new Target(idx, picked.text() != null ? picked.text() : target.text()),
                         null, say, "AI", confidence, expect, null, null, null, null, null, timing(t0, aiMs));
             }
             case "SCROLL" -> {
@@ -213,8 +291,15 @@ public class NextFlow {
             case "UNKNOWN" -> {
                 JsonNode b = out.path("blocked");
                 String reason = b.path("reason").asText("");
-                // 결제 실패는 묻지 않는다(12/15 결정). 막힌 이유가 있을 때만 STOP + SCREEN_BLOCKED
-                if (b.isObject() && !reason.isEmpty() && !"payment_failed".equals(reason)
+                // 결제 실패는 C4 payment_failed_response와 같은 ASK(C1 0.11.0 · 우진님 · 준우님 12/18)
+                if ("payment_failed".equals(reason)) {
+                    String q = "결제가 안 됐어요. 다시 해 볼까요?";
+                    return new NextResponse(req.requestId(), req.snapshotId(), sid, "ASK", null, null, q, "AI", null,
+                            null, null, null, new Ask("QUESTION", q, List.of("다시 하기", "그만하기")), null, null,
+                            timing(t0, aiMs));
+                }
+                // 막힌 이유가 있을 때만 STOP + SCREEN_BLOCKED
+                if (b.isObject() && !reason.isEmpty()
                         && b.path("message").isTextual()) {
                     String message = b.path("message").asText();
                     return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, message, "AI",
@@ -231,10 +316,10 @@ public class NextFlow {
     }
 
     private static Element find(List<Element> elements, JsonNode pick) {
-        if (!pick.isInt()) {
-            return null;
-        }
-        int idx = pick.asInt();
+        return pick.isInt() ? find(elements, pick.asInt()) : null;
+    }
+
+    private static Element find(List<Element> elements, int idx) {
         return elements.stream().filter(e -> e.idx() == idx).findFirst().orElse(null);
     }
 
@@ -247,6 +332,11 @@ public class NextFlow {
         return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
                 "화면에서 직접 골라 주세요", "AI", null, null, "AI_RETRY_EXHAUSTED", null, null, null, null,
                 timing(t0, 0));
+    }
+
+    private static NextResponse stopNoConsent(NextRequest req, String sid, long t0) {
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, NoConsentStop.SAY, "RULE",
+                null, null, NoConsentStop.REASON, null, null, null, null, timing(t0, 0));
     }
 
     private static NextResponse rule(NextRequest req, String sid, String status, String reason, String say, long t0) {
