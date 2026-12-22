@@ -64,6 +64,7 @@ public class IntentFlow {
     private final NoConsentStop noConsent;
     private final boolean stopOnTaskChange;
     private final boolean newAsksAppTaskOnly;
+    private final boolean checkChanges;
     /** 세션마다 마지막으로 센 발언(intent 작업 키). 같은 발언을 다시 보내도 되묻기 횟수를 두 번 세지 않음(C4 clarify_limit.counts). */
     private final Map<String, String> countedUtterance = new ConcurrentHashMap<>();
 
@@ -72,7 +73,8 @@ public class IntentFlow {
                @Value("${dotori.guide.clarify-limit:2}") int clarifyLimit, RegisteredApps apps,
                NoConsentStop noConsent,
                @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange,
-               @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly) {
+               @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly,
+               @Value("${dotori.guide.check-changes:true}") boolean checkChanges) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -85,6 +87,7 @@ public class IntentFlow {
         this.noConsent = noConsent;
         this.stopOnTaskChange = stopOnTaskChange;
         this.newAsksAppTaskOnly = newAsksAppTaskOnly;
+        this.checkChanges = checkChanges;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -310,6 +313,16 @@ public class IntentFlow {
                     new Ask("QUESTION", q, null), null, null, q, null);
         }
         String kind = out.path("kind").asText();
+        // 바꾸기 · 더하기면 AI가 적은 changes의 칸과 목표에서 실제로 바뀐 칸이 같아야 함(C2 뜻 검사 S5, 우진님 3.5.2.2 12/22).
+        // 다르면 말하지 않은 값까지 바뀐 것일 수 있어 쓰지 않고 다시 말해 달라고 함
+        if (checkChanges && s.getGoal() != null && ("modify".equals(kind) || "add".equals(kind))) {
+            java.util.Set<String> listed = new java.util.TreeSet<>();
+            out.path("changes").forEach(c -> listed.add(c.path("slot").asText()));
+            java.util.Set<String> actual = changedSlots(Goals.slotsOf(s.getGoal()), Goals.slotsOf(goal));
+            if (!listed.equals(actual)) {
+                throw new InvalidAiOutput("changes " + listed + " != actual " + actual);
+            }
+        }
         boolean sameApp = Goals.packageOf(goal).equals(Goals.packageOf(s.getGoal()));
         // 안내 중 같은 앱에서 바꾸기 · 더하기면 바꾸기 전 목표를 두고 확인만 받음(「네」 뒤 OPEN_APP으로 가지 않음)
         s.setResumeGoal(s.getPhase() == Phase.GUIDING && sameApp && ("modify".equals(kind) || "add".equals(kind))
@@ -357,6 +370,14 @@ public class IntentFlow {
         String q = c.path("question").asText();
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
                 new Ask("QUESTION", q, options), null, Goals.toC1(goal), q, null);
+    }
+
+    /** 두 slots에서 값이 다른 칸(새로 생김 · 없어짐 포함). */
+    static java.util.Set<String> changedSlots(Map<String, Object> before, Map<String, Object> after) {
+        java.util.Set<String> keys = new java.util.TreeSet<>(before.keySet());
+        keys.addAll(after.keySet());
+        keys.removeIf(k -> java.util.Objects.equals(before.get(k), after.get(k)));
+        return keys;
     }
 
     /**

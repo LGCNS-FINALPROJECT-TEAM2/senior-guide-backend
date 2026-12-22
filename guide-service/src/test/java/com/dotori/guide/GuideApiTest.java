@@ -293,6 +293,22 @@ class GuideApiTest {
     }
 
     @Test
+    void modifyWithUnlistedChangeIsRejected() throws Exception {
+        // 「도착지만 부산으로」인데 날짜도 바뀌고 changes엔 도착역만: 쓰지 않고 다시 말해 달라고 함(우진님 3.5.2.2 12/22)
+        String sid = startGuiding();
+        ObjectNode modify = (ObjectNode) c2("ok01-intent-new");
+        modify.put("kind", "modify");
+        ((ObjectNode) modify.path("goal").path("slots")).put("arrival", "부산").put("date", "2026-12-30");
+        modify.putArray("changes").addObject().put("slot", "arrival").put("op", "set").put("value", "부산")
+                .put("before", "대전");
+        modify.put("confirm", "도착역을 부산으로 바꿀까요?");
+        stubAi("/ai/v1/intent", modify, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "도착지만 부산으로 바꿔 줘", "02"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+    }
+
+    @Test
     void changeWhileGuidingKeepsGuidingWithoutReopeningApp() throws Exception {
         String sid = startGuiding();
         ObjectNode modify = (ObjectNode) c2("ok01-intent-new");

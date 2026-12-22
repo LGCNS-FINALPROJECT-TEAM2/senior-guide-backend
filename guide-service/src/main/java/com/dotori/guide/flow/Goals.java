@@ -35,6 +35,12 @@ final class Goals {
                 slots instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
     }
 
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> slotsOf(Map<String, Object> goal) {
+        Object slots = goal == null ? null : goal.get("slots");
+        return slots instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+    }
+
     static String packageOf(Map<String, Object> goal) {
         return goal == null ? null : (String) goal.get("package");
     }
