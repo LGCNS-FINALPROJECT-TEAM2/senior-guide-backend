@@ -332,30 +332,93 @@ class GuideApiTest {
         assertThat(r.has("goal")).isFalse();
     }
 
-    @Test
-    void clarifyOnceThenPickByUser() throws Exception {
-        // 되묻기는 1번(C1 0.13.0 · TBD-14). 고르기 버튼 대답은 AI에 글자로 넘기고, AI가 또 되물으면 직접 고르기
+    /** 앱을 되묻는 AI 답(고를 거리 options 포함). */
+    private ObjectNode appClarifyWithOptions(String... options) throws IOException {
         ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
         clarify.put("status", "clarify");
         ((ObjectNode) clarify.path("goal")).putNull("package");
         ((ObjectNode) clarify.path("goal")).putNull("task");
         clarify.putArray("missing").add("package");
         ObjectNode c = clarify.putObject("clarify").put("about", "package").put("question", "어느 앱에서 할까요?");
-        c.putArray("options").add("코레일톡");
+        var arr = c.putArray("options");
+        for (String o : options) {
+            arr.add(o);
+        }
         clarify.putNull("confirm");
-        stubAi("/ai/v1/intent", clarify, 0);
+        return clarify;
+    }
+
+    @Test
+    void clarifyTwiceThenButtonsThenStop() throws Exception {
+        // 되묻기는 말로 2번(C1 0.17.4 · 회의 2-01). 세 번째로 모호하면 버튼만, 버튼 대답도 모호하면 STOP 세션 끝
+        stubAi("/ai/v1/intent", appClarifyWithOptions("코레일톡"), 0);
         JsonNode first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
         assertThat(first.path("status").asText()).isEqualTo("ASK");
+        assertThat(first.path("reason").isMissingNode() || first.path("reason").isNull()).isTrue();
         String sid = first.path("sessionId").asText();
 
-        ObjectNode button = (ObjectNode) voice(sid, "", "11");
+        JsonNode second = call("/v1/guide/intent", voice(sid, "글쎄요", "11"), ACCOUNT, 200);
+        assertThat(second.path("status").asText()).isEqualTo("ASK");
+        assertThat(second.path("ask").path("text").asText()).isEqualTo("어느 앱에서 할까요?");
+
+        JsonNode third = call("/v1/guide/intent", voice(sid, "모르겠어요", "12"), ACCOUNT, 200);
+        assertThat(third.path("status").asText()).isEqualTo("ASK");
+        assertThat(third.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
+        assertThat(third.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
+
+        ObjectNode button = (ObjectNode) voice(sid, "", "13");
         button.putObject("input").put("type", "BUTTON").put("value", "코레일톡");
-        JsonNode second = call("/v1/guide/intent", button, ACCOUNT, 200);
-        assertThat(second.path("status").asText()).isEqualTo("PICK_BY_USER");
-        assertThat(second.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
+        JsonNode fourth = call("/v1/guide/intent", button, ACCOUNT, 200);
+        assertThat(fourth.path("status").asText()).isEqualTo("STOP");
+        assertThat(fourth.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
         AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
                 .withRequestBody(matchingJsonPath("$.text", equalTo("코레일톡")))
                 .withRequestBody(matchingJsonPath("$.phase", equalTo("clarifying"))));
+        // 세션이 끝나 같은 세션으로 다시 말하면 404
+        call("/v1/guide/intent", voice(sid, "코레일톡", "14"), ACCOUNT, 404);
+    }
+
+    @Test
+    void overLimitWithoutOptionsStops() throws Exception {
+        stubAi("/ai/v1/intent", appClarifyWithOptions(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        call("/v1/guide/intent", voice(sid, "글쎄요", "11"), ACCOUNT, 200);
+        JsonNode third = call("/v1/guide/intent", voice(sid, "모르겠어요", "12"), ACCOUNT, 200);
+        assertThat(third.path("status").asText()).isEqualTo("STOP");
+        assertThat(third.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
+        assertThat(third.path("say").asText()).startsWith("잘 알아듣지 못했어요");
+    }
+
+    @Test
+    void resentUtteranceIsNotCountedTwice() throws Exception {
+        // 같은 발언을 다시 보내도(네트워크 재전송) 되묻기 횟수는 한 번만 셈(C4 clarify_limit.counts)
+        stubAi("/ai/v1/intent", appClarifyWithOptions(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        JsonNode a = call("/v1/guide/intent", voice(sid, "글쎄요", "11"), ACCOUNT, 200);
+        JsonNode again = call("/v1/guide/intent", voice(sid, "글쎄요", "11"), ACCOUNT, 200);
+        assertThat(a.path("status").asText()).isEqualTo("ASK");
+        assertThat(again.path("status").asText()).isEqualTo("ASK");
+        assertThat(again.path("reason").isMissingNode() || again.path("reason").isNull()).isTrue();
+    }
+
+    @Test
+    void newRequestAskingDateGoesToConfirm() throws Exception {
+        // 「부산 가는 기차표 끊어 줘」에 AI가 날짜를 되물어도 전하지 않고 시작 확인으로(C2 0.6.7 S11 · 우진님 #30)
+        ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
+        clarify.put("status", "clarify");
+        ObjectNode slots = ((ObjectNode) clarify.path("goal")).putObject("slots");
+        slots.put("arrival", "부산");
+        clarify.putArray("missing").add("date");
+        clarify.putObject("clarify").put("about", "date").put("question", "며칠에 가세요?");
+        clarify.putNull("confirm");
+        stubAi("/ai/v1/intent", clarify, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(r.path("ask").path("text").asText()).doesNotContain("며칠");
+        assertThat(r.path("goal").path("slots").path("arrival").asText()).isEqualTo("부산");
     }
 
     @Test

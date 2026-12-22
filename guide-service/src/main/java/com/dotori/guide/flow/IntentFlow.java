@@ -46,6 +46,7 @@ public class IntentFlow {
     private static final java.util.Set<String> SPOKEN_NO = java.util.Set.of(
             "아니", "아니요", "아니오", "아뇨", "아니에요", "틀려", "틀려요", "틀렸어요");
 
+    static final String CLARIFY_LIMIT = "CLARIFY_LIMIT";
     private final SessionStore store;
     private final InFlightJobs jobs;
     /**
@@ -62,12 +63,16 @@ public class IntentFlow {
     private final RegisteredApps apps;
     private final NoConsentStop noConsent;
     private final boolean stopOnTaskChange;
+    private final boolean newAsksAppTaskOnly;
+    /** 세션마다 마지막으로 센 발언(intent 작업 키). 같은 발언을 다시 보내도 되묻기 횟수를 두 번 세지 않음(C4 clarify_limit.counts). */
+    private final Map<String, String> countedUtterance = new ConcurrentHashMap<>();
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
-               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps,
+               @Value("${dotori.guide.clarify-limit:2}") int clarifyLimit, RegisteredApps apps,
                NoConsentStop noConsent,
-               @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange) {
+               @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange,
+               @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -79,6 +84,7 @@ public class IntentFlow {
         this.apps = apps;
         this.noConsent = noConsent;
         this.stopOnTaskChange = stopOnTaskChange;
+        this.newAsksAppTaskOnly = newAsksAppTaskOnly;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -323,26 +329,76 @@ public class IntentFlow {
         if (!c.isObject() || !c.path("about").isTextual() || !c.path("question").isTextual()) {
             throw new InvalidAiOutput("clarify needs about, question");
         }
-        int count = s.getClarifyCount() + 1;
-        s.setClarifyCount(count);
-        if (count > clarifyLimit) {
-            store.save(s);
-            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "PICK_BY_USER",
-                    nullIfEmpty(notices), null, null, null, Goals.toC1(s.getGoal()),
-                    "화면에서 직접 골라 주세요", "CLARIFY_LIMIT");
-        }
+        String about = c.path("about").asText();
         Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
-        s.setGoal(goal);
-        s.setPhase(Phase.CLARIFYING);
-        s.setAsked(c.path("about").asText());
-        store.save(s);
+        // 새 요청에서는 앱 · 할 일만 되묻고, 말하지 않은 값(날짜 · 인원 · 출발역)은 화면에서 고름(C2 0.6.7 S11 · 우진님 #30).
+        // AI가 그런 값을 되물어도 어르신께 전하지 않고, 앱 · 할 일이 있으면 바로 시작 확인으로
+        if (newAsksAppTaskOnly && "new".equals(out.path("kind").asText())
+                && !"package".equals(about) && !"task".equals(about)) {
+            return startWithoutAsking(s, req, goal, notices, about);
+        }
+        String key = "intent:" + s.getId() + ":" + req.utteranceId();
+        int count = s.getClarifyCount();
+        if (!key.equals(countedUtterance.put(s.getId(), key))) {
+            count++;
+        }
+        s.setClarifyCount(count);
         List<String> raw = new ArrayList<>();
         c.path("options").forEach(o -> raw.add(o.asText()));
-        List<String> options = "package".equals(c.path("about").asText())
+        List<String> options = "package".equals(about)
                 ? apps.appOptions(raw, installed) : (raw.isEmpty() ? null : raw);
+        if (count > clarifyLimit) {
+            return overLimit(s, req, goal, notices, about, options, count);
+        }
+        s.setGoal(goal);
+        s.setPhase(Phase.CLARIFYING);
+        s.setAsked(about);
+        store.save(s);
         String q = c.path("question").asText();
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
                 new Ask("QUESTION", q, options), null, Goals.toC1(goal), q, null);
+    }
+
+    /**
+     * 되묻기 2번을 넘음(C1 0.17.4 · C4 clarify_limit · 회의 2-01). 이미 알아낸 앱 · 할 일은 그대로 둔다.
+     * 처음 넘을 때 고를 거리가 있으면 버튼만 보여 주고, 없거나 버튼 대답 뒤에도 모호하면 「잘 알아듣지 못했어요」로 세션을 끝낸다.
+     */
+    private IntentResponse overLimit(GuideSession s, IntentRequest req, Map<String, Object> aiGoal,
+                                     List<Notice> notices, String about, List<String> options, int count) {
+        Map<String, Object> keep = s.getGoal() != null ? s.getGoal() : aiGoal;
+        if (count == clarifyLimit + 1 && options != null && !options.isEmpty()) {
+            s.setGoal(keep);
+            s.setPhase(Phase.CLARIFYING);
+            s.setAsked(about);
+            store.save(s);
+            String q = "눌러서 골라 주세요";
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices),
+                    null, new Ask("QUESTION", q, options), null, Goals.toC1(keep), q, CLARIFY_LIMIT);
+        }
+        log.info("clarify limit stop session={} count={}", s.getId(), count);
+        countedUtterance.remove(s.getId());
+        noConsent.end(s, CLARIFY_LIMIT);
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
+                null, null, null, null, "잘 알아듣지 못했어요. 처음부터 다시 말씀해 주세요", CLARIFY_LIMIT);
+    }
+
+    /** 새 요청인데 AI가 앱 · 할 일 밖의 값을 되물음: 묻지 않고 시작 확인으로. 앱 · 할 일이 없으면 AI 답을 쓰지 않음. */
+    private IntentResponse startWithoutAsking(GuideSession s, IntentRequest req, Map<String, Object> goal,
+                                              List<Notice> notices, String about) {
+        if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null) {
+            throw new InvalidAiOutput("new request asks " + about + " without package/task");
+        }
+        log.info("new request asked slot, skipped session={} about={}", s.getId(), about);
+        String confirm = Goals.appName(Goals.packageOf(goal)) + "에서 안내할게요. 말씀 안 하신 건 화면에서 골라 주세요. 맞으세요?";
+        s.setResumeGoal(null);
+        s.setGoal(goal);
+        s.setPhase(Phase.CONFIRMING);
+        s.setAsked(null);
+        s.setClarifyCount(0);
+        countedUtterance.remove(s.getId());
+        store.save(s);
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
+                new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
     }
 
     /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */

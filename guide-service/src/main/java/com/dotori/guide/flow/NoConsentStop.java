@@ -34,9 +34,14 @@ class NoConsentStop {
     }
 
     void end(GuideSession s) {
+        end(s, END_TYPE);
+    }
+
+    /** 서버가 세션을 끝냄: 진행 중 AI 작업 취소 · 짚은 기록 지우기 · end_type 남기기(되묻기 한도 STOP도 같이 씀). */
+    void end(GuideSession s, String endType) {
         jobs.cancelSession(s.getId());
         history.clear(s.getId());
-        s.end(END_TYPE, clock.instant());
+        s.end(endType, clock.instant());
         store.save(s);
     }
 }
