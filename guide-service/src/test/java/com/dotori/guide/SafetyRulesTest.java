@@ -229,6 +229,96 @@ class SafetyRulesTest {
         assertThat(again.has("sessionId")).as("새 세션을 만들지 않음(sessionId는 새로 만들 때만 옴)").isFalse();
     }
 
+    // ---------- 확인 대답 전 동의 다시 읽기 · 처음 요청 실패 뒤 세션 하나(우진님 12/22 #33) ----------
+
+    /** 「맞으세요?」 뒤 동의를 끄고 [네](버튼 · 말) → OPEN_APP이 아니라 STOP + NO_AI_CONSENT, 세션 끝. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BUTTON", "VOICE"})
+    void consentWithdrawnBeforeConfirmStops(String type) throws Exception {
+        String sid = askConfirm();
+        withdraw();
+        JsonNode r = call("/v1/guide/intent", yes(sid, type));
+        assertStopped(r);
+        assertEnded(sid);
+    }
+
+    /** [아니요]도 같은 길: 동의가 꺼졌으면 「어떻게 바꿀까요?」 대신 멈춤. */
+    @Test
+    void consentWithdrawnBeforeConfirmNoStops() throws Exception {
+        String sid = askConfirm();
+        withdraw();
+        ObjectNode no = withSession(read("/contracts/c1/ok03-intent-yes.request.json"), sid);
+        no.put("requestId", "req-no-1");
+        ((ObjectNode) no.path("input")).put("value", "NO");
+        assertStopped(call("/v1/guide/intent", no));
+        assertEnded(sid);
+    }
+
+    /** 「맞으세요?」 뒤 동의를 못 읽고 [네] → 503 + Retry-After, 세션 그대로 · 아직 확인 중 → 다시 [네]면 OPEN_APP. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BUTTON", "VOICE"})
+    void consentReadFailureBeforeConfirmIsServerBusy(String type) throws Exception {
+        String sid = askConfirm();
+        jdbc.execute("ALTER VIEW account.consent_current RENAME TO consent_current_hidden");
+        try {
+            assertServerBusy(raw("/v1/guide/intent", yes(sid, type)));
+        } finally {
+            jdbc.execute("ALTER VIEW account.consent_current_hidden RENAME TO consent_current");
+        }
+        assertThat(jdbc.queryForObject("SELECT end_type FROM guide.guide_session WHERE id = ?", String.class, sid))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT phase FROM guide.guide_session WHERE id = ?", String.class, sid))
+                .isEqualTo("CONFIRMING");
+        JsonNode again = call("/v1/guide/intent", yes(sid, type));
+        assertThat(again.path("status").asText()).isEqualTo("OPEN_APP");
+    }
+
+    /** 처음 intent에서 동의를 못 읽으면 503이고 세션을 만들지 않음 → 같은 requestId로 다시 보내면 세션 하나. */
+    @Test
+    void firstIntentReadFailureMakesNoSession() throws Exception {
+        stubAi("/ai/v1/intent", read("/contracts/c2/ok01-intent-new.response.json"));
+        JsonNode first = read("/contracts/c1/ok02-intent-voice.request.json");
+        jdbc.execute("ALTER VIEW account.consent_current RENAME TO consent_current_hidden");
+        try {
+            assertServerBusy(raw("/v1/guide/intent", first));
+            assertServerBusy(raw("/v1/guide/intent", first));
+        } finally {
+            jdbc.execute("ALTER VIEW account.consent_current_hidden RENAME TO consent_current");
+        }
+        assertThat(sessions()).isZero();
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).isEmpty();
+        JsonNode ok = call("/v1/guide/intent", first);
+        assertThat(ok.path("status").asText()).isEqualTo("ASK");
+        assertThat(sessions()).isEqualTo(1);
+    }
+
+    private String askConfirm() throws Exception {
+        stubAi("/ai/v1/intent", read("/contracts/c2/ok01-intent-new.response.json"));
+        JsonNode r = call("/v1/guide/intent", read("/contracts/c1/ok02-intent-voice.request.json"));
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        return r.path("sessionId").asText();
+    }
+
+    private ObjectNode yes(String sid, String type) throws IOException {
+        ObjectNode y = withSession(read("/contracts/c1/ok03-intent-yes.request.json"), sid);
+        if ("VOICE".equals(type)) {
+            y.putObject("input").put("type", "VOICE").put("text", "네");
+        }
+        return y;
+    }
+
+    private void assertServerBusy(MvcResult res) throws Exception {
+        assertThat(res.getResponse().getStatus()).as(res.getResponse().getContentAsString()).isEqualTo(503);
+        assertThat(res.getResponse().getHeader("Retry-After")).isNotBlank();
+        JsonNode body = mapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(body.path("error").path("code").asText()).isEqualTo("SERVER_BUSY");
+    }
+
+    private Integer sessions() {
+        return jdbc.queryForObject("SELECT count(*) FROM guide.guide_session WHERE account_id = ?", Integer.class,
+                account);
+    }
+
     // ---------- 도움 ----------
 
     private void withdraw() {

@@ -94,7 +94,7 @@ public class IntentFlow {
                 throw new BadRequestException("BUTTON needs value");
             }
             if (s.getPhase() == Phase.CONFIRMING && ("YES".equals(value) || "NO".equals(value))) {
-                return confirmAnswer(s, req, value);
+                return confirmAnswer(accountId, s, req, value);
             }
             // 되묻기의 고르기 버튼은 그 글자를 대답으로 C2에 넘긴다(C1 0.16.2 [안]). C2 options가 글자뿐이라
             // 서버 혼자 목표를 채울 수 없음. 넘기는 것만으로는 되묻기 횟수가 늘지 않고, AI가 또 되물을 때만 늘어난다
@@ -108,7 +108,7 @@ public class IntentFlow {
             // 확인 중 말로 「네」 · 「아니요」만 하면 버튼과 같게(새 요청으로 보내지 않음, 통합 뒤 수정)
             String answer = spokenYesNo(text);
             if (answer != null) {
-                return confirmAnswer(s, req, answer);
+                return confirmAnswer(accountId, s, req, answer);
             }
         }
         return startAi(accountId, traceId, s, req, key, text);
@@ -119,6 +119,9 @@ public class IntentFlow {
             if (req.waiting()) {
                 throw new BadRequestException("WAITING needs sessionId");
             }
+            // 동의를 먼저 읽고 세션을 만든다: 읽기 실패(503)면 세션을 남기지 않아 같은 requestId로 다시 보내도
+            // 세션이 하나만 생김(우진님 12/22 #33). 꺼져 있으면 지금처럼 세션을 만든 뒤 startAi에서 STOP
+            consent.externalAiAllowed(accountId);
             return store.create(accountId);
         }
         return store.find(req.sessionId(), accountId)
@@ -134,7 +137,12 @@ public class IntentFlow {
         return SPOKEN_NO.contains(t) ? "NO" : null;
     }
 
-    private IntentResponse confirmAnswer(GuideSession s, IntentRequest req, String value) {
+    private IntentResponse confirmAnswer(String accountId, GuideSession s, IntentRequest req, String value) {
+        // 확인 질문 뒤에 동의를 껐을 수 있음: AI는 안 부르지만 앱을 열기 전에 다시 읽음(우진님 12/22 #33).
+        // 꺼짐 = STOP NO_AI_CONSENT · 세션 끝, 읽기 실패 = ConsentReader 예외 → 503 SERVER_BUSY · 세션 그대로
+        if (!consent.externalAiAllowed(accountId)) {
+            return stopNoConsent(s, req);
+        }
         Map<String, Object> before = s.getResumeGoal();
         if (before != null) {
             // 안내 중에 바꾼 목표의 확인: 앱을 다시 열지 않고 지금 화면에서 이어 감(통합 뒤 수정)
