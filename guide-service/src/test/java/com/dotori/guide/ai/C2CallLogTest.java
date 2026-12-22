@@ -76,7 +76,7 @@ class C2CallLogTest {
         JsonNode line = onlyLine();
         assertThat(line.path("operation").asText()).isEqualTo("pick");
         assertThat(line.path("trace_id").asText()).isEqualTo("trace-1");
-        assertThat(line.path("job_id").asText()).isEqualTo("job-1");
+        assertThat(line.path("job_id").asText()).isEqualTo(C2CallLog.hashJobId("job-1"));
         assertThat(line.path("attempt").asInt()).isEqualTo(1);
         assertThat(line.path("http_status").asInt()).isEqualTo(200);
         assertThat(line.path("error_code").isNull()).isTrue();
@@ -135,6 +135,91 @@ class C2CallLogTest {
         assertThat(line.path("status").asText()).isEqualTo("out_of_scope");
         assertThat(line.path("out_of_scope_reason").asText()).isEqualTo("unsupported_task");
         assertThat(logs.list.get(0).getFormattedMessage()).doesNotContain("날씨", "어려워요");
+    }
+
+    // ---- 12/22 우진님 #37 리뷰: 실패 응답의 시간 · 토큰, 실제 HTTP 상태, job_id 가림 ----
+
+    static final String ERROR_WITH_META = """
+            {"error":{"code":"%s","message":"x","retryable":true},
+             "meta":{"latency_ms":%d,"llm_latency_ms":%s,"input_tokens":%s,"output_tokens":%s,
+                     "model":"claude-haiku-5-5","prompt_version":"ai04-v0.1"}}
+            """;
+
+    @Test
+    void busy503KeepsMetaTimesAndTokens() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(503)
+                .withHeader("Content-Type", "application/json")
+                .withBody(ERROR_WITH_META.formatted("AI_BUSY", 12, "null", "null", "null"))));
+
+        assertThatThrownBy(() -> client.pick(pickInput(), new AiHeaders("t", "j", 1, 8000)))
+                .isInstanceOf(AiCallException.class);
+
+        JsonNode line = onlyLine();
+        assertThat(line.path("http_status").asInt()).isEqualTo(503);
+        assertThat(line.path("latency_ms").asLong()).isEqualTo(12);
+        assertThat(line.path("llm_latency_ms").isNull()).isTrue();
+        assertThat(line.path("model").asText()).isEqualTo("claude-haiku-5-5");
+        assertThat(line.path("prompt_version").asText()).isEqualTo("ai04-v0.1");
+    }
+
+    @Test
+    void timeout504KeepsMetaTimesAndTokens() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(504)
+                .withHeader("Content-Type", "application/json")
+                .withBody(ERROR_WITH_META.formatted("MODEL_TIMEOUT", 7900, "7800", "2100", "0"))));
+
+        assertThatThrownBy(() -> client.pick(pickInput(), new AiHeaders("t", "j", 2, 8000)))
+                .isInstanceOf(AiCallException.class);
+
+        JsonNode line = onlyLine();
+        assertThat(line.path("http_status").asInt()).isEqualTo(504);
+        assertThat(line.path("error_code").asText()).isEqualTo("MODEL_TIMEOUT");
+        assertThat(line.path("latency_ms").asLong()).isEqualTo(7900);
+        assertThat(line.path("llm_latency_ms").asLong()).isEqualTo(7800);
+        assertThat(line.path("input_tokens").asLong()).isEqualTo(2100);
+        assertThat(line.path("output_tokens").asLong()).isEqualTo(0);
+    }
+
+    @Test
+    void successStatusIsTheRealOne() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(203)
+                .withHeader("Content-Type", "application/json").withBody(PICK_OK)));
+
+        client.pick(pickInput(), new AiHeaders("t", "j", 1, 8000));
+
+        assertThat(onlyLine().path("http_status").asInt()).isEqualTo(203);
+    }
+
+    @Test
+    void unreadableSuccessBodyIsLoggedAsClientError() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json").withBody("not json")));
+
+        assertThatThrownBy(() -> client.pick(pickInput(), new AiHeaders("t", "j", 1, 8000)))
+                .isInstanceOf(AiCallException.class)
+                .extracting(e -> ((AiCallException) e).code()).isEqualTo("CLIENT_ERROR");
+
+        JsonNode line = onlyLine();
+        assertThat(line.path("http_status").asInt()).isEqualTo(200);
+        assertThat(line.path("error_code").asText()).isEqualTo("CLIENT_ERROR");
+        assertThat(line.path("action").isMissingNode()).isTrue();
+    }
+
+    @Test
+    void jobIdIsHashedNotRaw() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json").withBody(PICK_OK)));
+        String raw = "pick:gs_419c0dc7ad162d45434f3a9b:snap_0001";
+
+        client.pick(pickInput(), new AiHeaders("t", raw, 1, 8000));
+        client.pick(pickInput(), new AiHeaders("t", raw, 2, 8000));
+
+        String first = mapper.readTree(logs.list.get(0).getFormattedMessage()).path("job_id").asText();
+        String second = mapper.readTree(logs.list.get(1).getFormattedMessage()).path("job_id").asText();
+        assertThat(first).hasSize(16).matches("[0-9a-f]{16}").isEqualTo(second);
+        assertThat(logs.list.get(0).getFormattedMessage()).doesNotContain("gs_", "snap_", "pick:");
+        // AI 쪽에는 원래 값 그대로 감(다시 하기 묶음 · AI 로그 대조용)
+        assertThat(ai.getAllServeEvents().get(0).getRequest().getHeader("X-Job-Id")).isEqualTo(raw);
     }
 
     @Test
