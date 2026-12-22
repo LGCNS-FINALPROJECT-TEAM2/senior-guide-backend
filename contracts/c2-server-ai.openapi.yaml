@@ -549,9 +549,9 @@ components:
                 dir: { type: string, enum: [NEXT, PREV] }
             - { type: 'null' }
         say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
-        confidence: { type: number, minimum: 0, maximum: 1, description: '(0.6.6 · 12/22 회의) AI 판단 점수. 서버는 0.9 이상 `TAP`만 바로 짚고(C1 `GUIDE`), 0.6 ~ 0.9는 두 곳을 글로만(C1 `PICK_BY_USER` + `AI_UNSURE` + `choices`), 0.6 미만은 직접 고르기(C1 `PICK_BY_USER` + `AI_UNSURE`, C4 `confidence`). 점수 기준은 AI 판단에만 쓰고 지도 · 규칙 답에는 쓰지 않음' }
+        confidence: { type: number, minimum: 0, maximum: 1, description: '(0.6.6 · 12/22 회의) AI 판단 점수. 서버는 0.9 이상 `TAP`만 바로 짚고(C1 `GUIDE`), 0.9 미만은 직접 고르기(C1 `PICK_BY_USER` + `AI_UNSURE`, C4 `confidence`. C1 0.17.3부터 `choices` 없음). 점수 기준은 AI 판단에만 쓰고 지도 · 규칙 답에는 쓰지 않음' }
         expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
-        alt_pick: { type: [integer, 'null'], minimum: 0, description: '(0.4.0 · ADR-08) 확신이 중간일 때 두 번째 후보 idx(pick과 다름). 서버가 C1 choices(PICK_BY_USER + AI_UNSURE)로 바꿈' }
+        alt_pick: { type: [integer, 'null'], minimum: 0, description: '(0.4.0 · ADR-08) 확신이 중간일 때 두 번째 후보 idx(pick과 다름). (C1 0.17.3 · 해원님 12/22) 서버는 앱에 보내지 않고 호출 기록에만 남김(칸은 그대로, AI는 지금처럼 채워도 됨)' }
         ask:
           description: (0.3.0) ASK일 때만 객체 · 그 밖엔 없음. 서버가 C1 `ask`로 바꿈(`question` → `text`)
           oneOf:

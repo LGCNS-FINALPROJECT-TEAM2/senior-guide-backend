@@ -5,17 +5,7 @@
   "reason": "AI_UNSURE",
   "target": null,
   "scroll": null,
-  "choices": [
-    {
-      "idx": 3,
-      "text": "출발"
-    },
-    {
-      "idx": 4,
-      "text": "도착"
-    }
-  ],
-  "say": "'출발'과 '도착' 중 어느 거예요?",
+  "say": "화면에서 직접 골라 주세요",
   "source": "AI",
   "confidence": 0.86,
   "timing": {

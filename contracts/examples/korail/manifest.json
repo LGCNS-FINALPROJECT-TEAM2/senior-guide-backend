@@ -705,7 +705,7 @@
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.17.0 · 12/22 회의) AI 0.86 = 0.9 미만이라 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE, 두 곳은 글로만(choices, 강조 없음)"
+    "note": "(0.17.0 · 12/22 회의) AI 0.86 = 0.9 미만이라 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE, (0.17.3) choices 없이 직접 고르기"
   },
   {
     "file": "bad20-next-guide-below-high.response.json",

@@ -40,6 +40,8 @@ def main(root):
     for f in sorted(root.rglob("*")):
         if not f.is_file() or f.suffix not in SUFFIX or f.name in SKIP:
             continue
+        if f.name.startswith("bad"):  # 틀린 예시는 옛 규칙을 일부러 담아서 안 봄
+            continue
         if any(part in ("node_modules", "__pycache__") for part in f.parts):
             continue
         files += 1

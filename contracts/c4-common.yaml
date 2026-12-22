@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.3.2
+version: 0.3.3
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -72,11 +72,10 @@ retries:
 # 5-0. (0.2.5 · TBD-58 · SFR-034) 확신도 기준. 안내 서버 설정값, AI · 앱도 같은 값을 보게 여기 적음
 confidence:
   high: 0.9     # 이 이상이면 바로 짚기 (강조는 이 값 이상 GUIDE · CONFIRM만, C1 0.17.0 스키마로 검사)
-  mid: 0.6      # 이 이상 high 미만이면 후보 두 곳을 글로만 알리고 고르게(choices, 강조 없음 · SFR-034 12/16). 미만이면 PICK_BY_USER + AI_UNSURE
   owner: 안내 서버
   measure: "V-19 (골든 데이터셋에서 기준별 맞힌 비율)"
   applies_to: [AI]   # (0.3.0 · 12/22 회의) 점수 기준은 AI 판단(C1 source AI)에만. 지도(MAP) · 규칙(RULE)은 점수가 없어 기준을 보지 않음(C1 confidence는 늘 1로 채움, 칸 모양 그대로)
-  below_high: "0.9 미만은 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE (mid 이상이면 choices 두 곳, 강조 없음)"
+  below_high: "0.9 미만은 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE, choices 없음 (0.3.3 · 해원님 12/22: 하나로 못 정하면 모른다고만, 화면 402 12/16. 0.2.5 ~ 0.3.2의 중간 기준 0.6은 없앰)"
 
 # 5-2. 긴 목록 넘기기 (C1 0.8.0, 12/4 카톡 친구 목록 = 보이는 칸만 노드) -----------------
 list_scroll:

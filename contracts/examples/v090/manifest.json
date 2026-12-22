@@ -45,11 +45,12 @@
     "httpStatus": 200
   },
   {
-    "file": "ok05-next-choices.response.json",
+    "file": "bad21-choices-removed.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "(0.9.0) choices 두 곳 — PICK_BY_USER + AI_UNSURE · (0.17.0) 확신도 0.75 = 0.6 ~ 0.9라 PICK_BY_USER + AI_UNSURE + choices(강조 없음). 0.16.3까지 0.55였는데 C4 mid 0.6 밑이라 choices가 오면 안 되는 값이었음",
-    "httpStatus": 200
+    "note": "틀림(0.17.3 · 해원님 12/22): choices는 없앰 — 0.9 미만은 choices 없이 PICK_BY_USER + AI_UNSURE(korail ok35). 0.9.0 ~ 0.17.2엔 맞는 예시였음",
+    "httpStatus": 200,
+    "expect": "schema_fail"
   },
   {
     "file": "bad05-choices-no-consent.response.json",
