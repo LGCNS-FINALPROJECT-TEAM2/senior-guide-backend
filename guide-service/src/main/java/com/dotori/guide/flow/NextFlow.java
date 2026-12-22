@@ -4,7 +4,6 @@ import com.dotori.guide.ai.AiClient;
 import com.dotori.guide.ai.InFlightJobs;
 import com.dotori.guide.api.GuideDtos.Ask;
 import com.dotori.guide.api.GuideDtos.Blocked;
-import com.dotori.guide.api.GuideDtos.Choice;
 import com.dotori.guide.api.GuideDtos.Element;
 import com.dotori.guide.api.GuideDtos.NextRequest;
 import com.dotori.guide.api.GuideDtos.NextResponse;
@@ -56,14 +55,11 @@ public class NextFlow {
     private final NoConsentStop noConsent;
     private final long retryAfterMs;
     private final double minConfidence;
-    /** 이 이상 minConfidence 미만이면 두 곳을 choices로 글로만 알림(C4 confidence.mid, 우진님 12/22). */
-    private final double midConfidence;
 
     NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
              NoConsentStop noConsent,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
-             @Value("${dotori.ai.min-confidence}") double minConfidence,
-             @Value("${dotori.ai.mid-confidence:0.6}") double midConfidence) {
+             @Value("${dotori.ai.min-confidence}") double minConfidence) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -72,7 +68,6 @@ public class NextFlow {
         this.noConsent = noConsent;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
-        this.midConfidence = midConfidence;
     }
 
     public NextResponse handle(String accountId, String traceId, NextRequest req) {
@@ -255,16 +250,8 @@ public class NextFlow {
                 Element target = targetOf(elements, picked);
                 // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
                 if (target == null || !Boolean.TRUE.equals(target.clickable())
-                        || Boolean.FALSE.equals(target.enabled())) {
+                        || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
-                }
-                if (confidence < minConfidence) {
-                    // 0.6 ~ 0.9: 강조하지 않고 그럴듯한 두 곳을 글로만(C1 choices · C4 confidence.mid)
-                    List<Choice> two = confidence >= midConfidence ? choices(out, elements, target) : null;
-                    return two == null ? pickByUser(req, sid, "AI_UNSURE", t0, aiMs)
-                            : new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
-                                    "둘 중 어느 거예요?", "AI", null, null, "AI_UNSURE", null, null, null, null,
-                                    timing(t0, aiMs), two);
                 }
                 int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
@@ -326,23 +313,6 @@ public class NextFlow {
                 return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
             }
         }
-    }
-
-    /**
-     * pick과 alt_pick(C2 0.4.0)이 둘 다 보낸 후보 안의 누를 수 있는 서로 다른 칸이면 두 곳, 아니면 null.
-     * 순서는 AI가 더 그럴듯하다고 본 pick 먼저.
-     */
-    private static List<Choice> choices(JsonNode out, List<Element> elements, Element first) {
-        JsonNode alt = out.path("alt_pick");
-        if (!alt.isInt() || alt.asInt() == out.path("pick").asInt() || !sentIdx(out).contains(alt.asInt())) {
-            return null;
-        }
-        Element second = targetOf(elements, find(elements, alt));
-        if (second == null || second.idx() == first.idx() || !Boolean.TRUE.equals(second.clickable())
-                || Boolean.FALSE.equals(second.enabled())) {
-            return null;
-        }
-        return List.of(new Choice(first.idx(), first.text()), new Choice(second.idx(), second.text()));
     }
 
     private static Element find(List<Element> elements, JsonNode pick) {

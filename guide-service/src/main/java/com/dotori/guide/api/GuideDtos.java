@@ -142,21 +142,7 @@ public final class GuideDtos {
             Ask ask,
             NextApp app,
             Blocked blocked,
-            Timing timing,
-            List<Choice> choices) {
-
-        /** choices 없는 응답(대부분). choices는 PICK_BY_USER + AI_UNSURE일 때만(C1 0.9.0 · ADR-08). */
-        public NextResponse(String requestId, String snapshotId, String sessionId, String status, Target target,
-                            Scroll scroll, String say, String source, Double confidence, String expectNext,
-                            String reason, Long retryAfterMs, Ask ask, NextApp app, Blocked blocked, Timing timing) {
-            this(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence, expectNext,
-                    reason, retryAfterMs, ask, app, blocked, timing, null);
-        }
-    }
-
-    /** 그럴듯한 두 곳 중 하나(강조 없이 글로만 알림, C1 choices). */
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Choice(int idx, String text) {
+            Timing timing) {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

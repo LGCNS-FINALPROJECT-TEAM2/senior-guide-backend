@@ -116,35 +116,16 @@ class SafetyRulesTest {
         assertThat(r.has("target")).isFalse();
     }
 
-    /** 0.6 ~ 0.9이고 AI가 두 번째 후보(alt_pick)를 주면 강조 없이 choices 두 곳(우진님 12/22 재현 시험). */
+    /**
+     * 0.9 미만은 AI가 두 번째 후보(alt_pick)를 줘도 강조 없이 직접 고르기만, choices 없음
+     * (우진님 12/22 재현 0.60 · 0.86 · 0.89, 해원님 12/22: 하나로 못 정하면 모른다고만 · 12/16 화면 402).
+     */
     @ParameterizedTest
     @ValueSource(doubles = {0.60, 0.86, 0.89})
-    void midConfidenceSendsTwoChoicesWithoutHighlight(double confidence) throws Exception {
+    void belowNinetyIsPickByUserWithoutChoices(double confidence) throws Exception {
         String sid = startGuiding();
         ObjectNode t = tap(confidence);
         t.put("alt_pick", 4);
-        stubPick(t);
-        JsonNode r = call("/v1/guide/next", screen(sid));
-        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
-        assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
-        assertThat(r.has("target")).isFalse();
-        assertThat(r.path("choices")).hasSize(2);
-        assertThat(r.path("choices").get(0).path("idx").asInt()).isEqualTo(3);
-        assertThat(r.path("choices").get(0).path("text").asText()).isEqualTo("출발");
-        assertThat(r.path("choices").get(1).path("idx").asInt()).isEqualTo(4);
-        assertThat(r.path("choices").get(1).path("text").asText()).isEqualTo("도착");
-    }
-
-    /** 0.6 미만 · 두 번째 후보가 없거나 쓸 수 없으면(같은 칸 · 누를 수 없는 칸 · 화면에 없는 번호) choices 없음. */
-    @ParameterizedTest
-    @ValueSource(strings = {"0.55:4", "0.86:3", "0.86:0", "0.86:99", "0.86:none"})
-    void noChoicesWhenSecondIsUnusable(String c) throws Exception {
-        String[] p = c.split(":");
-        String sid = startGuiding();
-        ObjectNode t = tap(Double.parseDouble(p[0]));
-        if (!"none".equals(p[1])) {
-            t.put("alt_pick", Integer.parseInt(p[1]));
-        }
         stubPick(t);
         JsonNode r = call("/v1/guide/next", screen(sid));
         assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
