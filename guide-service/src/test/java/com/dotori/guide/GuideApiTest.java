@@ -391,6 +391,28 @@ class GuideApiTest {
         assertThat(r.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
     }
 
+    /** WAIT 뒤 다시 물을 때(설치 앱 목록 없음)도 처음 요청의 설치 앱 목록으로 거름(우진님 12/22 #33). */
+    @Test
+    void waitRecheckKeepsFirstInstalledApps() throws Exception {
+        ObjectNode clarify = appClarify("cancel_order");
+        ((ObjectNode) clarify.path("clarify")).putArray("options").add("코레일톡").add("배달의민족");
+        stubAi("/ai/v1/intent", clarify, 1500);
+        ObjectNode first = (ObjectNode) c1("ok02-intent-voice.request");
+        first.putArray("installedApps").add("com.korail.talk");
+        JsonNode r1 = call("/v1/guide/intent", first, ACCOUNT, 200);
+        assertThat(r1.path("status").asText()).isEqualTo("WAIT");
+
+        ObjectNode again = mapper.createObjectNode();
+        again.put("sessionId", r1.path("sessionId").asText());
+        again.put("requestId", "6f0d2c1e-0001-b");
+        again.put("utteranceId", first.path("utteranceId").asText());
+        again.put("stuck", "WAITING");
+        JsonNode r2 = call("/v1/guide/intent", again, ACCOUNT, 200);
+        assertThat(r2.path("status").asText()).isEqualTo("ASK");
+        assertThat(r2.path("ask").path("options")).hasSize(1);
+        assertThat(r2.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
+    }
+
     /** 앱만 골랐는데 AI가 할 일을 바꾸면(주문 취소 → 재주문) 확인(CONFIRM)으로 가지 않고 다시 물음. */
     @Test
     void taskChangeAfterAppPickDoesNotConfirm() throws Exception {

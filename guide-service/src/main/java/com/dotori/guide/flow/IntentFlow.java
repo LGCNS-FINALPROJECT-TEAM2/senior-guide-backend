@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,6 +48,11 @@ public class IntentFlow {
 
     private final SessionStore store;
     private final InFlightJobs jobs;
+    /**
+     * 처음 요청에 온 설치 앱 목록을 그 AI 작업이 끝날 때까지 기억한다.
+     * WAIT 뒤 다시 물을 때(stuck WAITING)는 목록이 안 와서, 그대로 쓰면 앱 후보를 못 거름(우진님 12/22 #33).
+     */
+    private final Map<String, List<String>> installedByJob = new ConcurrentHashMap<>();
     private final AiClient ai;
     private final ConsentReader consent;
     private final ObjectMapper mapper;
@@ -187,6 +193,10 @@ public class IntentFlow {
         if (installed != null) {
             input.put("installed_apps", installed);
         }
+        installedByJob.keySet().removeIf(k -> !jobs.exists(k));
+        if (req.installedApps() != null) {
+            installedByJob.put(key, new ArrayList<>(req.installedApps()));
+        }
         jobs.start(key, s.getId(), h -> ai.intent(input, h), traceId);
         return finish(s, req, key);
     }
@@ -232,12 +242,14 @@ public class IntentFlow {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "WAIT", null, retryAfterMs,
                     null, null, null, "잠시만요", "AI_TIMEOUT");
         }
+        List<String> remembered = installedByJob.remove(key);
+        List<String> installed = req.installedApps() != null ? req.installedApps() : remembered;
         if (out.error() != null) {
             log.info("intent give up session={} code={}", s.getId(), out.error().code());
             return giveUp(s, req);
         }
         try {
-            return map(s, req, out.result());
+            return map(s, req, out.result(), installed);
         } catch (InvalidAiOutput e) {
             // 서버도 AI 응답을 다시 검사한다. 못 넘으면 세션에 반영하지 않는다(C2)
             log.warn("intent output rejected session={} rule={}", s.getId(), e.getMessage());
@@ -251,12 +263,12 @@ public class IntentFlow {
                 new Ask("QUESTION", q, null), null, null, q, "AI_RETRY_EXHAUSTED");
     }
 
-    private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out) {
+    private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out, List<String> installed) {
         String status = out.path("status").asText();
         List<Notice> notices = notices(out.path("notices"));
         return switch (status) {
             case "ready" -> ready(s, req, out, notices);
-            case "clarify" -> clarify(s, req, out, notices);
+            case "clarify" -> clarify(s, req, out, notices, installed);
             case "out_of_scope" -> outOfScope(s, req, out, notices);
             default -> throw new InvalidAiOutput("unknown status");
         };
@@ -305,7 +317,8 @@ public class IntentFlow {
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
     }
 
-    private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
+    private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices,
+                                   List<String> installed) {
         JsonNode c = out.path("clarify");
         if (!c.isObject() || !c.path("about").isTextual() || !c.path("question").isTextual()) {
             throw new InvalidAiOutput("clarify needs about, question");
@@ -326,7 +339,7 @@ public class IntentFlow {
         List<String> raw = new ArrayList<>();
         c.path("options").forEach(o -> raw.add(o.asText()));
         List<String> options = "package".equals(c.path("about").asText())
-                ? apps.appOptions(raw, req.installedApps()) : (raw.isEmpty() ? null : raw);
+                ? apps.appOptions(raw, installed) : (raw.isEmpty() ? null : raw);
         String q = c.path("question").asText();
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
                 new Ask("QUESTION", q, options), null, Goals.toC1(goal), q, null);
