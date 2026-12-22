@@ -55,14 +55,16 @@ def run(connect):
         require(publish(ops,good,0)==1)
         first=head()
         require(first[0]==1 and first[1]["map_version"]==1 and good["map_version"]==4)
-        require(guide.execute("SELECT support FROM ops.app_category").fetchone()[0]=="SUPPORTED")
+        require(guide.execute("SELECT support,classified_by FROM ops.app_category").fetchone()==("LEARNING","MANUAL"))
+        require(guide.execute("SELECT support FROM ops.app_support").fetchone()[0]=="SUPPORTED")
+        denied(guide,"SELECT ops.publish_korail(NULL,1,NULL)")
         require(not guide.execute("SELECT consent FROM account.consent_current").fetchone()[0])
         for conn,cmd in [(guide,"SELECT * FROM ops.application"),(guide,"DELETE FROM ops.map_release"),(guide,"UPDATE ops.app_category SET reason='test', support='BLOCKED'"),
                          (guide,"SELECT * FROM account.sentinel"),(guide,"CREATE TABLE ops.extra(x int)"),(guide,"UPDATE account.consent_current SET consent=true"),
                          (account,"SELECT * FROM ops.map_release"),(account,"SELECT * FROM guide.sentinel"),
                          (ops,"SELECT * FROM guide.sentinel"),(ops,"SELECT * FROM account.sentinel")]:
             denied(conn,cmd)
-        print("Roles: 3 permitted reads, 10 denials")
+        print("Roles: 4 permitted reads, 11 denials")
         bad=[load_file(f) for f in sorted(examples.glob("bad*.json"))]
         require(len(bad)==10)
         old=dict(good,schema_version="c3/0.3.0")
@@ -94,6 +96,7 @@ def run(connect):
             results=list(pool.map(race,range(2)))
         require(results.count(2)==1 and results.count(None)==1)
         require(publish(ops,None,2,restore=1)==3)
+        require(ops.execute("SELECT array_agg(restored_from ORDER BY map_version),bool_and(released_at=(body->>'published_at')::timestamptz) FROM ops.map_release").fetchone()==([None,None,1],True))
         rev,body=head()
         require(rev==3 and body==dict(first[1],map_version=3,published_at=body["published_at"]))
         ops.execute("UPDATE ops.application SET enabled=false")

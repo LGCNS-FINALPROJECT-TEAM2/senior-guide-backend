@@ -57,13 +57,13 @@ class MapApiTest {
         fixture=(ObjectNode)mapper.readTree(ROOT.resolve("contracts/examples/korail-map/ok01-korail-map.json").toFile());
         db.execute("TRUNCATE ops.application,ops.app_category,ops.map_release");
         db.execute("INSERT INTO ops.application(package,name) VALUES ('com.korail.talk','시험'),('org.empty','빈 지도')");
-        db.execute("INSERT INTO ops.app_category VALUES ('com.korail.talk','TRAVEL_AND_LOCAL','SUPPORTED'),('org.empty','FOOD_AND_DRINK','LEARNING')");
+        db.execute("INSERT INTO ops.app_category(package,category,support) VALUES ('com.korail.talk','TRAVEL_AND_LOCAL','SUPPORTED'),('org.empty','FOOD_AND_DRINK','LEARNING')");
         save(4);
     }
 
     void save(int number) {
         fixture.put("map_version",number);
-        db.update("INSERT INTO ops.map_release VALUES('com.korail.talk',?,?::jsonb,now())",number,fixture.toString());
+        db.update("INSERT INTO ops.map_release(package,map_version,body,released_at) VALUES('com.korail.talk',?,?::jsonb,now())",number,fixture.toString());
     }
 
     MockHttpServletResponse request(String path,String token,String tag,int code) throws Exception {
@@ -103,8 +103,36 @@ class MapApiTest {
         request(URL+"?appVersion=7.1.5",jwt,tag,200);
         save(5);
         assertThat(request(path,jwt,tag,200).getHeader("ETag")).contains("-v5-");
-        db.update("UPDATE ops.app_category SET support='LEARNING'");
+        db.update("UPDATE ops.application SET enabled=false");
         request(path,jwt,"*",404);
+    }
+
+    @Test void deriveSupportFromPublishedRevision() throws Exception {
+        db.update("UPDATE ops.app_category SET support='LEARNING'");
+        assertThat(db.queryForObject("SELECT support FROM ops.app_support WHERE package='com.korail.talk'",String.class)).isEqualTo("SUPPORTED");
+        request(URL,jwt,null,200);
+        var apps=mapper.readTree(request("/v1/maps",jwt,null,200).getContentAsByteArray()).path("apps");
+        assertThat(apps.get(0).path("map_version").asInt()).isEqualTo(4);
+    }
+
+    @Test void unpublishedAppHasNullRange() throws Exception {
+        var row=mapper.readTree(request("/v1/maps",jwt,null,200).getContentAsByteArray()).path("apps").get(1);
+        assertThat(row.path("app_version_range").isNull()).isTrue();
+        assertThat(row.path("map_version").isNull()).isTrue();
+        assertThat(row.path("name").asText()).isEqualTo("빈 지도");
+    }
+
+    @Test void compareNumericPrefixButTagOriginalVersion() throws Exception {
+        var tag=request(URL+"?appVersion=7.1.4-beta",jwt,null,200).getHeader("ETag");
+        assertThat(tag).endsWith("7.1.4-beta"+(char)34);
+        request(URL+"?appVersion=7.1.4",jwt,tag,200);
+        request(URL+"?appVersion=7..1",jwt,null,404);
+        request(URL+"?appVersion=6.1-beta",jwt,null,404);
+    }
+
+    @Test void enforcePackageLength() throws Exception {
+        request("/v1/maps/"+"a".repeat(200),jwt,null,404);
+        request("/v1/maps/"+"a".repeat(201),jwt,null,400);
     }
 
     @Test void authenticationBeforeCache() throws Exception {
@@ -163,8 +191,6 @@ class MapApiTest {
     }
 
     @Test void blockedAppHiddenFromBothReads() throws Exception {
-        // Older A2 fixtures do not have the reason column.
-        db.execute("ALTER TABLE ops.app_category ADD COLUMN IF NOT EXISTS reason varchar(200)");
         db.update("UPDATE ops.app_category SET support='BLOCKED',reason='test' WHERE package='com.korail.talk'");
         request(URL,jwt,"*",404);
         var apps=mapper.readTree(request("/v1/maps",jwt,null,200).getContentAsByteArray()).path("apps");
@@ -178,6 +204,17 @@ class MapApiTest {
         var apps=mapper.readTree(request("/v1/maps",jwt,null,200).getContentAsByteArray()).path("apps");
         assertThat(apps.size()).isEqualTo(1);
         assertThat(apps.get(0).path("package").asText()).isEqualTo("org.empty");
+    }
+
+    @Test void dbFailureRetainsTraceAndRetry() throws Exception {
+        db.execute("ALTER TABLE ops.map_release RENAME TO unavailable");
+        try {
+            var failure=request(URL,jwt,null,503);
+            assertThat(failure.getHeader("Retry-After")).isEqualTo("10");
+            assertThat(mapper.readTree(failure.getContentAsByteArray()).path("error").path("code").asText()).isEqualTo("SERVER_BUSY");
+        } finally {
+            db.execute("ALTER TABLE ops.unavailable RENAME TO map_release");
+        }
     }
 
     @Test void encodedTags() {

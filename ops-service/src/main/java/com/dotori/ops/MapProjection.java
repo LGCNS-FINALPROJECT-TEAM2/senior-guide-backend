@@ -9,13 +9,17 @@ import java.util.*;
 final class MapProjection {
     private MapProjection() {}
 
+    private static final java.util.regex.Pattern VERSION = java.util.regex.Pattern.compile(
+            "([0-9]{1,9}(?:\\.[0-9]{1,9}){0,7})(?:[^0-9.\\p{Cntrl}]\\P{Cntrl}*)?");
+
     static boolean versionName(String raw) {
-        return raw != null && raw.matches("[0-9]{1,9}(?:\\.[0-9]{1,9}){0,7}");
+        return raw != null && VERSION.matcher(raw).matches();
     }
 
     private static int[] version(String raw) {
-        if (!versionName(raw)) throw new IllegalArgumentException("non-numeric bounds");
-        return Arrays.copyOf(Arrays.stream(raw.split("\\.")).mapToInt(Integer::parseInt).toArray(), 8);
+        var match=VERSION.matcher(raw);
+        if (!match.matches()) throw new IllegalArgumentException("non-numeric bounds");
+        return Arrays.copyOf(Arrays.stream(match.group(1).split("\\.")).mapToInt(Integer::parseInt).toArray(), 8);
     }
 
     private static boolean fits(JsonNode range, int[] current) {

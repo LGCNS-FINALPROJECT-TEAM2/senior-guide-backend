@@ -85,8 +85,9 @@ def run(ssh, signer, password):
                 return data,res.getheader("ETag")
             finally:
                 client.close()
-        with psycopg.connect(host="127.0.0.1",port=db,user="dotori_ops",dbname="dotori",
+        with psycopg.connect(host="127.0.0.1",port=db,user="dotori_c3_publisher",dbname="dotori",
                              password=password,connect_timeout=4,autocommit=True) as conn:
+            require(conn.execute("SELECT NOT has_table_privilege(current_user, 'ops.map_release', 'INSERT,UPDATE,DELETE')").fetchone()[0], "unexpected direct DML")
             base="/v1/maps"
             url=base+"/com.korail.talk?appVersion=7.1.5"
             require(get(base,200)[0]=={"apps":[]}, "not a fresh smoke DB")

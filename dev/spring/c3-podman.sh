@@ -52,8 +52,12 @@ case "$op" in
         podman secret rm "$name-admin" "$name-reader" >/dev/null
         echo "Removed disposable C3 smoke instance."
         exit;;
-    stop) owned "$api"; owned "$db"; podman stop "$api" && podman stop "$db"; exit;;
-    start) owned "$api"; owned "$db"; podman start "$db"
+    stop) owned "$api"; owned "$db"
+        if [ "$mode" = stage ]; then touch .stage-maintenance; fi
+        podman stop "$api" && podman stop "$db"; exit;;
+    start) owned "$api"; owned "$db"
+        if [ "$mode" = stage ] && [ -e .stage-maintenance ]; then unlink .stage-maintenance; fi
+        podman start "$db"
         for i in {1..45}; do
             if podman exec "$db" pg_isready -h 127.0.0.1 -U postgres -d dotori >/dev/null; then break; fi
             sleep 1
@@ -93,10 +97,14 @@ case "$op" in
         # Never put passwords on argv or in the repository.
         {
             printf '%s\n' 'CREATE ROLE dotori_guide NOLOGIN;' 'CREATE ROLE dotori_ops NOLOGIN;'
-            if [ "$mode" = smoke ]; then printf "ALTER ROLE dotori_ops LOGIN PASSWORD '%s';\n" "$publisher"; fi
+            echo 'CREATE ROLE dotori_c3_publisher NOLOGIN;'
+            if [ "$mode" = smoke ]; then printf "ALTER ROLE dotori_c3_publisher LOGIN PASSWORD '%s';\n" "$publisher"; fi
             printf "CREATE ROLE dotori_ops_reader LOGIN PASSWORD '%s';\n" "$reader"
             printf '%s\n' 'REVOKE CREATE ON SCHEMA public FROM PUBLIC;' 'CREATE SCHEMA ops AUTHORIZATION dotori_ops;' 'SET ROLE dotori_ops;'
             cat c3-ops.sql
+            echo 'GRANT USAGE ON SCHEMA ops TO dotori_c3_publisher;'
+            echo 'GRANT SELECT ON ops.map_release TO dotori_c3_publisher;'
+            echo 'GRANT EXECUTE ON FUNCTION ops.publish_korail(jsonb,integer,integer) TO dotori_c3_publisher;'
             printf '%s\n' 'GRANT USAGE ON SCHEMA ops TO dotori_ops_reader;' 'GRANT SELECT ON ops.application,ops.app_category,ops.map_release TO dotori_ops_reader;'
         } | psql_local
         unset reader publisher

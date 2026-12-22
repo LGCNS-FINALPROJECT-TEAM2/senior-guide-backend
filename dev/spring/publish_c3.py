@@ -3,8 +3,6 @@ Default is offline validation. Never log raw input, database credentials or SQL 
 """
 import argparse
 from collections import defaultdict, deque
-from datetime import datetime, timezone
-import copy
 import json
 from pathlib import Path
 import re
@@ -16,6 +14,7 @@ sys.path.insert(0, str(ROOT / "contracts" / "tools"))
 from check_map import semantics
 
 SCHEMA = json.loads((ROOT / "contracts"/"c3-connectome.schema.json").read_text(encoding="utf8"))
+SCHEMA["$defs"]["ScreenKey"]["maxLength"] = 64  # C3 0.6.4+ until #30 lands
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
 PKG = "com.korail.talk"
 
@@ -51,9 +50,10 @@ def validate(doc, app_version="7.1.5"):
     if len(doc["features"]) != len({f["key"] for f in doc["features"]}):
         raise Hold("DUPLICATE_FEATURE")
     def version(text):
-        if not re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,7}",text):
+        match=re.fullmatch(r"([0-9]{1,9}(?:\.[0-9]{1,9}){0,7})(?:[^0-9.\x00-\x1f\x7f-\x9f][^\x00-\x1f\x7f-\x9f]*)?",text)
+        if not match or len(text)>120:
             raise Hold("UNSUPPORTED_VERSION")
-        parts=tuple(int(p) for p in text.split("."))
+        parts=tuple(int(p) for p in match[1].split("."))
         return parts+(0,)*(8-len(parts))
     for bounds in [doc["app_version_range"]]+[x["valid"] for x in doc["screens"]+doc["edges"] if "valid" in x]:
         lo=version(bounds["from"])
@@ -70,7 +70,7 @@ def validate(doc, app_version="7.1.5"):
     screens = {x["key"]:x["risk"] for x in doc["screens"] if "valid" not in x or fits(x["valid"])}
     for feature in doc["features"]:
         route = feature["route"]
-        if (not set(route).issubset(screens) or feature["done"]["screen"] != route[-1]
+        if (feature["done"].get("after",route[-1]) not in screens or not set(route).issubset(screens) or feature["done"]["screen"] != route[-1]
                 or (feature["key"] == "book_ticket" and len(route) < 2)):
             raise Hold("INCOMPLETE_ROUTE")
         links = defaultdict(set)
@@ -95,35 +95,19 @@ def publish(conn, source, expected, restore=None, *, app_version="7.1.5"):
     with conn.transaction():
         conn.execute("SET LOCAL lock_timeout = '3s'")
         conn.execute("SET LOCAL statement_timeout = '8s'")
-        if conn.execute("SELECT current_user").fetchone()[0]!="dotori_ops":
-            raise Hold("OPS_ROLE_REQUIRED")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",(PKG,))
-        current=conn.execute("SELECT COALESCE(max(map_version),0) FROM ops.map_release WHERE package=%s",(PKG,)).fetchone()[0]
-        if expected != current:
-            raise Hold("STALE_HEAD")
         if restore is not None:
             old=conn.execute("SELECT body FROM ops.map_release WHERE package=%s AND map_version=%s",(PKG,restore)).fetchone()
-            if not old or restore>=current:
+            if not old:
                 raise Hold("RESTORE_SOURCE")
             source=old[0]
         validate(source, app_version)
-        new=copy.deepcopy(source)
-        new.update(map_version=current+1,published_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-        validate(new, app_version)
-        conn.execute("INSERT INTO ops.application (package,name) VALUES (%s,%s) ON CONFLICT DO NOTHING",(PKG,"코레일톡"))
-        if not conn.execute("SELECT enabled FROM ops.application WHERE package=%s FOR UPDATE",(PKG,)).fetchone()[0]:
-            raise Hold("APP_DISABLED")
-        st=conn.execute("""INSERT INTO ops.app_category AS c(package,category,support) VALUES(%s,%s,'SUPPORTED')
-                         ON CONFLICT(package) DO UPDATE SET support='SUPPORTED',category=excluded.category
-                         WHERE c.support IN ('SUPPORTED','LEARNING') AND (c.category IS NULL OR c.category=excluded.category)
-                         RETURNING support""",(PKG,new["category"])).fetchone()
-        if st is None:
-            raise Hold("SUPPORT_POLICY")
-        conn.execute("INSERT INTO ops.map_release(package,map_version,body) VALUES (%s,%s,%s)",(PKG,current+1,Jsonb(new)))
-        saved=conn.execute("SELECT body FROM ops.map_release WHERE package=%s AND map_version=%s",(PKG,current+1)).fetchone()
-        if not saved or saved[0]!=new:
-            raise Hold("READ_BACK")
-        return current+1
+        try:
+            return conn.execute("SELECT ops.publish_korail(%s,%s,%s)",(Jsonb(source),expected,restore)).fetchone()[0]
+        except Exception as ex:
+            reason=getattr(getattr(ex,"diag",None),"message_primary",None)
+            if reason in {"STALE_HEAD","RESTORE_SOURCE","SUPPORT_POLICY","APP_DISABLED","READ_BACK","WRONG_TARGET"}:
+                raise Hold(reason) from None
+            raise
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
