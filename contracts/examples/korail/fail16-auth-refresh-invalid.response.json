@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "REFRESH_INVALID",
+    "message": "refresh token already used"
+  },
+  "traceId": "tr_7d22"
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "file": "ok01-supported.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 지도 있음"
+  },
+  {
+    "file": "ok02-learning.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.5.0) 지도 없는 앱(처음 만난 앱 포함) — 「배우는 중」"
+  },
+  {
+    "file": "ok03-blocked.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.5.0) 운영이 잠시 막은 앱 — 이유를 꼭 읽어 줌(PLT-82)"
+  },
+  {
+    "file": "ok04-excluded.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.3.0) 영구 제외"
+  },
+  {
+    "file": "bad01-blocked-no-reason.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "(0.5.0) BLOCKED인데 reason 없음 → 틀림"
+  },
+  {
+    "file": "bad02-old-category.response.json",
+    "operationId": "getAppSupport",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "옛 카테고리 이름 → 틀림(0.3.0)"
+  }
+]

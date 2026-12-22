@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: guide-service
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        default_schema: guide
+  flyway:
+    default-schema: guide
+    schemas: guide
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+dotori:
+  auth:
+    # 계정 서비스의 공개키(X.509 SubjectPublicKeyInfo를 base64로). 개발은 ./gradlew :guide-service:devToken 결과
+    jwt-public-key: ${GUIDE_JWT_PUBLIC_KEY:}
+  ai:
+    intent-base-url: ${AI_INTENT_BASE_URL:}
+    pick-base-url: ${AI_PICK_BASE_URL:}
+    # 폰에 WAIT를 주는 시점(C1 AI_TIMEOUT). 서버의 AI 호출은 끊지 않음
+    wait-budget: 8s
+    # 판단 작업 하나의 전체 마감(C2). 넘으면 작업을 닫고 포기 응답
+    job-deadline: 15s
+    # WAIT 뒤 폰이 다시 묻기까지 (C1 처음 값)
+    retry-after: 3s
+    # 이 값보다 확신이 낮으면 강조하지 않음 (C4 확신도 낮음 기준 [안])
+    min-confidence: 0.6
+  consent:
+    # account.consent_current 의 외부 AI 전송 동의 kind 이름
+    ai-kind: AI_OVERSEAS_TRANSFER

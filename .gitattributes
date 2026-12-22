@@ -1,0 +1,4 @@
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+dev/spring/init-postgres.sh text eol=lf
+dev/spring/seed-dev-consent.sh text eol=lf

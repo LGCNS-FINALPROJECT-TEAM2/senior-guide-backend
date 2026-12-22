@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "PHONE_TAKEN",
+    "message": "phone already registered"
+  },
+  "traceId": "trace-fake-0002"
+}
