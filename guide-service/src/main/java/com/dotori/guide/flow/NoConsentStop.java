@@ -1,0 +1,42 @@
+package com.dotori.guide.flow;
+
+import com.dotori.guide.ai.InFlightJobs;
+import com.dotori.guide.session.GuideSession;
+import com.dotori.guide.session.SessionStore;
+import java.time.Clock;
+import org.springframework.stereotype.Component;
+
+/**
+ * 외부 AI 전송 동의가 꺼져 있으면(동의 끔 · 읽기 실패 둘 다) AI를 부르지 않고 안내를 멈춘다(팀장 12/21 결정 · PLT-17).
+ * 응답은 C1 STOP + reason NO_AI_CONSENT, 세션은 끝냄. 읽기 실패를 철회로 저장하지는 않는다(동의 표는 건드리지 않음).
+ */
+@Component
+class NoConsentStop {
+
+    static final String REASON = "NO_AI_CONSENT";
+    static final String SAY = "AI 사용 동의가 꺼져 있어서 안내를 멈출게요. 설정에서 다시 켜실 수 있어요";
+    /**
+     * guide_session.end_type에 남기는 서버 기록 전용 값(12/22 결정). 앱이 보내는 C1 endType 목록 · 입력 검사에는 없음.
+     * end_type 칸에 CHECK 제약이 없어(V1 · V2) 마이그레이션은 필요 없음.
+     */
+    static final String END_TYPE = "NO_AI_CONSENT";
+
+    private final SessionStore store;
+    private final InFlightJobs jobs;
+    private final PickHistory history;
+    private final Clock clock;
+
+    NoConsentStop(SessionStore store, InFlightJobs jobs, PickHistory history, Clock clock) {
+        this.store = store;
+        this.jobs = jobs;
+        this.history = history;
+        this.clock = clock;
+    }
+
+    void end(GuideSession s) {
+        jobs.cancelSession(s.getId());
+        history.clear(s.getId());
+        s.end(END_TYPE, clock.instant());
+        store.save(s);
+    }
+}
