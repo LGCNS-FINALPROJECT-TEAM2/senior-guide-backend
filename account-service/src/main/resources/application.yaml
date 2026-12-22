@@ -8,6 +8,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: none
+    properties:
+      hibernate:
+        default_schema: account
+  flyway:
+    default-schema: account
+    schemas: account
 
 management:
   endpoints:
@@ -18,3 +24,20 @@ management:
     health:
       probes:
         enabled: true
+
+dotori:
+  phone:
+    # 숫자는 C4 phone_code 그대로(한도 2개는 [안]). 바꾸면 C4도 같이
+    code-ttl: 10m              # expires_ms 600000
+    max-wrong: 5               # max_wrong
+    block: 10m                 # block_ms 600000
+    resend-interval: 60s       # resend_interval_ms 60000 [안]
+    daily-per-phone: 5         # daily_per_phone [안]
+    verify-token-ttl: 5m       # verify_token_ttl_ms 300000
+    day-zone: Asia/Seoul       # 「하루 5통」의 하루
+    # 번호 · 인증번호 · 표를 해시할 비밀 열쇠(32자 이상). 없으면 서버가 안 뜸. 잃으면 저장된 번호를 다시 못 찾음
+    hmac-key: ${ACCOUNT_PHONE_HMAC_KEY:}
+    # 개발 · 시험에서만 쓰는 고정 인증번호(6자리). dev · local · test 프로필이 아니면 켜져 있을 때 서버가 안 뜸
+    dev-fixed-code: ${ACCOUNT_DEV_FIXED_CODE:}
+    # 문자 끝줄 앱 해시 11자(C4 app_hash, 석주님 몫 · 미정). 비면 끝줄 없이 보냄
+    app-hash: ${ACCOUNT_SMS_APP_HASH:}

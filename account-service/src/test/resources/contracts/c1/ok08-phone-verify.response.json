@@ -1,0 +1,5 @@
+{
+  "phoneVerifyToken": "fake-phone-verify-token",
+  "registered": false,
+  "expiresIn": 300
+}
