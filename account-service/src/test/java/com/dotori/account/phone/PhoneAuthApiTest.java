@@ -366,8 +366,18 @@ class PhoneAuthApiTest {
         assertThatThrownBy(() -> DevFixedCode.resolve("000000", env("prod"))).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> DevFixedCode.resolve("000000", env())).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> DevFixedCode.resolve("12345", env("dev"))).isInstanceOf(IllegalStateException.class);
+        assertThat(DevFixedCode.resolve("000000", env("dev", "local"))).isEqualTo("000000");
         // 열쇠가 짧으면 시작 거부
         assertThatThrownBy(() -> new PhoneHasher(props("short", "")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void t09c_fixedCodeRefusedWhenProdMixedWithDev() {
+        // 운영과 개발 프로필이 함께 켜지면 순서와 상관없이 시작 거부(우진님 #32 리뷰)
+        assertThatThrownBy(() -> DevFixedCode.resolve("000000", env("prod", "dev")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> DevFixedCode.resolve("000000", env("dev", "prod")))
                 .isInstanceOf(IllegalStateException.class);
     }
 
