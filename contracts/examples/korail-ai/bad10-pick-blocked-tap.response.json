@@ -3,7 +3,7 @@
   "pick": 4,
   "scroll": null,
   "say": "이 열차를 누르세요",
-  "confidence": 0.8,
+  "confidence": 0.9,
   "expect_next": null,
   "blocked": {
     "reason": "sold_out",

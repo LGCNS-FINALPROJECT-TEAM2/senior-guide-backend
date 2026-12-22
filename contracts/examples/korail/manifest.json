@@ -523,14 +523,14 @@
     "file": "ok26-intent-no-ai-consent.request.json",
     "operationId": "guideIntent",
     "kind": "request",
-    "note": "(0.8.0 → 0.9.0) AI 국외 전송 동의를 안 한 분의 첫 말"
+    "note": "(0.8.0 → 0.17.0) AI 국외 전송 동의를 끈 분의 첫 말"
   },
   {
     "file": "ok26-intent-no-ai-consent.response.json",
     "operationId": "guideIntent",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.9.0 뜻 변경) 외부 AI 동의 없음 — STOP 대신 국내 결정 모델로 해석, 못 알아들어 ASK + NO_AI_CONSENT"
+    "note": "(0.17.0 뜻 변경 · 팀장 12/21) 외부 AI 동의가 꺼짐 — STOP + NO_AI_CONSENT, 세션 끝, C2 안 부름. 0.9.0 ~ 0.16.3은 국내 결정 모델로 ASK였음"
   },
   {
     "file": "ok27-next-blocked.response.json",
@@ -693,5 +693,26 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "틀림: screenKey 소문자(C3 ScreenKey 모양 아님, 우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "ok35-next-ai-unsure.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.17.0) ok04와 같은 첫 화면, AI 점수가 0.86으로 나온 경우"
+  },
+  {
+    "file": "ok35-next-ai-unsure.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.0 · 12/22 회의) AI 0.86 = 0.9 미만이라 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE, 두 곳은 글로만(choices, 강조 없음)"
+  },
+  {
+    "file": "bad20-next-guide-below-high.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.0): AI 0.86인데 GUIDE로 강조 — 0.9 미만은 PICK_BY_USER + AI_UNSURE(ok35)"
   }
 ]

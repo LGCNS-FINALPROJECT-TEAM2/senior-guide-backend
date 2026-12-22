@@ -1,5 +1,5 @@
 # C4 공통 계약: 상태 · 오류 코드 · 시간 한도 · 민감 화면
-# 판: 0.2.11 (2026-12-19 되묻기 상한 clarify_limit 추가 · 0.2.8 ~ 0.2.10은 CHANGELOG · 0.2.7은 2026-12-17, 김우석 · 석주님 #10 의견 2개: 애매한 입력 칸 · 앱 다시 켜짐, 0.2.6은 12/16 밤 민감 화면은 기다림(12/15 팀 결정) · 이름은 송금도 안 보냄(폰 대조), 0.2.5는 같은 날 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
+# 판: 0.3.0 (2026-12-22 외부 AI 동의 없으면 STOP · 확신도 기준은 AI 판단만. 0.2.11은 2026-12-19 되묻기 상한 clarify_limit 추가 · 0.2.8 ~ 0.2.10은 CHANGELOG · 0.2.7은 2026-12-17, 김우석 · 석주님 #10 의견 2개: 애매한 입력 칸 · 앱 다시 켜짐, 0.2.6은 12/16 밤 민감 화면은 기다림(12/15 팀 결정) · 이름은 송금도 안 보냄(폰 대조), 0.2.5는 같은 날 휴대폰 문자 인증 · 기능 명세 대조, 0.2.4는 같은 날 토큰 갱신 기다림 5초, 0.2.3은 같은 날 C2 호출 기록 규칙, 0.2.2는 12/10 · 0.2.1은 12/9 · 0.2.0은 12/7 · 0.1.0은 12/3) · 승인: 송석주(앱) · 박준우(AI) · 김우진(인프라)
 #
 # 이 파일이 원본인 것: 아래 값 목록과 「C2 오류 → C1 응답」 짝.
 # C1(c1-app-server) · C2(c2-server-ai)는 같은 값을 자기 파일에도 적어 두고,
@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.2.11
+version: 0.3.0
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -71,10 +71,12 @@ retries:
 
 # 5-0. (0.2.5 · TBD-58 · SFR-034) 확신도 기준. 안내 서버 설정값, AI · 앱도 같은 값을 보게 여기 적음
 confidence:
-  high: 0.9     # 이 이상이면 바로 짚기
+  high: 0.9     # 이 이상이면 바로 짚기 (강조는 이 값 이상 GUIDE · CONFIRM만, C1 0.17.0 스키마로 검사)
   mid: 0.6      # 이 이상 high 미만이면 후보 두 곳을 글로만 알리고 고르게(choices, 강조 없음 · SFR-034 12/16). 미만이면 PICK_BY_USER + AI_UNSURE
   owner: 안내 서버
   measure: "V-19 (골든 데이터셋에서 기준별 맞힌 비율)"
+  applies_to: [AI]   # (0.3.0 · 12/22 회의) 점수 기준은 AI 판단(C1 source AI)에만. 지도(MAP) · 규칙(RULE)은 점수가 없어 기준을 보지 않음(C1 confidence는 늘 1로 채움, 칸 모양 그대로)
+  below_high: "0.9 미만은 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE (mid 이상이면 choices 두 곳, 강조 없음)"
 
 # 5-2. 긴 목록 넘기기 (C1 0.8.0, 12/4 카톡 친구 목록 = 보이는 칸만 노드) -----------------
 list_scroll:
@@ -121,14 +123,17 @@ app_ai_limit:
   over: { http: 200, c1_status: PICK_BY_USER, c1_reason: APP_AI_LIMIT }
   why_separate: "계정 한도(AI_LIMIT)는 「오늘 많이 쓰셨어요」, 앱 한도는 「오늘은 이 앱 안내가 많이 몰렸어요」로 문구 · 운영 경보가 다름"
 
-# 5-3. (0.2.0 · ADR-15) 외부 AI 전송 동의가 없을 때 — STOP 안 함, 외부 AI 없이 이어 감
+# 5-3. (0.3.0 · 팀장 12/21 결정 · 12/22 회의, 0.2.0 「STOP 안 함, 외부 AI 없이 이어 감」을 바꿈)
+# 외부 AI 전송 동의(AI_OVERSEAS_TRANSFER)는 가입 때 필수. 끄면 안내하지 않음
 no_ai_consent_response:
-  - { when: "지도에 있는 화면",                  c1_status: GUIDE, c1_reason: null, source: MAP }
-  - { when: "국내 분류 모델로 고름",              c1_status: GUIDE, c1_reason: NO_AI_CONSENT, source: AI }
-  - { when: "분류 모델이 두 곳으로 좁힘",          c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT, choices: 2 }
-  - { when: "분류 모델도 못 고름",                c1_status: PICK_BY_USER, c1_reason: NO_AI_CONSENT }
-  - { when: "말(intent)을 못 알아들음",           c1_status: ASK, c1_reason: NO_AI_CONSENT }
-  # C2: 서버가 external_ai: false로 보냄. NEED_IMAGE는 주지 않음(사진은 외부 AI로만 감). ⚠ 분류 모델이 intent를 못 풀 때 C2 응답 모양은 AI 파트 확인 필요
+  check: "안내 서버가 intent · next마다 C2를 부르기 전에 DB 최신 동의(account.consent_current)를 봄. 출입증 안의 값은 안 믿음. 지도(MAP) · 규칙(RULE) 화면이어도 같음"
+  cases:
+    - { when: "동의가 꺼져 있음(설정에서 끔 · 한 번도 안 고름)", c1_status: STOP, c1_reason: NO_AI_CONSENT, source: RULE, say: "「외부 AI 동의가 꺼져 있어 안내할 수 없어요. 설정에서 켜 주세요」" }
+    - { when: "동의 상태를 읽지 못함(DB 오류 · 시간 초과)",     c1_status: STOP, c1_reason: NO_AI_CONSENT, source: RULE, say: "「지금은 안내를 시작할 수 없어요. 잠시 뒤 다시 말씀해 주세요」", store: "철회로 저장하지 않음(DB 동의 값은 그대로)" }
+  calls_c2: false                  # 외부 AI(C2)를 부르지 않음. 사진도 안 받으니 NEED_IMAGE 없음
+  session: "서버가 세션을 끝냄(그 뒤 같은 sessionId는 404). 앱은 say를 읽고 안내를 닫음, end는 안 불러도 되고 불러도 200"
+  c2_external_ai: "서버는 동의한 계정만 C2를 불러 external_ai는 늘 true(칸은 남김, false는 보내지 않음)"
+  replaced: "0.2.0 ~ 0.2.11의 국내 분류 모델 경로(GUIDE · PICK_BY_USER · ASK + NO_AI_CONSENT)는 없앰. 이유 코드 이름 NO_AI_CONSENT는 그대로 씀(C1 0.8.0의 STOP 뜻으로 돌아감)"
 
 # 6. C1 HTTP 오류 (앱 ↔ 서버) ------------------------------------------------------
 # AI 문제는 여기 없음: AI가 늦거나 틀려도 C1은 HTTP 200 + status + reason
@@ -313,4 +318,4 @@ sensitive:
     logged: false
   screen_text_stored_on_server: false  # 화면 글자(이름 포함)는 세션 동안 메모리만. DB · 로그엔 idx · role · 글자 길이만 (말 원문은 동의자 utterance_log 따로, ADR-04)
   bounds_stored_on_server: false       # 좌표는 받기만, 저장 · 로그 안 함
-  sent_outside: "Anthropic API (AI_OVERSEAS_TRANSFER 동의자만): 화면 글자 · 목표 (가린 뒤. 사람 이름은 송금 안내에서도 보내지 않음) · 처음 보는 화면의 가린 사진(0.2.0, SCREEN_IMAGE 켬일 때만). 소리는 보내지 않음"
+  sent_outside: "Anthropic API (AI_OVERSEAS_TRANSFER 동의자만 = 가입 때 필수, 0.3.0): 화면 글자 · 목표 (가린 뒤. 사람 이름은 송금 안내에서도 보내지 않음) · 처음 보는 화면의 가린 사진(0.2.0, SCREEN_IMAGE 켬일 때만). 소리는 보내지 않음"

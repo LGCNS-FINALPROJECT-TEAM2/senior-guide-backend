@@ -8,7 +8,7 @@
   },
   "say": "5시 13분 기차를 누르세요",
   "source": "AI",
-  "confidence": 0.88,
+  "confidence": 0.91,
   "expectNext": "열차 고른 시트",
   "timing": {
     "serverMs": 2300,

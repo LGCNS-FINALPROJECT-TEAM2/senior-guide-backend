@@ -48,15 +48,16 @@
     "file": "ok05-next-choices.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "(0.9.0) choices 두 곳 — PICK_BY_USER + AI_UNSURE",
+    "note": "(0.9.0) choices 두 곳 — PICK_BY_USER + AI_UNSURE · (0.17.0) 확신도 0.75 = 0.6 ~ 0.9라 PICK_BY_USER + AI_UNSURE + choices(강조 없음). 0.16.3까지 0.55였는데 C4 mid 0.6 밑이라 choices가 오면 안 되는 값이었음",
     "httpStatus": 200
   },
   {
-    "file": "ok06-next-choices-no-consent.response.json",
+    "file": "bad05-choices-no-consent.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "(0.9.0) 외부 AI 동의 없음 — 국내 결정 모델이 두 곳으로 좁힘(우리 추가)",
-    "httpStatus": 200
+    "note": "틀림(0.17.0 · 팀장 12/21): 외부 AI 동의가 없으면 STOP이라 PICK_BY_USER + NO_AI_CONSENT + choices는 없음(0.9.0 ~ 0.16.3의 ok06이었음)",
+    "httpStatus": 200,
+    "expect": "schema_fail"
   },
   {
     "file": "ok07-next-scroll-auto.response.json",
@@ -66,10 +67,10 @@
     "httpStatus": 200
   },
   {
-    "file": "ok08-next-no-consent-guide.response.json",
+    "file": "ok08-next-no-consent-stop.response.json",
     "operationId": "guideNext",
     "kind": "response",
-    "note": "(0.9.0) 외부 AI 동의 없음 — 결정 모델로 골라 GUIDE, STOP 안 함",
+    "note": "(0.17.0 뜻 변경 · 팀장 12/21) 외부 AI 동의가 꺼짐 — STOP + NO_AI_CONSENT, source RULE, AI 안 부름(aiMs 0), 세션 끝. 0.16.3까지는 결정 모델로 GUIDE였음",
     "httpStatus": 200
   },
   {

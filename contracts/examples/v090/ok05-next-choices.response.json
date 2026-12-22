@@ -17,7 +17,7 @@
   ],
   "say": "둘 중 어느 거예요?",
   "source": "AI",
-  "confidence": 0.55,
+  "confidence": 0.75,
   "timing": {
     "serverMs": 3200,
     "aiMs": 3000
