@@ -214,8 +214,12 @@ class AppName(unittest.TestCase):  # S9 · S12 (C2 0.7.0 목록 밖 앱 이름)
         self.assertEqual(check_package_null(q, a), [])
         self.assertEqual(check_ready_target(a), [])
 
-    def test_ready_without_task_or_app_name_rejected(self):
+    def test_open_app_only_ok(self):  # 「코레일톡 열어 줘」 = package만, task null (AI PR #23)
         a = {"kind": "new", "status": "ready", "goal": self.g(package="com.korail.talk"), "missing": []}
+        self.assertEqual(check_ready_target(a), [])
+
+    def test_ready_without_app_rejected(self):
+        a = {"kind": "new", "status": "ready", "goal": self.g(task="book_ticket"), "missing": []}
         self.assertNotEqual(check_ready_target(a), [])
 
     def test_ready_package_null_without_app_name_still_rejected(self):

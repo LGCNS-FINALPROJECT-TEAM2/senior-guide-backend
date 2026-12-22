@@ -19,7 +19,7 @@
     "kind": "response",
     "httpStatus": 200,
     "expect": "schema_fail",
-    "note": "틀림(0.7.0): ready인데 task도 app_name도 없음"
+    "note": "틀림(0.7.0): ready인데 앱이 없음(package · app_name 둘 다 없음). task만으로는 안 됨"
   },
   {
     "file": "bad02-intent-app-name-empty.response.json",
@@ -57,5 +57,19 @@
     "httpStatus": 200,
     "pair": "ok02-intent-no-installed-app.request.json",
     "note": "(0.7.0) 음식 주문을 할 앱이 없음 → out_of_scope + no_installed_app, goal은 입력 그대로(S3). 서버는 C1 STOP + OUT_OF_SCOPE로 세션 끝"
+  },
+  {
+    "file": "ok03-intent-open-app-only.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0 · AI PR #23) 지원 앱을 열기만"
+  },
+  {
+    "file": "ok03-intent-open-app-only.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok03-intent-open-app-only.request.json",
+    "note": "(0.7.0) package만, task null로 ready(할 일 안 되물음). 서버는 「네」 뒤 OPEN_APP만 [안]"
   }
 ]

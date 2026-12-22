@@ -25,7 +25,7 @@
   S11 (0.6.7 · 우진님 #30 12/22) 새 요청(kind new) + clarify면 clarify.about은 package · task만.
      말하지 않은 slot(날짜 · 인원 · 출발역 등)은 되묻지 않고 화면에서 고름. 이미 정한 값을 바꾸는 modify(ok07)는 예외
   S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력 ready도, 입력 어느 phase든) ·
-     ready(new · add · modify)는 goal.task 또는 goal.app_name이 글자 · pick 입력 goal에는 app_name 없음
+     ready(new · add · modify)는 goal.package 또는 goal.app_name이 글자(task null = 앱 열기만) · pick 입력 goal에는 app_name 없음
 """
 import datetime
 import json
@@ -91,13 +91,13 @@ def check_package_null(q, a):
 
 
 def check_ready_target(a):
-    """S12 (0.7.0): ready(new · add · modify)는 할 일(task) 또는 목록 밖 앱 이름(app_name)이 있어야 함"""
+    """S12 (0.7.0): ready(new · add · modify)는 앱(package 또는 app_name)이 있어야 함. task null = 앱 열기만"""
     if a.get("status") != "ready" or a.get("kind") not in ("new", "add", "modify"):
         return []
     g = a.get("goal")
-    if isinstance(g, dict) and (isinstance(g.get("task"), str) or _app_name(g)):
+    if isinstance(g, dict) and (isinstance(g.get("package"), str) or _app_name(g)):
         return []
-    return ["S12 ready인데 goal.task도 goal.app_name도 없음 (둘 중 하나는 글자)"]
+    return ["S12 ready인데 앱이 없음: goal.package도 goal.app_name도 없음 (task는 null이어도 됨 = 앱 열기만)"]
 
 
 def check_meta(a):

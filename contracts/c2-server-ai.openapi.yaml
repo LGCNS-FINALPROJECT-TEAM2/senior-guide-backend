@@ -25,7 +25,7 @@ info:
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
     | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
-    | 목록 밖 앱 이름 (0.7.0) | 어르신이 `installed_apps`에 없는 앱을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). `ready` 조건은 **`task` 또는 `app_name`**(앱 열기만 하면 할 일을 되묻지 않음). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
+    | 목록 밖 앱 이름 (0.7.0) | 어르신이 `installed_apps`에 없는 앱을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). `ready` 조건은 **앱(`package` 또는 `app_name`)**이고 `task`는 null이어도 됨(앱 열기만, 할 일을 되묻지 않음 · AI PR #23). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
     ## 시간 (판단 작업 하나 기준)
@@ -254,14 +254,14 @@ components:
             그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `PickInput`에서는 늘 글자(스키마 · 뜻 검사 S9).
             예외 하나: 앱을 되묻는 중(`clarifying` + `asked: package`) 범위 밖 말이 오면 `out_of_scope`가 입력 goal을 그대로 돌려줘요(S3). 이때만 `out_of_scope`에서 null(다음 말에서 앱 이름을 마저 받으려고. 우진님 리뷰 12/17, S9가 입력과 같은지 대조)
         version: { type: [string, 'null'], description: '앱 버전. 모르면 null (AI-02 미확정 10)' }
-        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task". (0.7.0) `app_name`이 있으면 null이어도 ready' }
+        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task". (0.7.0) 앱 열기만 하는 요청이면 null이어도 ready(앱은 `package` 또는 `app_name`). 서버는 C1 확인 「네」 뒤 `OPEN_APP`만 보내고 안내할 일은 없음 [안]' }
         app_name:
           type: [string, 'null']
           minLength: 1
           maxLength: 50
           description: |
             (0.7.0 · 준우님 초안 · AI WBS v0.3 「C2 app_name 칸만 12/24 계약 때」) **지원 앱 목록(`installed_apps`)에 없는 앱**을 어르신이 이름으로 말했을 때 그 이름(예: 「우리메모」). 이때 `package`는 null이에요(AI는 패키지 이름을 모름).
-            `ready`는 `task` **또는** `app_name`이 있으면 돼요(앱 열기만 하는 요청은 할 일을 되묻지 않음). 폰이 기기 안에서 이름으로 앱을 찾아 하나일 때만 열어요(C1 쪽 모양은 1월 앱 이름 찾기 때 정함, 아래 ⚠).
+            `ready`는 앱(`package` **또는** `app_name`)만 정해지면 돼요. `task`는 null이어도 됨 = 앱 열기만(「코레일톡 열어 줘」 · 「카카오 T 열어 줘」, 할 일을 되묻지 않음, AI PR #23 서현님 12/22). 폰이 기기 안에서 이름으로 앱을 찾아 하나일 때만 열어요(C1 쪽 모양은 1월 앱 이름 찾기 때 정함, 아래 ⚠).
             지원 앱이면 쓰지 않고(칸을 빼거나 null) 늘 `package`로. `/pick` 입력에는 오지 않음(`package`가 늘 글자)
             ⚠ 확인 필요: C1에서 이 이름을 폰에 넘기는 칸(`OPEN_APP` `package` 필수와 충돌, 앱 파트 3-04) · 폰이 찾은 package를 서버에 돌려주는 길은 이 판에 없음. 서버는 그 전까지 `ready` + `app_name`을 받으면 C1 `STOP` + `OUT_OF_SCOPE`(지원 안 하는 앱)로 바꿔요
         slots:
@@ -463,12 +463,12 @@ components:
         - if:
             properties: { status: { const: ready }, kind: { enum: [new, add, modify] } }
           then:
-            description: (0.7.0) ready면 task 또는 app_name이 글자(앱 열기만 하는 목록 밖 앱은 task 없이 app_name)
+            description: (0.7.0) ready면 앱이 정해져 있어야 함 = package 또는 app_name이 글자. task는 null이어도 됨(「앱만 열어 줘」 · AI PR #23 서현님 12/22)
             properties:
               goal:
                 type: object
                 anyOf:
-                  - { required: [task], properties: { task: { type: string } } }
+                  - { required: [package], properties: { package: { type: string } } }
                   - { required: [app_name], properties: { app_name: { type: string } } }
                 additionalProperties: true
         - if:

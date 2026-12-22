@@ -2,9 +2,9 @@
   "kind": "new",
   "status": "ready",
   "goal": {
-    "package": "com.korail.talk",
+    "package": null,
     "version": null,
-    "task": null,
+    "task": "book_ticket",
     "slots": {}
   },
   "changes": [],
