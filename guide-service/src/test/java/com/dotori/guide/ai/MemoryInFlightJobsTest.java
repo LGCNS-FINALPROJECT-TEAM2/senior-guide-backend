@@ -1,5 +1,12 @@
 package com.dotori.guide.ai;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.LoggerFactory;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -51,6 +58,35 @@ class MemoryInFlightJobsTest {
         assertThat(out.result()).isNull();
         assertThat(out.error()).isNotNull();
         assertThat(out.error().code()).isEqualTo("JOB_DEADLINE");
+    }
+
+    @Test
+    void retryAndLateLogsHideJobId() throws Exception {
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        Logger logger = (Logger) LoggerFactory.getLogger(MemoryInFlightJobs.class);
+        logger.addAppender(logs);
+        try {
+            String raw = "pick:gs_419c0dc7ad162d45:snap_0001";
+            AtomicInteger calls = new AtomicInteger();
+            jobs.start(raw, "gs_419c0dc7ad162d45", headers -> {
+                if (calls.incrementAndGet() == 1) {
+                    throw new AiCallException("AI_BUSY", true, "busy for " + headers.jobId());
+                }
+                clock.set(Duration.ofSeconds(16));
+                return JsonNodeFactory.instance.objectNode().put("ok", true);
+            }, "trace-1");
+            InFlightJobs.Outcome out = jobs.await(raw);
+            assertThat(out.error()).isNotNull();
+
+            List<String> lines = logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertThat(lines).anyMatch(l -> l.startsWith("ai retry job="))
+                    .anyMatch(l -> l.startsWith("ai answer after deadline job="));
+            assertThat(String.join("\n", lines)).doesNotContain("gs_", "snap_", "pick:")
+                    .contains(C2CallLog.hashJobId(raw));
+        } finally {
+            logger.detachAppender(logs);
+        }
     }
 
     /** AI 답이 arrival에 도착하고, 폰은 17초에 다시 묻는다. */
