@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C1 · 폰 앱 ↔ 서버 계약
-  version: 0.17.3
+  version: 0.17.4
   summary: 로그인 4방식(카카오 · 네이버 · 구글 간편 로그인 · 휴대폰 문자 인증 가입) · 로그아웃 · 동의 · 탈퇴 · 안내 시작 · 다음 버튼(확인 뒤 짚기 · 처음 보는 화면 사진) · 결과 알리기 · 사용 기록 · 끝
   description: |
     **이 파일이 C1 계약의 원본이에요.** Spring 코드 · Swagger 화면 · 앱 모델 클래스 · CI 검사는 모두 이 파일을 따라요.
@@ -585,7 +585,8 @@ paths:
         - 첫 요청은 `sessionId: null` → 서버가 만들어 돌려줌
         - **어르신 발언 하나마다 폰이 `utteranceId`를 새로 만들어요.** 같은 발언을 다시 묻는(`WAIT` 뒤) 요청은 같은 `utteranceId` + `stuck: WAITING`이고 `input`을 안 보내도 돼요
         - `input.type: BUTTON`의 네 · 아니요는 **AI를 부르지 않고** 서버가 처리. (0.16.2 · [안], 12/24 계약 확정 때 다시) 되묻기 고르기(`ask.options` 중 하나)는 서버가 그 글자를 어르신 대답으로 C2 의도 파악에 넘겨요(`phase: clarifying`). C2 `clarify.options`가 글자뿐이고 앱을 되물을 땐 `goal.task`도 비어 있어, 서버 혼자서는 목표를 채우거나 확인 문장을 만들 수 없어서예요. 대답을 넘기는 것은 되묻기 횟수를 늘리지 않고, AI가 또 되물을 때만 늘어요. 고르기에 값을 붙여 서버가 직접 처리할지는 AI 파트 취합(12/22) 뒤 C2와 같이 정해요
-        - 되묻기 횟수는 서버가 셈. 같은 목표에서 1번(C4 `clarify_limit`, 0.13.0 · TBD-14)을 넘으면 `PICK_BY_USER` + `CLARIFY_LIMIT`
+        - 되묻기 횟수는 서버가 셈. (0.17.4 · 12/22 회의 2-01 · 우진님) 같은 목표에서 **말로 2번까지**(C4 `clarify_limit`). 서버가 **새 되묻기 질문을 보낼 때만** 1을 더해요 — 되묻기 대답 · 같은 `utteranceId` 재전송 · `WAIT` 재조회는 안 셈
+        - 2번을 넘으면(두 번째 대답도 모호하면) 이미 알아낸 앱 · 할 일은 그대로 두고: AI가 고를 거리(`clarify.options`)를 줬으면 `ASK`(`type: QUESTION`, 「눌러서 골라 주세요」, `options`) + `reason: CLARIFY_LIMIT` — 앱은 **버튼만** 보여 주고 고른 글자는 지금처럼 `intent`로. 고를 거리가 없거나 버튼 대답도 모호하면 `STOP` + `CLARIFY_LIMIT`(「잘 알아듣지 못했어요. 처음부터 다시 말씀해 주세요」), 세션 끝. 0.17.3까지는 `PICK_BY_USER`
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
         - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
@@ -864,7 +865,7 @@ components:
         | `AI_RETRY_EXHAUSTED` | PICK_BY_USER · ASK | 작업 15초 마감까지 답 없음. `next`면 직접 고르기 + [다시 해 볼게요], `intent`면 「다시 한 번 말씀해 주세요」 |
         | `AI_UNAVAILABLE` | PICK_BY_USER | AI가 계속 실패해 잠시 안 부름(회로 차단) |
         | `AI_UNSURE` | PICK_BY_USER | AI 답이 검사를 못 넘음 · 확신 낮음 |
-        | `CLARIFY_LIMIT` | PICK_BY_USER | 되묻기 상한 넘음 |
+        | `CLARIFY_LIMIT` | ASK · STOP | (0.17.4) 되묻기 2번을 넘음. 고를 거리가 있으면 `ASK` 버튼만, 없으면 `STOP`(세션 끝). 0.17.3까지는 PICK_BY_USER |
         | `RISK_SCREEN` | STOP | **글자를 못 읽는 보안 화면만**(보안 키패드 · 캡처 막힌 화면, C4 `tap_policy.stop`). 세션 유지, 보호 화면을 벗어난 게 확인될 때만 다시 `next`(위 `STOP` 줄). 결제 · 로그인 화면은 이 값이 아니라 `SENSITIVE_SCREEN` |
         | `SENSITIVE_SCREEN` | STOP | (0.14.0 · 12/15 팀 결정 SFR-037) 결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면(C4 `wait_screens`). `sensitiveKind`가 같이 옴. 세션 유지, 어르신이 직접 마치고 일반 화면이 나오면 다시 `next`(공통 규칙 「민감 화면」) |
         | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
@@ -1067,7 +1068,7 @@ components:
         input: { $ref: '#/components/schemas/IntentInput' }
         installedApps:
           type: [array, 'null']
-          description: '지원 앱 중 깔린 것의 패키지 이름. (0.16.0 · SFR-055 · 12/18 결정) 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.16.3에서 바로잡음) 중 설치된 것만 확인해서 보내요(폰은 실행할 수 있는 앱 목록을 기기 안에서만 보고, 서버에는 지원 앱 중 깔린 것만 보냄. 설치 앱 전체 목록은 보내지 않음). 서버는 같은 목록에서 이름을 붙여 C2 `installed_apps`로 AI에 넘기고(0.16.3: 서버가 이름을 모르는 앱은 넘기지 않음), AI는 이 안에서만 앱을 고르거나 되물어요. (0.16.1 · 우진님 #30 리뷰) C2와 같게 50개까지 · 항목은 C3 `package` 모양(`^[a-zA-Z][\w.]*$`, 200자까지). 칸 없음 · `null` = 정보 없음(옛 앱, AI가 앱을 제한하지 않음) · `[]` = 확인했는데 지원 앱 중 깔린 것이 없음(서버는 C2에 `[]` 그대로, AI가 어떻게 답할지는 C2 `installed_apps`). 둘은 다른 뜻이라 앱은 확인을 못 했으면 `[]` 대신 칸을 빼거나 `null`'
+          description: '지원 앱 중 깔린 것의 패키지 이름. (0.16.0 · SFR-055 · 12/18 결정) 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.16.3에서 바로잡음) 중 설치된 것만 확인해서 보내요(폰은 실행할 수 있는 앱 목록을 기기 안에서만 보고, 서버에는 지원 앱 중 깔린 것만 보냄. 설치 앱 전체 목록은 보내지 않음). 서버는 같은 목록에서 이름을 붙여 C2 `installed_apps`로 AI에 넘기고(0.16.3: 서버가 이름을 모르는 앱은 넘기지 않음), AI는 이 안에서만 앱을 고르거나 되물어요. (0.17.4 · 준우님 #30) 이 목록으로 좁히는 건 **어르신이 앱을 말하지 않았을 때만**이에요. 직접 말한 앱은 목록에 없다는 이유로 빼지 않아요. (0.16.1 · 우진님 #30 리뷰) C2와 같게 50개까지 · 항목은 C3 `package` 모양(`^[a-zA-Z][\w.]*$`, 200자까지). 칸 없음 · `null` = 정보 없음(옛 앱, AI가 앱을 제한하지 않음) · `[]` = 확인했는데 지원 앱 중 깔린 것이 없음(서버는 C2에 `[]` 그대로, AI가 어떻게 답할지는 C2 `installed_apps`). 둘은 다른 뜻이라 앱은 확인을 못 했으면 `[]` 대신 칸을 빼거나 `null`'
           maxItems: 50
           items: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-zA-Z][\w.]*$' }
         userContext:

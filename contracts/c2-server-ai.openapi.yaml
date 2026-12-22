@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.6
+  version: 0.6.7
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -23,7 +23,7 @@ info:
     | 외부 AI 동의 (0.4.0 · 0.6.6) | (0.6.6 · 팀장 12/21 결정) 외부 AI 전송 동의(C1 `AI_OVERSEAS_TRANSFER`)는 가입 때 필수예요. 동의가 꺼져 있으면 **서버는 C2를 부르지 않고** C1 `STOP` + `NO_AI_CONSENT`로 세션을 끝내요(C4 `no_ai_consent_response`). 서버가 동의를 읽지 못해도 C2를 부르지 않아요(C1 503 `SERVER_BUSY`). 그래서 `external_ai`는 **늘 true**로 와요(칸은 남김, 서버는 false를 보내지 않음). 0.4.0 ~ 0.6.5의 「false면 국내 분류 모델로 판단하거나 `UNKNOWN`」 경로는 없앰. AI 서비스는 false를 받으면 지금처럼 모델 없이 `UNKNOWN`(모양 그대로)이고, 서버 쪽 오류로 보고 기록해요 |
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
-    | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 |
+    | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
     | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
@@ -364,7 +364,7 @@ components:
         installed_apps:
           type: [array, 'null']
           maxItems: 50
-          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 그대로, 아니면 지금처럼 out_of_scope). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
           items:
             type: object
             required: [package, name]

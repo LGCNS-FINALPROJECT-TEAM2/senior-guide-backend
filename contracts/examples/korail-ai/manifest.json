@@ -293,5 +293,38 @@
     "httpStatus": 200,
     "note": "틀린 예시: blocked가 있는데 action TAP",
     "expect": "schema_fail"
+  },
+  {
+    "file": "bad10-intent-new-clarify-date.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "새 예매 요청, 날짜 · 인원 · 출발역을 말하지 않음 (우진님 #30 12/22)"
+  },
+  {
+    "file": "bad10-intent-new-clarify-date.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 날짜을 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
+    "pair": "bad10-intent-new-clarify-date.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad11-intent-new-clarify-passengers.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 인원을 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
+    "pair": "bad10-intent-new-clarify-date.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad12-intent-new-clarify-departure.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 출발역을 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
+    "pair": "bad10-intent-new-clarify-date.request.json",
+    "expect": "semantic_fail"
   }
 ]
