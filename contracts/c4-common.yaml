@@ -7,7 +7,7 @@
 # 값을 바꾸려면 여기부터 고치고(PR + CHANGELOG 한 줄 + 세 파트장 승인), 그다음 C1 · C2를 맞춰요.
 # 근거 · 이유: docs/ADR-02_실패처리_v1.md
 
-version: 0.3.0
+version: 0.3.1
 
 # 1. 이름 규칙 ---------------------------------------------------------------
 naming:
@@ -129,9 +129,9 @@ no_ai_consent_response:
   check: "안내 서버가 intent · next마다 C2를 부르기 전에 DB 최신 동의(account.consent_current)를 봄. 출입증 안의 값은 안 믿음. 지도(MAP) · 규칙(RULE) 화면이어도 같음"
   cases:
     - { when: "동의가 꺼져 있음(설정에서 끔 · 한 번도 안 고름)", c1_status: STOP, c1_reason: NO_AI_CONSENT, source: RULE, say: "「외부 AI 동의가 꺼져 있어 안내할 수 없어요. 설정에서 켜 주세요」" }
-    - { when: "동의 상태를 읽지 못함(DB 오류 · 시간 초과)",     c1_status: STOP, c1_reason: NO_AI_CONSENT, source: RULE, say: "「지금은 안내를 시작할 수 없어요. 잠시 뒤 다시 말씀해 주세요」", store: "철회로 저장하지 않음(DB 동의 값은 그대로)" }
+    - { when: "동의 상태를 읽지 못함(DB 오류 · 시간 초과)",     c1_http: 503, c1_code: SERVER_BUSY, retry_after: true, session: "끝내지 않음", app: "같은 requestId로 Retry-After 뒤 다시, 설정 화면으로 안 보냄", store: "철회로 저장하지 않음(DB 동의 값은 그대로)", since: "0.3.1 · C1 0.17.1 · 우진님 12/22 (꺼짐과 구분)" }
   calls_c2: false                  # 외부 AI(C2)를 부르지 않음. 사진도 안 받으니 NEED_IMAGE 없음
-  session: "서버가 세션을 끝냄(그 뒤 같은 sessionId는 404). 앱은 say를 읽고 안내를 닫음, end는 안 불러도 되고 불러도 200"
+  session: "동의 꺼짐(STOP)이면 서버가 세션을 끝냄(그 뒤 같은 sessionId는 404). 앱은 say를 읽고 안내를 닫음, end는 안 불러도 되고 불러도 200. 읽지 못함(503)은 세션 그대로"
   c2_external_ai: "서버는 동의한 계정만 C2를 불러 external_ai는 늘 true(칸은 남김, false는 보내지 않음)"
   replaced: "0.2.0 ~ 0.2.11의 국내 분류 모델 경로(GUIDE · PICK_BY_USER · ASK + NO_AI_CONSENT)는 없앰. 이유 코드 이름 NO_AI_CONSENT는 그대로 씀(C1 0.8.0의 STOP 뜻으로 돌아감)"
 
