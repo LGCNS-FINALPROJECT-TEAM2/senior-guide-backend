@@ -294,16 +294,17 @@ components:
     OutOfScope:
       type: object
       description: |
-        이번 말 전체를 처리할 수 없는 이유. `reason`은 4개(`one_at_a_time`은 여기 못 씀).
-        이유가 겹치면 `payment_or_auth` → `device_setting` → `unsupported_app` → `unsupported_task` 순으로 더 구체적인 것
+        이번 말 전체를 처리할 수 없는 이유. `reason`은 5개(`one_at_a_time`은 여기 못 씀).
+        이유가 겹치면 `payment_or_auth` → `device_setting` → `unsupported_app` → `no_installed_app` → `unsupported_task` 순으로 더 구체적인 것
       required: [reason, message]
       properties:
         reason:
           type: string
           description: |
             `unsupported_app` 지원 안 하는 앱 · `unsupported_task` 지원 앱이지만 안 하는 일 ·
-            `payment_or_auth` 결제 · 인증을 대신 해 달라는 요청 · `device_setting` 글자 크기 · 와이파이 같은 폰 설정
-          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting]
+            `payment_or_auth` 결제 · 인증을 대신 해 달라는 요청 · `device_setting` 글자 크기 · 와이파이 같은 폰 설정 ·
+            (0.7.0 · 준우님 12/22 · SFR-055) `no_installed_app` 지원하는 일인데 `installed_apps`(`[]` 포함)에 그 일을 할 앱이 없음. `installed_apps`가 null이면 쓰지 않음(지금처럼 앱을 물음), 앱 이름을 직접 말하면 쓰지 않음(`app_name`). 서버는 되묻는 중이면 세션을 끝내고(C1 `STOP`), 안내 중이면 알리고 이어 감
+          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting, no_installed_app]
         message: { type: string, maxLength: 200 }
         alternative: { $ref: '#/components/schemas/Alternative' }
     Blocked:
@@ -375,7 +376,7 @@ components:
         installed_apps:
           type: [array, 'null']
           maxItems: 50
-          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 그대로, 아니면 지금처럼 out_of_scope). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 그대로, 아니면 지금처럼 out_of_scope). null · 없음 = 정보 없음(옛 앱 · 서버가 보내지 않는 설정), 제한하지 않음. (0.7.0 · 준우님 12/22) `[]` = 지원 앱 중 깔린 것을 확인했고 0개 → 할 일을 할 앱이 없으면 `out_of_scope` + `no_installed_app`. 서버가 이름을 몰라 뺀 앱은 지원 앱이 아니라 따로 알리지 않음'
           items:
             type: object
             required: [package, name]

@@ -5,9 +5,9 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
-| C1 앱 ↔ 서버 | 0.18.0 | 2026-12-22 | **12/24 계약 확정 초안**(0.17.3 위, 옛 PR #17(해원님 12/9)에만 있던 것 옮김): C1-15 발화 원문 · 사용 기록은 운영 정리 작업이 지움(계정 서비스는 지울 일만 넣음) · `next.image` · `traces` · steps · element 닫음(`additionalProperties: false`) · `frameSig` 소문자 hex 64자 pattern · `image`+`imageUnavailable` 함께 금지(`not`) · 429 출처 = 서비스 안 IP 필터(V-67, 본문 · `Retry-After` 늘 붙음). ⚠ 모르는 칸 거절 · pattern은 보내는 쪽(앱)에 새 제약. 아래 「12/24 계약 확정 초안」 | 김우석 | 송석주 · 김우진 (대기) |
-| C2 서버 ↔ AI | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(0.6.6 위): ① httpx `PoolTimeout`(모델 호출 전 연결 자리 없음) = 새 코드 없이 503 `AI_BUSY` ② 새 칸 `goal.app_name`(목록 밖 앱 이름, 준우님 초안): `package` null 허용 · `ready` = `task` 또는 `app_name` · `/pick`엔 없음 — 뜻 검사 S9 고침 · S12 추가(0.6.7 S11 = 새 요청은 앱 · 할 일만과 겹쳐 번호 바꿈), 예시 `v070-ai/` ③ `frame_sig` 64자 pattern · `analyze.image` 닫음(옛 PR #17). 더하기라 받는 쪽 깨짐 없음 | 김우석 | 박준우 · 김우진 (대기) |
-| C3 커넥톰 | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(12/22 회의 · 앱 파트 3-05): `category`는 `GET /v1/maps` 목록 · 지도 파일 · `AppSupport` 세 곳 모두 **값 또는 명시적 null만, 칸 생략은 틀림**. 지원 여부는 `support`로만. ⚠ 지도 파일은 `category`가 필수가 되어 모양 판 `c3/0.4.0` → `c3/0.5.0`(옛 판 파일은 다시 발행). 틀린 예시 `korail-map/bad11-category-omitted` | 김우석 | 김우진 · 송석주 (대기) |
+| C1 앱 ↔ 서버 | 0.18.0 | 2026-12-22 | **12/24 계약 확정 초안**(+ 우진님 3:56 `traces`에 `mapVersion` · `steps[].edgeId` [안] · 준우님 `Notice` `NO_INSTALLED_APP` · 되묻는 중 깔린 앱 없으면 STOP, 0.17.3 위, 옛 PR #17(해원님 12/9)에만 있던 것 옮김): C1-15 발화 원문 · 사용 기록은 운영 정리 작업이 지움(계정 서비스는 지울 일만 넣음) · `next.image` · `traces` · steps · element 닫음(`additionalProperties: false`) · `frameSig` 소문자 hex 64자 pattern · `image`+`imageUnavailable` 함께 금지(`not`) · 429 출처 = 서비스 안 IP 필터(V-67, 본문 · `Retry-After` 늘 붙음). ⚠ 모르는 칸 거절 · pattern은 보내는 쪽(앱)에 새 제약. 아래 「12/24 계약 확정 초안」 | 김우석 | 송석주 · 김우진 (대기) |
+| C2 서버 ↔ AI | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(+ 준우님 12/22 `out_of_scope.reason` `no_installed_app` · `installed_apps` `[]`/null 뜻, 예시 v070-ai ok02, 0.6.6 위): ① httpx `PoolTimeout`(모델 호출 전 연결 자리 없음) = 새 코드 없이 503 `AI_BUSY` ② 새 칸 `goal.app_name`(목록 밖 앱 이름, 준우님 초안): `package` null 허용 · `ready` = `task` 또는 `app_name` · `/pick`엔 없음 — 뜻 검사 S9 고침 · S11 추가, 예시 `v070-ai/` ③ `frame_sig` 64자 pattern · `analyze.image` 닫음(옛 PR #17). 더하기라 받는 쪽 깨짐 없음 | 김우석 | 박준우 · 김우진 (대기) |
+| C3 커넥톰 | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(12/22 회의 · 앱 파트 3-05 · 우진님 2:33): 세 조회 공통 = 경로 `package` 200자 · 400 · 429 · 503 `Retry-After` · `X-App-Version`(C1과 같음). `category`는 `GET /v1/maps` 목록 · 지도 파일 · `AppSupport` 세 곳 모두 **값 또는 명시적 null만, 칸 생략은 틀림**. 지원 여부는 `support`로만. ⚠ 지도 파일은 `category`가 필수가 되어 모양 판 `c3/0.4.0` → `c3/0.5.0`(옛 판 파일은 다시 발행). 틀린 예시 `korail-map/bad11-category-omitted` | 김우석 | 김우진 · 송석주 (대기) |
 | C4 공통 | 0.4.0 | 2026-12-22 | **12/24 계약 확정 초안**(0.3.3 위): `c2_errors` `AI_BUSY`에 PoolTimeout · `naming.privacy_closed` · `frame_sig.pattern` | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.17.4 | 2026-12-22 | 우진님 #30 12/22 · 회의 2-01: ⚠ **뜻 변경** 되묻기 **2번까지**(서버가 새 질문을 보낼 때만 셈). 넘으면 앱 · 할 일은 그대로, 고를 거리가 있으면 `ASK` + `CLARIFY_LIMIT` 버튼만, 없으면 `STOP` + `CLARIFY_LIMIT`(「잘 알아듣지 못했어요」). 0.17.3까지는 `PICK_BY_USER`. `installedApps`로 좁히는 건 앱을 말하지 않았을 때만(준우님 #30) | 김우석 | 김우진 · 송석주 (대기) |
 | C2 서버 ↔ AI | 0.6.7 | 2026-12-22 | 우진님 #30 12/22: 새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐, 검사 S11 · 틀린 예시 korail-ai bad10 ~ bad12(날짜 · 인원 · 출발역). `modify`로 정한 값을 바꾸는 ok07은 예외. `installed_apps`로 좁히는 건 앱을 말하지 않았을 때만, 직접 말한 앱은 빼지 않음(준우님 #30) | 김우석 | 박준우 · 김우진 (대기) |
@@ -86,21 +86,21 @@
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
 
-## 12/24 계약 확정 초안: C1 0.18.0 · C2 0.7.0 · C3 0.7.0 · C4 0.4.0 (12/22, #30 위 초안)
-12/22 팀 회의에서 정한 것을 한 PR로 모았어요. 3 · 4번은 23일 시험판용으로 먼저 #30에 넣었어요(C1 0.17.0 · C2 0.6.6 · C4 0.3.0, 위 표). 나머지(1 · 2 · 5 · 6번)는 #30 리뷰가 끝난 뒤 그 위에 올려요.
+## 12/24 계약 확정 초안: C1 0.18.0 · C2 0.7.0 · C3 0.7.0 · C4 0.4.0 (12/22, #30 51dbdbd 위)
+12/22 회의 · 디코에서 「12/24 계약에 넣자」고 한 것 중 정해진 것을 모았어요. 동의 멈춤 · 0.9 강조 · choices 없앰 · 429 출처는 이미 #30(C1 0.17.0 ~ 0.17.3)에 들어가 있어 여기엔 다시 넣지 않았어요.
 
 | # | 정한 것 | 바뀐 곳 |
 |---|---|---|
 | 1 | AI 서버 httpx `PoolTimeout`(모델 호출 전 연결 자리 없음)은 새 코드 없이 503 `AI_BUSY` | C2 실패 코드 표 · C4 `c2_errors` |
 | 2 | `category`는 목록 · 지도 파일 · `AppSupport` 모두 값 또는 명시적 null, 생략 금지. 지원 여부는 `support`로만 | C3 두 파일 · `c3/0.5.0` · 예시 `korail-map/bad11` |
-| 3 | 강조 기준 0.9는 AI 판단(`source: AI`)에만. 0.9 미만은 `PICK_BY_USER` + `AI_UNSURE`. 지도 · 규칙은 점수 없음(칸은 1 그대로) | C4 `confidence.applies_to` · `below_high` · C1 응답 규칙(AI 강조는 0.9 이상) · C1 · C2 `confidence` 설명 · 「0.86인데 GUIDE」 예시 11개를 0.9 이상으로 · v090 ok05 0.55 → 0.75 · 새 korail ok35(0.86 → PICK_BY_USER) · bad20(0.86 GUIDE 틀림) |
-| 4 | 외부 AI 동의는 가입 때 필수, 끄면 안내 안 함(팀장 12/21). 끄거나 읽지 못하면 `STOP` + `NO_AI_CONSENT`, 외부 AI 안 부름, 철회로 저장 안 함 | C1 공통 규칙 · 동의 · intent · Reason · 응답 규칙(세션 끝) · C2 `external_ai` · C4 `no_ai_consent_response` · 예시 korail ok26 · v090 ok08(→ `ok08-next-no-consent-stop`) · ok06(→ 틀린 예시 `bad05-choices-no-consent`) |
-| 5 | 옛 PR #17(해원님, `fix/5.4.3-review-1209` 671be2d)에만 있던 4가지 | C1-15(발화 원문 · 사용 기록 = 운영 정리 작업이 지움) · `privacy_closed`(C1 `next.image` · `traces` · steps · element, C2 `analyze.image`) · 429 출처 · `frameSig` 64자 pattern + `image`와 `imageUnavailable` 함께 금지(`not`). 예시 frameSig · frame_sig 63자 15곳(파일 11개)을 64자로, 틀린 예시 v090 bad06 · bad07. 검사기 `strict()`가 `type: [object, null]`도 닫음 |
-| 6 | 준우님 C2 `app_name`: `goal.package` null + `app_name` 허용, ready = `task` 또는 `app_name` | C2 `Goal` · `IntentInput` · `IntentOutput` · 뜻 검사 S9 · S12 · 단위 시험 5개 · 예시 `v070-ai/` 6개 |
+| 3 | 옛 PR #17(해원님, `fix/5.4.3-review-1209` 671be2d)에만 있던 4가지 | C1-15(발화 원문 · 사용 기록 = 운영 정리 작업이 지움) · `privacy_closed`(C1 `next.image` · `traces` · steps · element, C2 `analyze.image`) · 429 출처 · `frameSig` 64자 pattern + `image`와 `imageUnavailable` 함께 금지(`not`). 예시 frameSig · frame_sig 63자 15곳(파일 11개)을 64자로, 틀린 예시 v090 bad06 · bad07. 검사기 `strict()`가 `type: [object, null]`도 닫음 |
+| 4 | 준우님 C2 `app_name`: `goal.package` null + `app_name` 허용, ready = `task` 또는 `app_name` | C2 `Goal` · `IntentInput` · `IntentOutput` · 뜻 검사 S9 · S12 · 단위 시험 5개 · 예시 `v070-ai/` 6개 |
+| 5 | 준우님 12/22: 그 일을 할 지원 앱이 폰에 없음 = `no_installed_app`(SFR-055). `installed_apps` `[]`(확인했고 0개)와 null(모름)을 나눔. 되묻는 중이면 서버가 `STOP` + `OUT_OF_SCOPE`로 세션 끝, 안내 중이면 알리고 이어 감 | C2 `OutOfScope.reason` · `installed_apps` 설명 · C1 안내 밖 요청 표 · `Notice.reason` `NO_INSTALLED_APP` · 예시 `v070-ai/ok02` |
+| 6 | 우진님 12/22 2:33: C3 세 조회 공통 = 경로 `package` 200자 · 모양 검사 · 400 · 429 · 503에 `Retry-After` · `X-App-Version`은 C1과 같은 규칙 | C3 `c3-maps` 경로 · 응답 · 설명 |
+| 7 | 우진님 12/22 3:56: 경로 기록(`traces`)은 성공한 안내도 같이 보내고, 커넥톰 판 번호 · 선 id를 실음(운영이 성공 · 실패율과 「서로 다른 3명」을 셈, PLT-64 · 83) | C1 `TraceBatch.mapVersion` · `steps[].edgeId` [안] |
 
-- 이유 코드는 새로 만들지 않고 `NO_AI_CONSENT`를 그대로 썼어요(C1 0.8.0의 STOP 뜻으로 돌아감)
-- ⚠ 확인 필요: ① 동의를 읽지 못할 때도 `STOP`(지금까지는 DB를 못 읽으면 503 `SERVER_BUSY`) — 회의 결정대로 적었고, 우진님(인프라) 확인 필요 ② `STOP` + `NO_AI_CONSENT` 때는 서버가 세션을 끝냄(앱은 `end`를 안 불러도 되고 불러도 200) — 석주님 확인 ③ 429 출처: #17은 「안내 서비스 안 필터」였는데 지금은 계정 서비스가 따로라 「서비스 안 IP별 필터(V-67)」로 적음 — 우진님 확인 ④ C1에 `app_name`을 넘기는 칸이 없어 서버는 그동안 `ready` + `app_name`을 `STOP` + `OUT_OF_SCOPE`로 바꾼다고 적음(앱 이름 찾기는 1월)
-- 남은 것(이 PR에 넣지 않음): `PICK_BY_USER` 종류 나누기(AI 파트와 아직 안 정함) · 되묻기 상한 값(그대로 1)
+- ⚠ 확인 필요: ① `X-App-Version` 필수 여부. 우진님께는 「C1처럼 필수」라고 했지만 C1도 필수가 아니에요(없으면 막지 않음). 필수로 하려면 C1 · C3 같이 바꿔야 해서 12/24에 정함 ② `no_installed_app` 이름(준우님 초안)
+- 12/24 회의에서 정할 것(이 초안에 없음): 직접 고르기 응답 구분 값 3가지(서현님 Q6) · 할 일별 설명 글 칸(화면 307) · 이어서 하기 7일 기한(화면 504) · 날짜 비교 `date_md`(서현님, 12/23) · 필수 문구 우선 규칙(12/23) · 커넥톰 버전 상한 · 깔린 앱 목록을 AI에 보낼지(`GUIDE_SEND_INSTALLED_APPS`) · 「등록 안 한 앱」 범위 밖 · 313 확인 뒤 짚기(석주님)
 
 ## C1 0.13.0 · C4 0.2.5: 바뀐 점 (12/16 밤, 휴대폰 문자 인증 · 기능 명세 대조)
 근거 = 결정 기록 12/16 「자체 회원가입: 휴대폰 문자 인증번호만(비밀번호 없음)」 · 기능 명세 PLT-54 · 55 · 59 · 46 · 48 · APP-01-13(워크스페이스 A-03) · 우석 PC 검토 「기능명세 꼼꼼 검토 12/16」. 명세는 주소 · 오류 코드를 「[안] · C1에 없음, 계약 PR」로 적어 두고 기다리고 있었음.

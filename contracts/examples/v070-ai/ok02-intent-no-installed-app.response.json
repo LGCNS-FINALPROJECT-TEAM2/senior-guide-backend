@@ -1,0 +1,29 @@
+{
+  "kind": "new",
+  "status": "out_of_scope",
+  "goal": {
+    "package": null,
+    "version": null,
+    "task": "order_food",
+    "slots": {}
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "confirm": null,
+  "out_of_scope": {
+    "reason": "no_installed_app",
+    "message": "지금 폰에 그 일을 할 앱이 없어 안내가 어려워요",
+    "alternative": null
+  },
+  "notices": [],
+  "meta": {
+    "latency_ms": 1200,
+    "llm_latency_ms": 1000,
+    "input_tokens": 2050,
+    "output_tokens": 80,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v3.7"
+  }
+}

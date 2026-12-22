@@ -43,5 +43,19 @@
     "expect": "semantic_fail",
     "pair": "bad03-pick-with-app-name.request.json",
     "note": "틀림(0.7.0): /pick에는 지원 앱만 오고 app_name이 없음(S12)"
+  },
+  {
+    "file": "ok02-intent-no-installed-app.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0 · 준우님 12/22) 앱을 되묻는 중, 깔린 지원 앱은 코레일톡뿐"
+  },
+  {
+    "file": "ok02-intent-no-installed-app.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok02-intent-no-installed-app.request.json",
+    "note": "(0.7.0) 음식 주문을 할 앱이 없음 → out_of_scope + no_installed_app, goal은 입력 그대로(S3). 서버는 C1 STOP + OUT_OF_SCOPE로 세션 끝"
   }
 ]

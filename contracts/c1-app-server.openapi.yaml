@@ -93,6 +93,7 @@ info:
     |---|---|---|
     | 아직 목표 없음 | `STOP` + `OUT_OF_SCOPE` | 「그건 도와드리기 어려워요」 → `end` |
     | 되묻는 중 | `ASK`(같은 질문 다시) + `notices` | 알림을 읽고 같은 질문을 다시 |
+    | (0.18.0) 되묻는 중 · 깔린 앱 없음 | C2 `no_installed_app`이면 `STOP` + `OUT_OF_SCOPE`, `say`「지금 폰에 그 일을 할 앱이 없어 안내가 어려워요」(APP-07-10) · **세션 끝**(되물어도 고를 앱이 없음, SFR-055) | 읽고 안내를 닫음. 스토어는 열지 않음 |
     | 안내 중 | `GUIDE`(`target` 없음) + `notices` | 알림을 읽고 **지금 화면으로 `next`**(하던 안내 이어 감) |
     | 결제 · 인증을 대신 해 달라 | 위와 같은 규칙(`payment_or_auth`). 결제 **화면에 닿은 것**은 `next`의 「민감 화면」(기다림)이라 다른 일 | — |
 
@@ -689,6 +690,7 @@ paths:
         - 글자 · 사진 · 입력값 · 이름은 없음(틀 서명 · 누른 칸의 틀 정보 · 결과 · 시간만). 서버는 계정 번호 대신 가명(`contributor_hash`)으로 모아요
         - `ROUTE_SHARE` 설정을 끈 분은 보내지 않아요(서버도 끈 계정 것은 버림)
         - `feedback`은 지금처럼 다시 보내지 않음(이 주소와 따로)
+        - (0.18.0 · 우진님 12/22) **끝까지 간 안내(`COMPLETED`)도 실패한 안내도 같은 묶음으로 보내요.** 운영은 이것으로 경로별 성공 · 실패율과 「서로 다른 사람 3명」(가명 기준)을 세요(PLT-64 · 83). 그래서 `mapVersion` · 단계별 `edgeId`를 함께 실어요
       requestBody:
         required: true
         content:
@@ -1159,10 +1161,11 @@ components:
       properties:
         reason:
           type: string
-          enum: [UNSUPPORTED_APP, UNSUPPORTED_TASK, PAYMENT_OR_AUTH, DEVICE_SETTING, ONE_AT_A_TIME]
+          enum: [UNSUPPORTED_APP, UNSUPPORTED_TASK, PAYMENT_OR_AUTH, DEVICE_SETTING, ONE_AT_A_TIME, NO_INSTALLED_APP]
           description: |
             `UNSUPPORTED_APP` 지원 안 하는 앱 · `UNSUPPORTED_TASK` 지원 앱의 안 하는 일 · `PAYMENT_OR_AUTH` 결제 · 인증 대신 해 달라 ·
-            `DEVICE_SETTING` 폰 설정 · `ONE_AT_A_TIME` 여러 일 중 이번에 안 한 나머지(다음에 다시 말해 달라)
+            `DEVICE_SETTING` 폰 설정 · `ONE_AT_A_TIME` 여러 일 중 이번에 안 한 나머지(다음에 다시 말해 달라) ·
+            (0.18.0 · 준우님 12/22) `NO_INSTALLED_APP` 그 일을 할 지원 앱이 폰에 없음(안내 중 새 요청이면 하던 안내를 이어 감)
         text: { type: string, maxLength: 200, description: 읽어 줄 말 }
     Ask:
       type: object
@@ -1496,6 +1499,7 @@ components:
         package: { type: string }
         versionName: { type: string }
         task: { type: string, examples: [book_ticket] }
+        mapVersion: { type: [integer, 'null'], minimum: 1, description: '(0.18.0 · 우진님 12/22 · [안]) 이번 안내에 쓴 커넥톰 판 번호(C3 `map_version`). 지도 없이 안내했으면 null. 운영이 판별 성공 · 실패율을 셀 때 씀' }
         endType: { type: string, enum: [COMPLETED, USER_REPORTED_DONE, USER_STOP, LEFT_APP, OUT_OF_SCOPE], description: '`end`의 endType과 같은 값(0.16.0 `USER_REPORTED_DONE` 추가)' }
         steps:
           type: array
@@ -1518,6 +1522,7 @@ components:
                   region: { type: string, enum: [TOP, MIDDLE, BOTTOM], description: 화면 세 칸 중 어디(좌표 대신) }
               result: { type: string, enum: [MOVED, WRONG_TAP, SAME_SCREEN, NOT_WORKING, LEFT_APP, ASKED, GAVE_UP], description: 'feedback 결과 값 + `ASKED` 되묻기 답 · `GAVE_UP` 포기(ADR-08)' }
               ms: { type: integer, minimum: 0, description: 이 단계에 걸린 시간 }
+              edgeId: { type: [string, 'null'], maxLength: 64, pattern: '^[a-z0-9_-]+$', description: '(0.18.0 · 우진님 12/22 · [안]) 커넥톰 선으로 안내한 단계면 그 선 id(C3 `edges[].id`). 지도 밖 · AI 판단 단계는 null' }
               screenKey: { type: [string, 'null'], maxLength: 64, pattern: '^[A-Z][A-Z0-9_]*$', description: '(0.16.0 · AI 파트 12/18) 커넥톰으로 알아본 화면이면 그 화면 key(C3 `screens[].key`), 지도에 없거나 못 알아보면 null. 칸이 없는 옛 앱 기록은 화면별 집계에서 뺌. (0.16.1 · 우진님 #30 리뷰) 모양 · 길이는 C3 `ScreenKey`와 같음(대문자로 시작, 대문자 · 숫자 · `_`, 64자까지)' }
 
     # ---------- feedback ----------
