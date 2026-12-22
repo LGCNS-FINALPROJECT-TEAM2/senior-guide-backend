@@ -19,11 +19,13 @@ public class EndFlow {
     private final SessionStore store;
     private final InFlightJobs jobs;
     private final Clock clock;
+    private final PickHistory history;
 
-    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock) {
+    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock, PickHistory history) {
         this.store = store;
         this.jobs = jobs;
         this.clock = clock;
+        this.history = history;
     }
 
     public EndResponse handle(String accountId, EndRequest req) {
@@ -33,6 +35,7 @@ public class EndFlow {
         }
         GuideSession s = found.get();
         jobs.cancelSession(s.getId());
+        history.clear(s.getId());
         s.end(req.endType(), clock.instant());
         store.save(s);
         String say = "COMPLETED".equals(req.endType()) ? "수고하셨어요" : "안내를 마칠게요";
