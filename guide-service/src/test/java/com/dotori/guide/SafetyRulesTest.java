@@ -319,6 +319,33 @@ class SafetyRulesTest {
                 account);
     }
 
+    // ---------- 돈이 걸린 버튼은 강조 안 함(확인 뒤 짚기 전까지, 12/22 우석님 · 화면 313) ----------
+
+    @ParameterizedTest
+    @ValueSource(strings = {"예매", "결제하기", "주문하기", "송금", "장바구니 삭제"})
+    void moneyButtonIsNotHighlighted(String label) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        ObjectNode req = screen(sid);
+        for (JsonNode e : req.path("screen").path("elements")) {
+            if (e.path("idx").asInt() == 3) {
+                ((ObjectNode) e).put("text", label);
+            }
+        }
+        JsonNode r = call("/v1/guide/next", req);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(r.path("say").asText()).contains("직접 눌러 주세요");
+        assertThat(r.has("target")).isFalse();
+    }
+
+    @Test
+    void moneyWordsMatchOnlyButtons() {
+        assertThat(com.dotori.guide.flow.NextFlowRules.money("주문내역")).isFalse();
+        assertThat(com.dotori.guide.flow.NextFlowRules.money("출발")).isFalse();
+        assertThat(com.dotori.guide.flow.NextFlowRules.money("주문")).isTrue();
+        assertThat(com.dotori.guide.flow.NextFlowRules.money("28,600원 예 매")).isTrue();
+    }
+
     // ---------- 도움 ----------
 
     private void withdraw() {

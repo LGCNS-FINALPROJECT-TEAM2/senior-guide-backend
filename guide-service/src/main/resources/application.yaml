@@ -49,6 +49,8 @@ dotori:
   guide:
     # 앱만 되물었는데 AI 답에서 할 일(task)이 바뀌면 확인으로 넘기지 않고 「하실 일을 다시 말씀해 주세요」(12/22 실기기 시험 09-A)
     stop-on-task-change: ${GUIDE_STOP_ON_TASK_CHANGE:true}
+    # 예매 · 결제 · 주문하기 · 송금 · 삭제 글자 버튼은 강조하지 않고 PICK_BY_USER 「직접 눌러 주세요」(확인 뒤 짚기 CONFIRM 전까지, 화면 313)
+    hold-money-buttons: ${GUIDE_HOLD_MONEY_BUTTONS:true}
   consent:
     # account.consent_current 의 외부 AI 전송 동의 kind 이름
     ai-kind: AI_OVERSEAS_TRANSFER
