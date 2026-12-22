@@ -65,6 +65,7 @@ public class IntentFlow {
     private final boolean stopOnTaskChange;
     private final boolean newAsksAppTaskOnly;
     private final boolean checkChanges;
+    private final boolean appOpenRules;
     /** 세션마다 마지막으로 센 발언(intent 작업 키). 같은 발언을 다시 보내도 되묻기 횟수를 두 번 세지 않음(C4 clarify_limit.counts). */
     private final Map<String, String> countedUtterance = new ConcurrentHashMap<>();
 
@@ -74,7 +75,8 @@ public class IntentFlow {
                NoConsentStop noConsent,
                @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange,
                @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly,
-               @Value("${dotori.guide.check-changes:true}") boolean checkChanges) {
+               @Value("${dotori.guide.check-changes:true}") boolean checkChanges,
+               @Value("${dotori.guide.app-open-rules:true}") boolean appOpenRules) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -88,6 +90,7 @@ public class IntentFlow {
         this.stopOnTaskChange = stopOnTaskChange;
         this.newAsksAppTaskOnly = newAsksAppTaskOnly;
         this.checkChanges = checkChanges;
+        this.appOpenRules = appOpenRules;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -175,9 +178,17 @@ public class IntentFlow {
                     null, null, Goals.toC1(s.getGoal()), say, null);
         }
         if ("YES".equals(value)) {
+            String pkg = Goals.packageOf(s.getGoal());
+            if (s.getGoal().get("task") == null) {
+                // 앱 열기만(C2 0.7.0 task null): 안내할 일이 없으니 앱만 열고 목표를 비움. 세션은 두어 이어서 할 일을 말할 수 있음
+                s.setPhase(Phase.IDLE);
+                s.setGoal(null);
+                store.save(s);
+                return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
+                        null, new AppRef(pkg, null), null, Goals.openSay(pkg), null);
+            }
             s.setPhase(Phase.GUIDING);
             store.save(s);
-            String pkg = Goals.packageOf(s.getGoal());
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
                     null, new AppRef(pkg, null), Goals.toC1(s.getGoal()), Goals.openSay(pkg), null);
         }
@@ -293,7 +304,15 @@ public class IntentFlow {
         }
         Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
         String confirm = out.path("confirm").isTextual() ? out.path("confirm").asText() : null;
-        if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null || confirm == null) {
+        if (appOpenRules && goal != null && Goals.packageOf(goal) == null
+                && goal.get("app_name") instanceof String name && !name.isBlank()) {
+            return unsupportedAppName(s, req, name.strip(), notices);
+        }
+        // 할 일 없이 앱만 여는 것은 새 요청일 때만(바꾸기 · 더하기에서 할 일이 사라지면 하던 안내를 잃으므로 쓰지 않음)
+        boolean openOnly = appOpenRules && goal != null && goal.get("task") == null
+                && "new".equals(out.path("kind").asText());
+        if (goal == null || Goals.packageOf(goal) == null || (goal.get("task") == null && !openOnly)
+                || confirm == null) {
             throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
         }
         // 앱만 되물었는데(asked = package) AI 답에서 할 일이 바뀌면 확인으로 넘기지 않음(12/22 실기기 시험 09-A:
@@ -422,6 +441,29 @@ public class IntentFlow {
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
     }
 
+    /**
+     * 지원 앱 목록 밖의 앱 이름(C2 0.7.0 goal.app_name). 폰에 이름을 넘기는 C1 칸이 아직 없어 지원 안 하는 앱으로 답한다.
+     * 안내 중이면 알리고 하던 안내를 이어 감.
+     */
+    private IntentResponse unsupportedAppName(GuideSession s, IntentRequest req, String name, List<Notice> notices) {
+        String message = "「" + name + "」 앱은 아직 도와드릴 수 없어요";
+        if (s.getPhase() == Phase.GUIDING && s.getGoal() != null) {
+            List<Notice> all = new ArrayList<>(notices);
+            all.add(new Notice("UNSUPPORTED_APP", message));
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "GUIDE", all, null,
+                    null, null, Goals.toC1(s.getGoal()), message, null);
+        }
+        return stopOutOfScope(s, req, notices, message);
+    }
+
+    /** STOP + OUT_OF_SCOPE로 답하고 세션도 끝냄. 앱이 뒤이어 end를 보내면 alreadyEnded. */
+    private IntentResponse stopOutOfScope(GuideSession s, IntentRequest req, List<Notice> notices, String message) {
+        countedUtterance.remove(s.getId());
+        noConsent.end(s, "OUT_OF_SCOPE");
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
+                null, null, null, null, message, "OUT_OF_SCOPE");
+    }
+
     /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */
     private IntentResponse outOfScope(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
         JsonNode oos = out.path("out_of_scope");
@@ -429,6 +471,11 @@ public class IntentFlow {
         if (s.getGoal() == null) {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
                     null, null, null, null, message, "OUT_OF_SCOPE");
+        }
+        // 되묻는 중인데 그 일을 할 앱이 폰에 없음: 다시 물어도 고를 앱이 없어 끝냄(C2 0.7.0 no_installed_app · SFR-055)
+        if (appOpenRules && s.getPhase() == Phase.CLARIFYING
+                && "no_installed_app".equals(oos.path("reason").asText())) {
+            return stopOutOfScope(s, req, notices, message);
         }
         List<Notice> all = new ArrayList<>(notices);
         all.add(new Notice(upper(oos.path("reason").asText("unsupported_task")), message));
