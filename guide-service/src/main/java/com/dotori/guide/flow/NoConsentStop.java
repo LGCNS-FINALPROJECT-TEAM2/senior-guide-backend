@@ -7,8 +7,8 @@ import java.time.Clock;
 import org.springframework.stereotype.Component;
 
 /**
- * 외부 AI 전송 동의가 꺼져 있으면(동의 끔 · 읽기 실패 둘 다) AI를 부르지 않고 안내를 멈춘다(팀장 12/21 결정 · PLT-17).
- * 응답은 C1 STOP + reason NO_AI_CONSENT, 세션은 끝냄. 읽기 실패를 철회로 저장하지는 않는다(동의 표는 건드리지 않음).
+ * 외부 AI 전송 동의가 꺼져 있으면 AI를 부르지 않고 안내를 멈춘다(팀장 12/21 결정 · PLT-17).
+ * 응답은 C1 STOP + reason NO_AI_CONSENT, 세션은 끝냄. 동의를 읽지 못한 것은 여기 오지 않고 503 SERVER_BUSY(C1 0.17.1, ConsentReader).
  */
 @Component
 class NoConsentStop {
