@@ -55,11 +55,21 @@ public class NextFlow {
     private final NoConsentStop noConsent;
     private final long retryAfterMs;
     private final double minConfidence;
+    private final boolean holdMoneyButtons;
+    /**
+     * 돈이 걸리거나 되돌릴 수 없는 버튼 글자(C4 tap_policy.confirm_then_guide: 예매 · 주문하기 · 결제하기 · 송금 · 삭제).
+     * 확인 뒤 짚기(C1 CONFIRM)를 만들기 전까지는 이런 버튼을 강조하지 않고 어르신이 직접 누르게 한다(12/22 우석님, 화면 313).
+     * 띄어쓰기를 뺀 버튼 글자에 들어 있으면 해당. 「주문」은 「주문내역」과 겹쳐 「주문하기」 · 「주문」(글자 전체)만.
+     */
+    static final java.util.regex.Pattern MONEY_BUTTON = java.util.regex.Pattern.compile(
+            "예매|결제|구매|송금|이체|주문하기|^주문$|삭제");
+    static final String MONEY_SAY = "돈이 나가는 버튼이라 직접 눌러 주세요. 다음 화면도 직접 해 주세요";
 
     NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
              NoConsentStop noConsent,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
-             @Value("${dotori.ai.min-confidence}") double minConfidence) {
+             @Value("${dotori.ai.min-confidence}") double minConfidence,
+             @Value("${dotori.guide.hold-money-buttons:true}") boolean holdMoneyButtons) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -68,6 +78,7 @@ public class NextFlow {
         this.noConsent = noConsent;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
+        this.holdMoneyButtons = holdMoneyButtons;
     }
 
     public NextResponse handle(String accountId, String traceId, NextRequest req) {
@@ -254,6 +265,11 @@ public class NextFlow {
                         || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
+                if (holdMoneyButtons && (isMoneyButton(picked) || isMoneyButton(target))) {
+                    log.info("money button held session={} snapshot={}", sid, req.snapshotId());
+                    return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
+                            MONEY_SAY, "RULE", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
+                }
                 int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
                 return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
@@ -314,6 +330,18 @@ public class NextFlow {
                 return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
             }
         }
+    }
+
+    static boolean isMoneyButton(Element e) {
+        if (e == null) {
+            return false;
+        }
+        for (String t : new String[] {e.text(), e.desc()}) {
+            if (NextFlowRules.money(t)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Element find(List<Element> elements, JsonNode pick) {
