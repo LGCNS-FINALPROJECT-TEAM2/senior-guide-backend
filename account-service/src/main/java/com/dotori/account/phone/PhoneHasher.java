@@ -48,6 +48,11 @@ public class PhoneHasher {
         return hmac("token|" + token);
     }
 
+    /** 새로 받기 표(refreshToken) → refresh_token.token_hash. 번호 확인 표와 접두가 달라 서로 바꿔 쓸 수 없다. */
+    public String refreshHash(String refreshToken) {
+        return hmac("refresh|" + refreshToken);
+    }
+
     /** 걸리는 시간이 값에 따라 달라지지 않게 비교(맞은 글자 수를 시간으로 알아내지 못하게). */
     public static boolean sameHash(String a, String b) {
         return MessageDigest.isEqual(a.getBytes(StandardCharsets.US_ASCII), b.getBytes(StandardCharsets.US_ASCII));

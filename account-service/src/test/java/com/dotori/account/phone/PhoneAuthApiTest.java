@@ -72,6 +72,7 @@ class PhoneAuthApiTest {
         r.add("spring.datasource.url", () -> withSchema(PG.getJdbcUrl("postgres", "postgres")));
         r.add("spring.datasource.username", () -> "postgres");
         r.add("spring.datasource.password", () -> "postgres");
+        r.add("dotori.token.private-key", com.dotori.account.TestKeys::privatePem);
     }
 
     static String withSchema(String url) {
@@ -241,7 +242,7 @@ class PhoneAuthApiTest {
         JsonNode body = json(ok);
         JsonNode expected = example("ok08-phone-verify.response");
         assertThat(fieldNames(body)).isEqualTo(fieldNames(expected));
-        assertThat(body.path("registered").asBoolean()).isFalse(); // C1b 전까지 늘 false
+        assertThat(body.path("registered").asBoolean()).isFalse(); // 가입 전 번호
         assertThat(body.path("expiresIn").asLong()).isEqualTo(expected.path("expiresIn").asLong()); // 300
         String token = body.path("phoneVerifyToken").asText();
         assertThat(token).hasSizeBetween(1, 512);

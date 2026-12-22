@@ -40,6 +40,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${ACCOUNT_DB_PASSWORD:?Set ACCOUNT_DB_PASSWORD in .env.spring}
       # 휴대폰 번호 · 인증번호를 해시할 비밀 열쇠(32자 이상). 잃으면 저장된 번호를 다시 못 찾음
       ACCOUNT_PHONE_HMAC_KEY: ${ACCOUNT_PHONE_HMAC_KEY:?Set ACCOUNT_PHONE_HMAC_KEY in .env.spring}
+      # 출입증 서명 비밀키. 개발은 ./gradlew :guide-service:devToken 의 ~/.dotori-dev/dev-jwt-private.b64 내용
+      ACCOUNT_JWT_PRIVATE_KEY: ${ACCOUNT_JWT_PRIVATE_KEY:?Set ACCOUNT_JWT_PRIVATE_KEY in .env.spring (see README)}
       # 개발용 고정 인증번호: ACCOUNT_PROFILES=dev와 함께 켬. 프로필 없이 켜면 계정 서비스가 안 뜸
       SPRING_PROFILES_ACTIVE: ${ACCOUNT_PROFILES:-}
       ACCOUNT_DEV_FIXED_CODE: ${ACCOUNT_DEV_FIXED_CODE:-}

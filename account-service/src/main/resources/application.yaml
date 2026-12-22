@@ -26,6 +26,13 @@ management:
         enabled: true
 
 dotori:
+  token:
+    # 출입증 RS256 JWT(12/22 우석님 확정). 안내 서비스는 공개키(GUIDE_JWT_PUBLIC_KEY)로 확인하고 sub만 읽음
+    issuer: dotori-account
+    access-ttl: 15m            # C1 AuthTokenResponse.expiresIn 900
+    refresh-ttl: 30d
+    # 서명 비밀키(PKCS#8 PEM, 또는 머리줄 없는 base64). 비면 어느 프로필이든 서버가 안 뜸
+    private-key: ${ACCOUNT_JWT_PRIVATE_KEY:}
   phone:
     # 숫자는 C4 phone_code 그대로(한도 2개는 [안]). 바꾸면 C4도 같이
     code-ttl: 10m              # expires_ms 600000

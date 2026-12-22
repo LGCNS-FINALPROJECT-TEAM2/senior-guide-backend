@@ -159,8 +159,9 @@ public class PhoneCodeService {
                 .param("exp", at(now.plus(props.verifyTokenTtl()))).param("now", at(now))
                 .update();
 
-        // registered: 계정 표는 C1b(12/22)에서 생김. 그 전까지는 늘 false(가입으로 감)
-        return new Verified(token, false, props.verifyTokenTtl().toSeconds());
+        // registered: 이 번호로 가입한 살아 있는 계정이 있나(C1b account · login_method). 번호를 맞힌 뒤에만 알려 줌
+        boolean registered = PhoneAccountService.registered(db, row.phoneKey());
+        return new Verified(token, registered, props.verifyTokenTtl().toSeconds());
     }
 
     // ------------------------------------------------------------------ 작은 도움들
