@@ -21,10 +21,12 @@ class HttpAiClient implements AiClient {
     private final RestClient intentClient;
     private final RestClient pickClient;
     private final ObjectMapper mapper;
+    private final boolean callLog;
 
     HttpAiClient(@Value("${dotori.ai.intent-base-url}") String intentBaseUrl,
                  @Value("${dotori.ai.pick-base-url}") String pickBaseUrl,
                  @Value("${dotori.ai.job-deadline}") Duration deadline,
+                 @Value("${dotori.ai.call-log:true}") boolean callLog,
                  ObjectMapper mapper) {
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -34,34 +36,52 @@ class HttpAiClient implements AiClient {
         this.intentClient = RestClient.builder().baseUrl(intentBaseUrl).requestFactory(factory).build();
         this.pickClient = RestClient.builder().baseUrl(pickBaseUrl).requestFactory(factory).build();
         this.mapper = mapper;
+        this.callLog = callLog;
     }
 
     @Override
     public JsonNode intent(Map<String, Object> input, AiHeaders headers) {
-        return post(intentClient, "/ai/v1/intent", input, headers);
+        return post(intentClient, "intent", "/ai/v1/intent", input, headers);
     }
 
     @Override
     public JsonNode pick(Map<String, Object> input, AiHeaders headers) {
-        return post(pickClient, "/ai/v1/pick", input, headers);
+        return post(pickClient, "pick", "/ai/v1/pick", input, headers);
     }
 
-    private JsonNode post(RestClient client, String path, Map<String, Object> body, AiHeaders h) {
+    /** 부를 때마다 C4 `c2_call_log` 한 줄(성공 · 실패 모두). 기록이 실패해도 안내는 그대로. */
+    private JsonNode post(RestClient client, String operation, String path, Map<String, Object> body, AiHeaders h) {
+        String requestId = UUID.randomUUID().toString();
+        long start = System.nanoTime();
+        JsonNode out = null;
+        Integer status = null;
+        String error = null;
         try {
-            return client.post().uri(path)
+            out = client.post().uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Trace-Id", h.traceId())
                     .header("X-Job-Id", h.jobId())
-                    .header("X-Request-Id", UUID.randomUUID().toString())
+                    .header("X-Request-Id", requestId)
                     .header("X-Attempt", String.valueOf(h.attempt()))
                     .header("X-Timeout-Ms", String.valueOf(h.timeoutMs()))
                     .body(body)
                     .retrieve()
                     .body(JsonNode.class);
+            status = 200;
+            return out;
         } catch (RestClientResponseException e) {
-            throw toAiError(e);
+            status = e.getStatusCode().value();
+            AiCallException ex = toAiError(e);
+            error = ex.code();
+            throw ex;
         } catch (ResourceAccessException e) {
+            error = "CONNECTION";
             throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage());
+        } finally {
+            if (callLog) {
+                long waitMs = (System.nanoTime() - start) / 1_000_000;
+                C2CallLog.write(mapper, C2CallLog.entry(operation, h, requestId, body, out, status, error, waitMs));
+            }
         }
     }
 
