@@ -377,6 +377,69 @@ class GuideApiTest {
                 .withRequestBody(matchingJsonPath("$.candidates[?(@.idx == 6)]")));
     }
 
+    // ---------- 12/22 실기기 시험(우진님 #필기방): 앱 후보 · 앱 고른 뒤 할 일 바뀜 ----------
+
+    /** AI가 등록 안 한 앱(쿠팡)을 후보로 내도 고르기 후보에는 등록 앱만. */
+    @Test
+    void appQuestionShowsOnlyRegisteredApps() throws Exception {
+        ObjectNode clarify = appClarify("cancel_order");
+        ((ObjectNode) clarify.path("clarify")).putArray("options").add("코레일톡").add("쿠팡");
+        stubAi("/ai/v1/intent", clarify, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("ask").path("options")).hasSize(1);
+        assertThat(r.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
+    }
+
+    /** 앱만 골랐는데 AI가 할 일을 바꾸면(주문 취소 → 재주문) 확인(CONFIRM)으로 가지 않고 다시 물음. */
+    @Test
+    void taskChangeAfterAppPickDoesNotConfirm() throws Exception {
+        ObjectNode clarify = appClarify("cancel_order");
+        ((ObjectNode) clarify.path("clarify")).putArray("options").add("코레일톡");
+        stubAi("/ai/v1/intent", clarify, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+
+        ObjectNode ready = (ObjectNode) c2("ok01-intent-new");
+        ((ObjectNode) ready.path("goal")).put("task", "reorder");
+        stubAi("/ai/v1/intent", ready, 0);
+        ObjectNode button = (ObjectNode) voice(sid, "", "21");
+        button.putObject("input").put("type", "BUTTON").put("value", "코레일톡");
+        JsonNode r = call("/v1/guide/intent", button, ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("ask").path("type").asText()).isEqualTo("QUESTION");
+        assertThat(r.has("goal")).isFalse();
+    }
+
+    /** 할 일이 그대로면(앱만 채워짐) 지금처럼 확인으로. */
+    @Test
+    void sameTaskAfterAppPickConfirms() throws Exception {
+        stubAi("/ai/v1/intent", appClarify("book_ticket"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        ObjectNode button = (ObjectNode) voice(sid, "", "22");
+        button.putObject("input").put("type", "BUTTON").put("value", "코레일톡");
+        JsonNode r = call("/v1/guide/intent", button, ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
+    private ObjectNode appClarify(String task) throws IOException {
+        ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
+        clarify.put("status", "clarify");
+        ((ObjectNode) clarify.path("goal")).putNull("package");
+        if (task == null) {
+            ((ObjectNode) clarify.path("goal")).putNull("task");
+        } else {
+            ((ObjectNode) clarify.path("goal")).put("task", task);
+        }
+        clarify.putArray("missing").add("package");
+        clarify.putObject("clarify").put("about", "package").put("question", "어느 앱으로 하실까요?");
+        clarify.putNull("confirm");
+        return clarify;
+    }
+
     // ---------- 우진님 #31 리뷰(12/21) ----------
 
     @Test

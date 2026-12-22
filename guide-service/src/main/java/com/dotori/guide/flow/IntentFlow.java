@@ -55,11 +55,13 @@ public class IntentFlow {
     private final int clarifyLimit;
     private final RegisteredApps apps;
     private final NoConsentStop noConsent;
+    private final boolean stopOnTaskChange;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
                @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps,
-               NoConsentStop noConsent) {
+               NoConsentStop noConsent,
+               @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -70,6 +72,7 @@ public class IntentFlow {
         this.clarifyLimit = clarifyLimit;
         this.apps = apps;
         this.noConsent = noConsent;
+        this.stopOnTaskChange = stopOnTaskChange;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -272,6 +275,22 @@ public class IntentFlow {
         if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null || confirm == null) {
             throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
         }
+        // 앱만 되물었는데(asked = package) AI 답에서 할 일이 바뀌면 확인으로 넘기지 않음(12/22 실기기 시험 09-A:
+        // 주문 취소 → 재주문). 목표를 비우고 다시 말해 달라고 함. 앱 이름만 채우는 건 그대로 확인으로
+        if (stopOnTaskChange && s.getPhase() == Phase.CLARIFYING && "package".equals(s.getAsked())
+                && s.getGoal() != null && s.getGoal().get("task") != null
+                && !s.getGoal().get("task").equals(goal.get("task"))) {
+            log.info("task changed while asking app session={} from={} to={}", s.getId(), s.getGoal().get("task"),
+                    goal.get("task"));
+            s.setPhase(Phase.IDLE);
+            s.setGoal(null);
+            s.setAsked(null);
+            s.setClarifyCount(0);
+            store.save(s);
+            String q = "하실 일을 다시 말씀해 주세요";
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
+                    new Ask("QUESTION", q, null), null, null, q, null);
+        }
         String kind = out.path("kind").asText();
         boolean sameApp = Goals.packageOf(goal).equals(Goals.packageOf(s.getGoal()));
         // 안내 중 같은 앱에서 바꾸기 · 더하기면 바꾸기 전 목표를 두고 확인만 받음(「네」 뒤 OPEN_APP으로 가지 않음)
@@ -304,11 +323,13 @@ public class IntentFlow {
         s.setPhase(Phase.CLARIFYING);
         s.setAsked(c.path("about").asText());
         store.save(s);
-        List<String> options = new ArrayList<>();
-        c.path("options").forEach(o -> options.add(o.asText()));
+        List<String> raw = new ArrayList<>();
+        c.path("options").forEach(o -> raw.add(o.asText()));
+        List<String> options = "package".equals(c.path("about").asText())
+                ? apps.appOptions(raw, req.installedApps()) : (raw.isEmpty() ? null : raw);
         String q = c.path("question").asText();
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
-                new Ask("QUESTION", q, options.isEmpty() ? null : options), null, Goals.toC1(goal), q, null);
+                new Ask("QUESTION", q, options), null, Goals.toC1(goal), q, null);
     }
 
     /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */
