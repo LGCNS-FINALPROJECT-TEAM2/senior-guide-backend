@@ -38,6 +38,9 @@ dotori:
     job-deadline: 15s
     # WAIT 뒤 폰이 다시 묻기까지 (C1 처음 값)
     retry-after: 3s
+    # C2 호출 한 번 = 로그 한 줄(로그 이름 c2_call_log, C4 c2_call_log). 숫자 · 번호만, 화면 글자 · 말 원문은 안 남김.
+    # 계약에 있는 기록 규칙이라 기본 켬, 끄면 아무것도 안 남김
+    call-log: ${GUIDE_C2_CALL_LOG:true}
     # 이 값보다 확신이 낮으면(점수 없음 포함) 강조하지 않고 PICK_BY_USER + AI_UNSURE (12/20 확정 「강조는 0.9 이상만」)
     # C1 ok04 · C2 ok02 예시는 아직 0.86 GUIDE라 계약 쪽 예시 고치기는 contract-1224 세션 몫
     min-confidence: 0.9
