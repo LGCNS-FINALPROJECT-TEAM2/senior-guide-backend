@@ -30,6 +30,11 @@ public class GuideSession {
 
     private String asked;
 
+    /** 안내 중 바꾸기를 확인받는 동안만: 바꾸기 전 목표(V2). 「네」면 버리고 「아니요」면 되돌림 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "resume_goal")
+    private Map<String, Object> resumeGoal;
+
     @Column(name = "clarify_count", nullable = false)
     private int clarifyCount;
 
@@ -68,6 +73,8 @@ public class GuideSession {
 
     public void setPhase(Phase phase) { this.phase = phase.name(); }
     public void setGoal(Map<String, Object> goal) { this.goal = goal; }
+    public Map<String, Object> getResumeGoal() { return resumeGoal; }
+    public void setResumeGoal(Map<String, Object> resumeGoal) { this.resumeGoal = resumeGoal; }
     public void setAsked(String asked) { this.asked = asked; }
     public void setClarifyCount(int clarifyCount) { this.clarifyCount = clarifyCount; }
     public void touch(Instant now) { this.updatedAt = now; }
