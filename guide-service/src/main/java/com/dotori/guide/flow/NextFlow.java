@@ -74,7 +74,8 @@ public class NextFlow {
         long t0 = System.nanoTime();
         String newSessionId = null;
         GuideSession s = store.find(req.sessionId(), accountId).filter(x -> !x.isEnded()).orElse(null);
-        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(안내 도중 끈 경우 · WAIT 재조회 포함, 팀장 12/21 · PLT-17)
+        // 동의 끄면 AI를 부르지 않고 멈춤(안내 도중 끈 경우 · WAIT 재조회 포함, 팀장 12/21 · PLT-17).
+        // 읽기 실패는 ConsentReader가 예외 → 503 SERVER_BUSY, 세션 그대로(C1 0.17.1)
         boolean allowed = consent.externalAiAllowed(accountId);
         if (s == null) {
             // 세션이 없어도 요청에 goal이 있으면 404 대신 새 세션으로 이어 감(C1 0.9.0 · SFR-030)

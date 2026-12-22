@@ -167,7 +167,7 @@ public class IntentFlow {
 
     private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
                                    String key, String text) {
-        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(팀장 12/21 · PLT-17). 확인 「네 · 아니요」처럼 AI가 필요 없는 말은 그대로
+        // 동의 끄면 AI를 부르지 않고 멈춤(팀장 12/21 · PLT-17). 읽기 실패는 ConsentReader가 예외 → 503 SERVER_BUSY(C1 0.17.1). 확인 「네 · 아니요」처럼 AI가 필요 없는 말은 그대로
         if (!consent.externalAiAllowed(accountId)) {
             return stopNoConsent(s, req);
         }
