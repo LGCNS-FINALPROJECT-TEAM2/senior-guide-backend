@@ -25,8 +25,9 @@ final class Goals {
 
     @SuppressWarnings("unchecked")
     static Goal toC1(Map<String, Object> goal) {
-        // 앱을 되묻는 중(C2 package null)은 C1 Goal(package 필수)을 어기니 goal을 싣지 않는다(통합 뒤 수정)
-        if (goal == null || goal.get("package") == null) {
+        // C1 Goal은 package · task가 모두 필수. 앱이나 할 일을 되묻는 중(C2 package 또는 task null)이면
+        // 세션에는 부분 목표를 두고 C1 응답에는 goal을 싣지 않는다(통합 뒤 수정 · 우진님 #31 리뷰)
+        if (goal == null || goal.get("package") == null || goal.get("task") == null) {
             return null;
         }
         Object slots = goal.get("slots");

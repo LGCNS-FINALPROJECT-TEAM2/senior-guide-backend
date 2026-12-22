@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,12 @@ import java.util.Map;
  * 모르는 칸은 무시한다(C4 compat). 응답은 값이 없는 칸을 보내지 않는다.
  */
 public final class GuideDtos {
+
+    /** C3 package 모양(C1 installedApps 항목과 같음). */
+    public static final String PACKAGE = "^[a-zA-Z][\\w.]*$";
+
+    /** C1 end · TraceBatch endType(0.16.0 USER_REPORTED_DONE 포함). */
+    public static final String END_TYPE = "COMPLETED|USER_REPORTED_DONE|USER_STOP|LEFT_APP|OUT_OF_SCOPE";
 
     private GuideDtos() {
     }
@@ -26,7 +34,8 @@ public final class GuideDtos {
             @NotBlank @Size(max = 64) String utteranceId,
             String stuck,
             @Valid IntentInput input,
-            List<String> installedApps,
+            // C1 0.16.1: 50개까지 · 항목은 C3 package 모양(null 항목 · 잘못된 이름은 400, 우진님 #31 12/21)
+            @Size(max = 50) List<@NotNull @Size(min = 1, max = 200) @Pattern(regexp = PACKAGE) String> installedApps,
             Map<String, Object> userContext) {
 
         public boolean waiting() {
@@ -156,9 +165,9 @@ public final class GuideDtos {
     public record EndRequest(
             @NotBlank @Size(max = 64) String sessionId,
             @NotBlank @Size(max = 64) String requestId,
-            @NotBlank String endType,
+            @NotBlank @Pattern(regexp = END_TYPE) String endType,
             String snapshotId,
-            Integer localSteps) {
+            @PositiveOrZero Integer localSteps) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -38,7 +38,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest(properties = {
         "dotori.ai.wait-budget=1s",
         "dotori.ai.job-deadline=4s",
-        "dotori.ai.retry-after=3s"
+        "dotori.ai.retry-after=3s",
+        "dotori.apps.send-installed-apps=true"
 })
 @AutoConfigureMockMvc
 class GuideApiTest {
@@ -371,6 +372,143 @@ class GuideApiTest {
         assertThat(r.path("target").path("idx").asInt()).isEqualTo(3);
         AI.verify(postRequestedFor(urlEqualTo("/ai/v1/pick"))
                 .withRequestBody(matchingJsonPath("$.candidates[?(@.idx == 6)]")));
+    }
+
+    // ---------- 우진님 #31 리뷰(12/21) ----------
+
+    @Test
+    void askingForTaskSendsNoGoalWithoutTask() throws Exception {
+        // 앱은 정해지고 할 일을 되묻는 중(C2 package 있음 · task null)도 C1 Goal(task 필수)을 어기니 goal을 싣지 않음
+        ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");
+        clarify.put("status", "clarify");
+        ((ObjectNode) clarify.path("goal")).putNull("task");
+        ((ObjectNode) clarify.path("goal")).putObject("slots");
+        clarify.putArray("missing").add("task");
+        clarify.putObject("clarify").put("about", "task").put("question", "코레일톡에서 무엇을 할까요?");
+        clarify.putNull("confirm");
+        stubAi("/ai/v1/intent", clarify, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.has("goal")).isFalse();
+    }
+
+    @Test
+    void clickableOcrTextWithParentPointsToParent() throws Exception {
+        // OCR 글자는 누를 수 있다고 와도 부모가 있으면 부모를 짚음(C1 0.12.0)
+        JsonNode r = pickOnExtraElement("OCR", true, 6);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void clickableA11yWithParentKeepsItself() throws Exception {
+        // A11Y는 누를 수 없는 글자 칸일 때만 부모로 바꿈. 누를 수 있는 칸은 그 칸 그대로
+        JsonNode r = pickOnExtraElement("A11Y", true, 6);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).isEqualTo(6);
+    }
+
+    @Test
+    void pickNotSentToAiIsNotHighlighted() throws Exception {
+        // 후보 150개 상한 밖이라 AI에 보내지 않은 번호를 AI가 돌려주면 강조하지 않음
+        String sid = startGuiding();
+        ObjectNode req = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        var elements = (com.fasterxml.jackson.databind.node.ArrayNode) req.path("screen").path("elements");
+        int last = -1;
+        for (int i = 6; elements.size() < 300; i++) {
+            elements.addObject().put("idx", i).put("text", "칸" + i).put("role", "TEXT").put("clickable", false)
+                    .put("src", "A11Y").put("parentIdx", 3);
+            last = i;
+        }
+        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        pick.put("pick", last);
+        stubAi("/ai/v1/pick", pick, 0);
+        JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(r.has("target")).isFalse();
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/pick"))
+                .withRequestBody(matchingJsonPath("$.candidates[149]")));
+    }
+
+    @Test
+    void waitRecheckOnlyAcceptsFirstSentCandidates() throws Exception {
+        // 처음 보낸 화면에 없던 번호(6)를 AI가 늦게 돌려주고, WAIT 뒤 다시 물을 때 그 번호가 화면에 생겨도 강조하지 않음
+        String sid = startGuiding();
+        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        pick.put("pick", 6);
+        stubAi("/ai/v1/pick", pick, 1500);
+        ObjectNode first = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        JsonNode r1 = call("/v1/guide/next", first, ACCOUNT, 200);
+        assertThat(r1.path("status").asText()).isEqualTo("WAIT");
+
+        ObjectNode again = first.deepCopy();
+        again.put("requestId", "6f0d2c1e-0004-b");
+        again.put("stuck", "WAITING");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) again.path("screen").path("elements")).addObject()
+                .put("idx", 6).put("text", "부산").put("role", "BUTTON").put("clickable", true).put("src", "A11Y");
+        JsonNode r2 = call("/v1/guide/next", again, ACCOUNT, 200);
+        assertThat(r2.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).hasSize(1);
+    }
+
+    @Test
+    void contractViolationsAre400() throws Exception {
+        // 우진님 #31(12/21): 계약 밖 endType · 음수 localSteps · 설치 앱 51개 · 잘못된 패키지 이름 · 목록 안 null
+        ObjectNode end = (ObjectNode) c1("ok09-end.request");
+        assertThat(call("/v1/guide/end", end.deepCopy().put("endType", "FINISHED"), ACCOUNT, 400)
+                .path("error").path("code").asText()).isEqualTo("BAD_REQUEST");
+        call("/v1/guide/end", end.deepCopy().put("localSteps", -1), ACCOUNT, 400);
+
+        ObjectNode many = (ObjectNode) c1("ok02-intent-voice.request").deepCopy();
+        var list = many.putArray("installedApps");
+        for (int i = 0; i < 51; i++) {
+            list.add("com.example.app" + i);
+        }
+        call("/v1/guide/intent", many, ACCOUNT, 400);
+
+        ObjectNode badName = (ObjectNode) c1("ok02-intent-voice.request").deepCopy();
+        badName.putArray("installedApps").add("코레일톡");
+        call("/v1/guide/intent", badName, ACCOUNT, 400);
+
+        ObjectNode nullItem = (ObjectNode) c1("ok02-intent-voice.request").deepCopy();
+        nullItem.putArray("installedApps").add("com.korail.talk").addNull();
+        call("/v1/guide/intent", nullItem, ACCOUNT, 400);
+    }
+
+    @Test
+    void installedAppsGoToAiWithNames() throws Exception {
+        // C1 0.16.3 · C2 0.6.5: 등록 앱만 이름을 붙여 넘기고, 이름을 모르는 앱은 뺌
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        ObjectNode req = (ObjectNode) c1("ok02-intent-voice.request").deepCopy();
+        req.putArray("installedApps").add("com.korail.talk").add("com.unknown.app");
+        call("/v1/guide/intent", req, ACCOUNT, 200);
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(matchingJsonPath("$.installed_apps.length()", equalTo("1")))
+                .withRequestBody(matchingJsonPath("$.installed_apps[0].package", equalTo("com.korail.talk")))
+                .withRequestBody(matchingJsonPath("$.installed_apps[0].name", equalTo("코레일톡"))));
+    }
+
+    @Test
+    void noInstalledAppsInfoSendsNothing() throws Exception {
+        // 폰이 정보를 안 보내면(칸 없음 · null) AI에도 싣지 않음 = 정보 없음
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        ObjectNode req = (ObjectNode) c1("ok02-intent-voice.request").deepCopy();
+        req.remove("installedApps");
+        call("/v1/guide/intent", req, ACCOUNT, 200);
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.notContaining("installed_apps")));
+    }
+
+    private JsonNode pickOnExtraElement(String src, boolean clickable, int pickIdx) throws Exception {
+        String sid = startGuiding();
+        ObjectNode req = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        ((com.fasterxml.jackson.databind.node.ArrayNode) req.path("screen").path("elements")).addObject()
+                .put("idx", 6).put("text", "서울").put("role", "TEXT").put("clickable", clickable).put("src", src)
+                .put("parentIdx", 3);
+        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        pick.put("pick", pickIdx);
+        stubAi("/ai/v1/pick", pick, 0);
+        return call("/v1/guide/next", req, ACCOUNT, 200);
     }
 
     // ---------- 출입증 ----------

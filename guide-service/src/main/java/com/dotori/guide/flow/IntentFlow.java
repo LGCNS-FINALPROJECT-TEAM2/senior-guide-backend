@@ -10,6 +10,7 @@ import com.dotori.guide.api.GuideDtos.IntentResponse;
 import com.dotori.guide.api.GuideDtos.Notice;
 import com.dotori.guide.api.SessionNotFoundException;
 import com.dotori.guide.consent.ConsentReader;
+import com.dotori.guide.map.RegisteredApps;
 import com.dotori.guide.session.GuideSession;
 import com.dotori.guide.session.GuideSession.Phase;
 import com.dotori.guide.session.SessionStore;
@@ -52,10 +53,11 @@ public class IntentFlow {
     private final Clock clock;
     private final long retryAfterMs;
     private final int clarifyLimit;
+    private final RegisteredApps apps;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
-               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit) {
+               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -64,6 +66,7 @@ public class IntentFlow {
         this.clock = clock;
         this.retryAfterMs = retryAfter.toMillis();
         this.clarifyLimit = clarifyLimit;
+        this.apps = apps;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -158,6 +161,10 @@ public class IntentFlow {
     private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
                                    String key, String text) {
         Map<String, Object> input = c2Input(s, text, consent.externalAiAllowed(accountId));
+        List<Map<String, String>> installed = apps.toC2(req.installedApps());
+        if (installed != null) {
+            input.put("installed_apps", installed);
+        }
         jobs.start(key, s.getId(), h -> ai.intent(input, h), traceId);
         return finish(s, req, key);
     }

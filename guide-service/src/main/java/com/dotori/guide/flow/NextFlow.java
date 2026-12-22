@@ -16,13 +16,18 @@ import com.dotori.guide.session.GuideSession;
 import com.dotori.guide.session.GuideSession.Phase;
 import com.dotori.guide.session.SessionStore;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +43,8 @@ public class NextFlow {
     private static final Logger log = LoggerFactory.getLogger(NextFlow.class);
     private static final int MAX_CANDIDATES = 150;
     private static final int MAX_INFO = 100;
+    /** AI에 실제로 보낸 후보 번호를 결과에 붙여 두는 칸(서버 안에서만, 폰 · 로그로 안 나감). */
+    static final String SENT_IDX = "_sentIdx";
 
     private final SessionStore store;
     private final InFlightJobs jobs;
@@ -92,7 +99,10 @@ public class NextFlow {
                 return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "누를 곳을 찾지 못했어요", t0);
             }
             Map<String, Object> input = pickInput(s, req, candidates, consent.externalAiAllowed(accountId));
-            jobs.start(key, s.getId(), h -> ai.pick(input, h), traceId);
+            ArrayNode sent = JsonNodeFactory.instance.arrayNode();
+            candidates.forEach(c -> sent.add((Integer) c.get("idx")));
+            // 처음 보낸 후보를 결과에 붙여 둠: WAIT 뒤 다시 물어도 이 목록으로 검사(우진님 #31 리뷰)
+            jobs.start(key, s.getId(), h -> withSent(ai.pick(input, h), sent), traceId);
         }
 
         InFlightJobs.Outcome out = jobs.await(key);
@@ -167,6 +177,34 @@ public class NextFlow {
         return in;
     }
 
+    private static JsonNode withSent(JsonNode out, ArrayNode sent) {
+        if (out instanceof ObjectNode o) {
+            ObjectNode copy = o.deepCopy();
+            copy.set(SENT_IDX, sent);
+            return copy;
+        }
+        return out;
+    }
+
+    private static Set<Integer> sentIdx(JsonNode out) {
+        Set<Integer> set = new HashSet<>();
+        out.path(SENT_IDX).forEach(n -> set.add(n.asInt()));
+        return set;
+    }
+
+    /**
+     * 고른 칸 → 짚을 칸(C1 0.12.0 parentIdx). OCR 글자는 부모가 있으면 늘 부모,
+     * A11Y는 누를 수 없는 글자 칸일 때만 부모. 부모가 없거나 누를 수 없으면 null(강조 안 함).
+     */
+    static Element targetOf(List<Element> elements, Element picked) {
+        if (picked == null) {
+            return null;
+        }
+        boolean useParent = picked.parentIdx() != null
+                && ("OCR".equals(picked.src()) || !Boolean.TRUE.equals(picked.clickable()));
+        return useParent ? find(elements, picked.parentIdx()) : picked;
+    }
+
     private NextResponse map(NextRequest req, String sid, JsonNode out, List<Element> elements, long t0) {
         long aiMs = out.path("meta").path("latency_ms").asLong(0);
         String say = out.path("say").isTextual() ? out.path("say").asText() : null;
@@ -174,12 +212,13 @@ public class NextFlow {
         String action = out.path("action").asText();
         switch (action) {
             case "TAP" -> {
-                Element picked = find(elements, out.path("pick"));
-                // 글자 칸을 골랐으면 부모 버튼으로(OCR · 누를 수 없는 A11Y 글자 칸, C1 0.12.0)
-                Element target = picked;
-                if (picked != null && !Boolean.TRUE.equals(picked.clickable()) && picked.parentIdx() != null) {
-                    target = find(elements, picked.parentIdx());
+                // AI에 보낸 후보에 없는 번호는 받지 않음(후보 150개 상한 밖 · WAIT 뒤 화면 다름, 우진님 #31 리뷰)
+                JsonNode pick = out.path("pick");
+                if (!pick.isInt() || !sentIdx(out).contains(pick.asInt())) {
+                    return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
+                Element picked = find(elements, pick);
+                Element target = targetOf(elements, picked);
                 // 서버도 AI 답을 다시 검사: 후보에 없는 번호 · 누를 수 없는 칸 · 확신 낮음이면 강조하지 않음
                 if (target == null || !Boolean.TRUE.equals(target.clickable())
                         || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
