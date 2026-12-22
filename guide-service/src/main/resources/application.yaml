@@ -38,8 +38,21 @@ dotori:
     job-deadline: 15s
     # WAIT 뒤 폰이 다시 묻기까지 (C1 처음 값)
     retry-after: 3s
-    # 이 값보다 확신이 낮으면 강조하지 않음 (C4 확신도 낮음 기준 [안])
-    min-confidence: 0.6
+    # 이 값보다 확신이 낮으면(점수 없음 포함) 강조하지 않고 PICK_BY_USER + AI_UNSURE (12/20 확정 「강조는 0.9 이상만」)
+    # C1 ok04 · C2 ok02 예시는 아직 0.86 GUIDE라 계약 쪽 예시 고치기는 contract-1224 세션 몫
+    min-confidence: 0.9
+    pick-history:
+      # C2 pick history(최근 짚은 칸 글자 3개)를 서버 메모리에 쌓아 보냄. 끄면 늘 빈 목록(12/22 전과 같음)
+      enabled: ${GUIDE_PICK_HISTORY:true}
+      # 이 시간 동안 next가 없는 세션의 기록은 버림
+      idle-ttl: 30m
   consent:
     # account.consent_current 의 외부 AI 전송 동의 kind 이름
     ai-kind: AI_OVERSEAS_TRANSFER
+  apps:
+    # 켜면 C1 installedApps에 이름을 붙여 C2 intent의 installed_apps로 넘김(C1 0.16.3 · C2 0.6.5). 새 동작이라 기본 끔
+    send-installed-apps: ${GUIDE_SEND_INSTALLED_APPS:false}
+    # 12월 서버 등록 앱(12/22 결정: 코레일+ · 배달의민족). 운영 DB(ops)가 들어오면 거기서 읽음
+    names:
+      "[com.korail.talk]": 코레일톡
+      "[com.sampleapp]": 배달의민족
