@@ -39,8 +39,9 @@ dotori:
     # WAIT 뒤 폰이 다시 묻기까지 (C1 처음 값)
     retry-after: 3s
     # 이 값보다 확신이 낮으면(점수 없음 포함) 강조하지 않고 PICK_BY_USER + AI_UNSURE (12/20 확정 「강조는 0.9 이상만」)
-    # C1 ok04 · C2 ok02 예시는 아직 0.86 GUIDE라 계약 쪽 예시 고치기는 contract-1224 세션 몫
     min-confidence: 0.9
+    # 이 이상 min-confidence 미만이고 AI가 alt_pick을 주면 두 곳을 choices로 글로만 알림(C4 confidence.mid, 우진님 12/22)
+    mid-confidence: 0.6
     pick-history:
       # C2 pick history(최근 짚은 칸 글자 3개)를 서버 메모리에 쌓아 보냄. 끄면 늘 빈 목록(12/22 전과 같음)
       enabled: ${GUIDE_PICK_HISTORY:true}

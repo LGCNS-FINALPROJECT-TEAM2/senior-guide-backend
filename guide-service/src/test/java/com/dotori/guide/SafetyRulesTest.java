@@ -116,6 +116,43 @@ class SafetyRulesTest {
         assertThat(r.has("target")).isFalse();
     }
 
+    /** 0.6 ~ 0.9이고 AI가 두 번째 후보(alt_pick)를 주면 강조 없이 choices 두 곳(우진님 12/22 재현 시험). */
+    @ParameterizedTest
+    @ValueSource(doubles = {0.60, 0.86, 0.89})
+    void midConfidenceSendsTwoChoicesWithoutHighlight(double confidence) throws Exception {
+        String sid = startGuiding();
+        ObjectNode t = tap(confidence);
+        t.put("alt_pick", 4);
+        stubPick(t);
+        JsonNode r = call("/v1/guide/next", screen(sid));
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
+        assertThat(r.has("target")).isFalse();
+        assertThat(r.path("choices")).hasSize(2);
+        assertThat(r.path("choices").get(0).path("idx").asInt()).isEqualTo(3);
+        assertThat(r.path("choices").get(0).path("text").asText()).isEqualTo("출발");
+        assertThat(r.path("choices").get(1).path("idx").asInt()).isEqualTo(4);
+        assertThat(r.path("choices").get(1).path("text").asText()).isEqualTo("도착");
+    }
+
+    /** 0.6 미만 · 두 번째 후보가 없거나 쓸 수 없으면(같은 칸 · 누를 수 없는 칸 · 화면에 없는 번호) choices 없음. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0.55:4", "0.86:3", "0.86:0", "0.86:99", "0.86:none"})
+    void noChoicesWhenSecondIsUnusable(String c) throws Exception {
+        String[] p = c.split(":");
+        String sid = startGuiding();
+        ObjectNode t = tap(Double.parseDouble(p[0]));
+        if (!"none".equals(p[1])) {
+            t.put("alt_pick", Integer.parseInt(p[1]));
+        }
+        stubPick(t);
+        JsonNode r = call("/v1/guide/next", screen(sid));
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
+        assertThat(r.has("target")).isFalse();
+        assertThat(r.has("choices")).isFalse();
+    }
+
     @Test
     void ninetyIsHighlighted() throws Exception {
         String sid = startGuiding();
@@ -180,14 +217,21 @@ class SafetyRulesTest {
         assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
     }
 
+    /**
+     * 동의를 못 읽으면 「꺼짐」(STOP NO_AI_CONSENT)과 다르게 503 SERVER_BUSY + Retry-After(우진님 12/22).
+     * AI를 부르지 않고, 철회로 저장하지 않고, 세션도 끝내지 않음 → 다시 읽히면 같은 세션으로 이어 감.
+     */
     @Test
-    void consentReadFailureAlsoStops() throws Exception {
+    void consentReadFailureIsServerBusyNotWithdrawn() throws Exception {
         String sid = startGuiding();
         stubPick(tap(0.95));
         jdbc.execute("ALTER VIEW account.consent_current RENAME TO consent_current_hidden");
         try {
-            JsonNode r = call("/v1/guide/next", screen(sid));
-            assertStopped(r);
+            MvcResult res = raw("/v1/guide/next", screen(sid));
+            assertThat(res.getResponse().getStatus()).isEqualTo(503);
+            assertThat(res.getResponse().getHeader("Retry-After")).isNotBlank();
+            JsonNode body = mapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(body.path("error").path("code").asText()).isEqualTo("SERVER_BUSY");
             assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
         } finally {
             jdbc.execute("ALTER VIEW account.consent_current_hidden RENAME TO consent_current");
@@ -196,7 +240,12 @@ class SafetyRulesTest {
         Boolean active = jdbc.queryForObject("SELECT active FROM account.consent_current WHERE account_id = ?",
                 Boolean.class, account);
         assertThat(active).isTrue();
-        assertEnded(sid);
+        // 세션은 살아 있음: 다시 읽히면 같은 세션으로 안내
+        assertThat(jdbc.queryForObject("SELECT end_type FROM guide.guide_session WHERE id = ?", String.class, sid))
+                .isNull();
+        JsonNode again = call("/v1/guide/next", screen(sid));
+        assertThat(again.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(again.has("sessionId")).as("새 세션을 만들지 않음(sessionId는 새로 만들 때만 옴)").isFalse();
     }
 
     // ---------- 도움 ----------
@@ -245,6 +294,14 @@ class SafetyRulesTest {
     private void stubAi(String path, JsonNode body) throws IOException {
         AI.stubFor(post(urlEqualTo(path)).willReturn(aResponse().withStatus(200)
                 .withHeader("Content-Type", "application/json").withBody(mapper.writeValueAsBytes(body))));
+    }
+
+    private MvcResult raw(String path, JsonNode body) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.post(path)
+                        .header("Authorization", "Bearer " + TestTokens.token(account))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body)))
+                .andReturn();
     }
 
     private JsonNode call(String path, JsonNode body) throws Exception {
