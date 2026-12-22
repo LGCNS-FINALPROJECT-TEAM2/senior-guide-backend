@@ -35,6 +35,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
+ * 12/22: C2 history(최근 짚은 칸 3개, {@link PickHistory}) · step(커넥톰 없으면 other)을 채움.
  * 12/18 범위: 커넥톰 · 민감 화면 규칙 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
  */
 @Service
@@ -50,16 +51,21 @@ public class NextFlow {
     private final InFlightJobs jobs;
     private final AiClient ai;
     private final ConsentReader consent;
+    private final PickHistory history;
+    private final NoConsentStop noConsent;
     private final long retryAfterMs;
     private final double minConfidence;
 
-    NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent,
+    NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
+             NoConsentStop noConsent,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
              @Value("${dotori.ai.min-confidence}") double minConfidence) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
         this.consent = consent;
+        this.history = history;
+        this.noConsent = noConsent;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
     }
@@ -68,10 +74,15 @@ public class NextFlow {
         long t0 = System.nanoTime();
         String newSessionId = null;
         GuideSession s = store.find(req.sessionId(), accountId).filter(x -> !x.isEnded()).orElse(null);
+        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(안내 도중 끈 경우 · WAIT 재조회 포함, 팀장 12/21 · PLT-17)
+        boolean allowed = consent.externalAiAllowed(accountId);
         if (s == null) {
             // 세션이 없어도 요청에 goal이 있으면 404 대신 새 세션으로 이어 감(C1 0.9.0 · SFR-030)
             if (req.goal() == null || req.goal().get("task") == null) {
                 throw new SessionNotFoundException();
+            }
+            if (!allowed) {
+                return stopNoConsent(req, null, t0);
             }
             s = store.create(accountId);
             Map<String, Object> goal = new LinkedHashMap<>();
@@ -83,6 +94,9 @@ public class NextFlow {
             s.setPhase(Phase.GUIDING);
             store.save(s);
             newSessionId = s.getId();
+        } else if (!allowed) {
+            noConsent.end(s);
+            return stopNoConsent(req, null, t0);
         }
         if (s.getGoal() == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
@@ -95,10 +109,12 @@ public class NextFlow {
                 return giveUp(req, newSessionId, t0);
             }
         } else {
+            // 새 화면이면 직전에 짚은 칸을 history에 1건 더함(재전송 · WAIT 재조회 · 되묻기 중은 기록 안 함)
+            List<Map<String, Object>> past = history.onScreen(s.getId(), req.snapshotId(), s.getPhase() == Phase.GUIDING);
             if (candidates.isEmpty()) {
                 return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "누를 곳을 찾지 못했어요", t0);
             }
-            Map<String, Object> input = pickInput(s, req, candidates, consent.externalAiAllowed(accountId));
+            Map<String, Object> input = pickInput(s, req, candidates, past, true);
             ArrayNode sent = JsonNodeFactory.instance.arrayNode();
             candidates.forEach(c -> sent.add((Integer) c.get("idx")));
             // 처음 보낸 후보를 결과에 붙여 둠: WAIT 뒤 다시 물어도 이 목록으로 검사(우진님 #31 리뷰)
@@ -114,7 +130,11 @@ public class NextFlow {
             log.info("pick give up session={} code={}", s.getId(), out.error().code());
             return giveUp(req, newSessionId, t0);
         }
-        return map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        NextResponse res = map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        if ("GUIDE".equals(res.status()) && res.target() != null) {
+            history.guided(s.getId(), req.snapshotId(), res.target().text());
+        }
+        return res;
     }
 
     /**
@@ -156,7 +176,7 @@ public class NextFlow {
     }
 
     private static Map<String, Object> pickInput(GuideSession s, NextRequest req, List<Map<String, Object>> candidates,
-                                                 boolean externalAi) {
+                                                 List<Map<String, Object>> past, boolean externalAi) {
         Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
         if (goal.get("package") == null) {
             goal.put("package", req.app().packageName());
@@ -169,12 +189,21 @@ public class NextFlow {
         }
         Map<String, Object> in = new HashMap<>();
         in.put("goal", goal);
-        in.put("step", null);
+        in.put("step", step());
         in.put("candidates", candidates);
         in.put("info", info);
-        in.put("history", List.of());
+        in.put("history", past);
         in.put("external_ai", externalAi);
         return in;
+    }
+
+    /**
+     * C2 PickInput.step(search · cart · consent · payment · done · other · null 중 하나).
+     * 커넥톰(MapCatalog)이 아직 없어 늘 other. 커넥톰이 들어오면 그 화면의 단계를 이 목록 안에서 골라 넣음
+     * (화면 key 자체는 이 칸 값이 아님, C2 0.6.5).
+     */
+    static String step() {
+        return "other";
     }
 
     private static JsonNode withSent(JsonNode out, ArrayNode sent) {
@@ -303,6 +332,11 @@ public class NextFlow {
         return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
                 "화면에서 직접 골라 주세요", "AI", null, null, "AI_RETRY_EXHAUSTED", null, null, null, null,
                 timing(t0, 0));
+    }
+
+    private static NextResponse stopNoConsent(NextRequest req, String sid, long t0) {
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, NoConsentStop.SAY, "RULE",
+                null, null, NoConsentStop.REASON, null, null, null, null, timing(t0, 0));
     }
 
     private static NextResponse rule(NextRequest req, String sid, String status, String reason, String say, long t0) {

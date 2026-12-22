@@ -100,7 +100,7 @@ class GuideApiTest {
     @Test
     void korailFlowMatchesContractExamples() throws Exception {
         stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
-        stubAi("/ai/v1/pick", c2("ok02-pick-tap"), 0);
+        stubAi("/ai/v1/pick", tap(), 0);
 
         // ok02: 말 → ASK CONFIRM
         JsonNode r1 = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
@@ -127,10 +127,11 @@ class GuideApiTest {
         // ok04: 화면 → GUIDE 「출발」
         JsonNode r3 = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
         JsonNode e3 = c1("ok04-next-ai.response");
-        for (String f : new String[] {"requestId", "snapshotId", "status", "target", "say", "source", "confidence",
-                "expectNext"}) {
+        // confidence는 강조 기준 0.9에 맞춰 가짜 AI가 0.92를 돌려줌(계약 예시 0.86은 contract-1224 세션이 고침)
+        for (String f : new String[] {"requestId", "snapshotId", "status", "target", "say", "source", "expectNext"}) {
             assertThat(r3.path(f)).as(f).isEqualTo(e3.path(f));
         }
+        assertThat(r3.path("confidence").asDouble()).isEqualTo(0.92);
         assertThat(r3.path("timing").path("aiMs").asLong()).isEqualTo(2140);
         assertThat(r3.has("sessionId")).isFalse();
         AI.verify(postRequestedFor(urlEqualTo("/ai/v1/pick"))
@@ -219,17 +220,19 @@ class GuideApiTest {
     }
 
     @Test
-    void noConsentRowSendsExternalAiFalse() throws Exception {
+    void noConsentRowStopsWithoutAi() throws Exception {
+        // 동의 행이 없으면 AI를 부르지 않고 STOP + NO_AI_CONSENT(팀장 12/21 · PLT-17, 12/22 전에는 external_ai=false로 이어 감)
         stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
-        call("/v1/guide/intent", c1("ok02-intent-voice.request"), NO_CONSENT_ACCOUNT, 200);
-        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
-                .withRequestBody(matchingJsonPath("$.external_ai", equalTo("false"))));
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), NO_CONSENT_ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("STOP");
+        assertThat(r.path("reason").asText()).isEqualTo("NO_AI_CONSENT");
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).isEmpty();
     }
 
     @Test
     void pickOutsideCandidatesIsNotHighlighted() throws Exception {
         stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
-        ObjectNode bad = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode bad = tap();
         bad.put("pick", 999);
         stubAi("/ai/v1/pick", bad, 0);
 
@@ -268,7 +271,7 @@ class GuideApiTest {
     @Test
     void paymentFailedBecomesAsk() throws Exception {
         String sid = startGuiding();
-        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode pick = tap();
         pick.put("action", "UNKNOWN");
         pick.putNull("pick");
         pick.putObject("blocked").put("reason", "payment_failed").put("message", "결제가 안 됐어요");
@@ -364,7 +367,7 @@ class GuideApiTest {
                 .addObject();
         label.put("idx", 6).put("text", "서울").put("role", "TEXT").put("clickable", false).put("src", "A11Y")
                 .put("parentIdx", 3);
-        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode pick = tap();
         pick.put("pick", 6);
         stubAi("/ai/v1/pick", pick, 0);
         JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
@@ -420,7 +423,7 @@ class GuideApiTest {
                     .put("src", "A11Y").put("parentIdx", 3);
             last = i;
         }
-        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode pick = tap();
         pick.put("pick", last);
         stubAi("/ai/v1/pick", pick, 0);
         JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
@@ -434,7 +437,7 @@ class GuideApiTest {
     void waitRecheckOnlyAcceptsFirstSentCandidates() throws Exception {
         // 처음 보낸 화면에 없던 번호(6)를 AI가 늦게 돌려주고, WAIT 뒤 다시 물을 때 그 번호가 화면에 생겨도 강조하지 않음
         String sid = startGuiding();
-        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode pick = tap();
         pick.put("pick", 6);
         stubAi("/ai/v1/pick", pick, 1500);
         ObjectNode first = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
@@ -505,7 +508,7 @@ class GuideApiTest {
         ((com.fasterxml.jackson.databind.node.ArrayNode) req.path("screen").path("elements")).addObject()
                 .put("idx", 6).put("text", "서울").put("role", "TEXT").put("clickable", clickable).put("src", src)
                 .put("parentIdx", 3);
-        ObjectNode pick = (ObjectNode) c2("ok02-pick-tap");
+        ObjectNode pick = tap();
         pick.put("pick", pickIdx);
         stubAi("/ai/v1/pick", pick, 0);
         return call("/v1/guide/next", req, ACCOUNT, 200);
@@ -561,6 +564,13 @@ class GuideApiTest {
 
     private JsonNode c1(String name) throws IOException {
         return read("/contracts/c1/" + name + ".json");
+    }
+
+    /** C2 ok02(TAP 3번)에 확신만 0.92로: 강조 기준 0.9 위. */
+    private ObjectNode tap() throws IOException {
+        ObjectNode t = (ObjectNode) c2("ok02-pick-tap");
+        t.put("confidence", 0.92);
+        return t;
     }
 
     private JsonNode c2(String name) throws IOException {

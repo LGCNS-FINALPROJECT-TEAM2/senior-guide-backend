@@ -54,10 +54,12 @@ public class IntentFlow {
     private final long retryAfterMs;
     private final int clarifyLimit;
     private final RegisteredApps apps;
+    private final NoConsentStop noConsent;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
-               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps) {
+               @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps,
+               NoConsentStop noConsent) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -67,6 +69,7 @@ public class IntentFlow {
         this.retryAfterMs = retryAfter.toMillis();
         this.clarifyLimit = clarifyLimit;
         this.apps = apps;
+        this.noConsent = noConsent;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -74,6 +77,10 @@ public class IntentFlow {
         String key = "intent:" + s.getId() + ":" + req.utteranceId();
 
         if (req.waiting()) {
+            // 기다리는 사이에 동의를 껐으면 결과를 쓰지 않고 멈춤
+            if (!consent.externalAiAllowed(accountId)) {
+                return stopNoConsent(s, req);
+            }
             // WAIT 뒤 같은 발언의 결과를 다시 물음: 새 AI 호출을 만들지 않는다
             return jobs.exists(key) ? finish(s, req, key) : giveUp(s, req);
         }
@@ -160,13 +167,23 @@ public class IntentFlow {
 
     private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
                                    String key, String text) {
-        Map<String, Object> input = c2Input(s, text, consent.externalAiAllowed(accountId));
+        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(팀장 12/21 · PLT-17). 확인 「네 · 아니요」처럼 AI가 필요 없는 말은 그대로
+        if (!consent.externalAiAllowed(accountId)) {
+            return stopNoConsent(s, req);
+        }
+        Map<String, Object> input = c2Input(s, text, true);
         List<Map<String, String>> installed = apps.toC2(req.installedApps());
         if (installed != null) {
             input.put("installed_apps", installed);
         }
         jobs.start(key, s.getId(), h -> ai.intent(input, h), traceId);
         return finish(s, req, key);
+    }
+
+    private IntentResponse stopNoConsent(GuideSession s, IntentRequest req) {
+        noConsent.end(s);
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", null, null, null, null,
+                null, NoConsentStop.SAY, NoConsentStop.REASON);
     }
 
     /** C2 IntentInput. 시작 전 확인 중에 말로 고치면 새 요청으로 본다(goal 없이 idle). */
