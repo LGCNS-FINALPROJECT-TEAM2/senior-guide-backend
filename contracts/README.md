@@ -31,6 +31,7 @@
 | `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경 · 생략과 null) · S6 · S8 · S9 · S10 단위 시험 34개 | | |
 | `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M9(없는 화면 · STOP · WAIT 화면에서 짚기 · 확인 없이 결제 화면으로 들어가기 · 모르는 빈칸 · 경로 끊김 · 확인 단계 말풍선 빼기 등). 발행 전 운영도 같은 규칙 | | |
 | `tools/check_common.py` | C1 · C2와 C4의 상태 · 이유 · 오류 코드 · 짚기 방식(`tapPolicy`) · 헤더 · 시간 상한 비교, C3 오류 코드, C1 · C3 응답별 `X-Trace-Id` 참조 검사(C1은 0.16.1부터) | | |
+| `tools/check_retired.py` · `retired-phrases.yaml` | (12/22) **없앤 문구 검사**: 규칙을 바꿀 때 옛 문장을 목록에 한 줄 더하면, 계약 · 예시 · README에 다시 나올 때 실패. 옛 규칙 설명은 낫표 「…」 안에 쓰면 안 걸림. CHANGELOG는 안 봄 | | |
 | `tools/check_privacy.py` | C1 요청 예시가 C4 가리기(긴 글 · 잔액 · 리뷰)를 지키는지 P1 ~ P3 (0.8.0) | | |
 | `CHANGELOG.md` | 판 번호 · 바뀐 것 · 승인 | | |
 
@@ -97,6 +98,7 @@ python contracts/tools/test_check_semantics.py
 
 # 2-2) C1 · C2 · C3 값이 C4 공통과 같은지
 python contracts/tools/check_common.py contracts
+python contracts/tools/check_retired.py contracts
 
 # 2-3) C3 지도 파일 (모양 + 뜻)
 python contracts/tools/check_map.py contracts/c3-connectome.schema.json contracts/examples/korail-map
