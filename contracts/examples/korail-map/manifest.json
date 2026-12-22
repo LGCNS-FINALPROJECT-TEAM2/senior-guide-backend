@@ -58,5 +58,10 @@
     "file": "bad11-category-omitted.json",
     "expect": "fail",
     "note": "(C3 0.7.0 · 12/22 회의) category 칸을 뺌 → 틀림. 모르면 칸을 빼지 말고 null로"
+  },
+  {
+    "file": "bad12-target-slot-unknown.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/22 우진님) target_slot이 업무 slots에 없는 이름(seat_class) → M10 틀림"
   }
 ]

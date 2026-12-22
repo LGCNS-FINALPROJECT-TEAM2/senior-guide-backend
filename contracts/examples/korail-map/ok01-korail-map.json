@@ -244,6 +244,7 @@
     {
       "id": "e03b-arrival",
       "feature": "book_ticket",
+      "target_slot": "arrival",
       "from": "K1_MAIN",
       "to": "K2_STATION",
       "action": "TAP",
@@ -262,6 +263,7 @@
     {
       "id": "e03d-scroll-station",
       "feature": "book_ticket",
+      "target_slot": "arrival",
       "from": "K2_STATION",
       "to": "K2_STATION",
       "action": "SCROLL",
@@ -274,6 +276,7 @@
     {
       "id": "e03c-pick-arrival",
       "feature": "book_ticket",
+      "target_slot": "arrival",
       "from": "K2_STATION",
       "to": "K1_MAIN",
       "action": "TAP",
@@ -290,6 +293,7 @@
     {
       "id": "e04-date",
       "feature": "book_ticket",
+      "target_slot": "date",
       "from": "K1_MAIN",
       "to": "K3_DATE",
       "action": "TAP",
@@ -307,6 +311,7 @@
     {
       "id": "e04b-next-month",
       "feature": "book_ticket",
+      "target_slot": "date",
       "from": "K3_DATE",
       "to": "K3_DATE",
       "action": "TAP",
@@ -325,6 +330,7 @@
     {
       "id": "e05-pick-date",
       "feature": "book_ticket",
+      "target_slot": "date",
       "from": "K3_DATE",
       "to": "K3_DATE",
       "action": "TAP",
@@ -342,6 +348,7 @@
     {
       "id": "e05b-date-done",
       "feature": "book_ticket",
+      "target_slot": "date",
       "from": "K3_DATE",
       "to": "K1_MAIN",
       "action": "TAP",
