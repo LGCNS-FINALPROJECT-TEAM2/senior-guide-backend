@@ -155,5 +155,19 @@
     "kind": "request",
     "note": "사용 기록에 화면 글자 → 틀림(엄격 모드)",
     "expect": "schema_fail"
+  },
+  {
+    "file": "bad06-frame-sig-63.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0 · 옛 PR #17): frameSig가 63자 — 소문자 hex 정확히 64자만"
+  },
+  {
+    "file": "bad07-image-and-unavailable.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0 · 옛 PR #17): 사진(image)과 못 보낸 이유(imageUnavailable)를 함께 보냄"
   }
 ]

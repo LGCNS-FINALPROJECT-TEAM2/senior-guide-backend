@@ -1,11 +1,11 @@
-"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
+"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 · S12(0.7.0) 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
 PR #9 준우님 2차 리뷰(fd870bc 기준)의 확인 사례를 그대로 넣었어요."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null  # noqa: E402
+from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target  # noqa: E402
 
 
 def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
@@ -200,6 +200,37 @@ class NewAsksAppTaskOnly(unittest.TestCase):  # S11 (C2 0.6.7 · 우진님 #30 1
     def test_new_asks_slot_rejected(self):
         for slot in ("date", "passengers", "departure"):
             self.assertNotEqual(self.run_("new", slot), [])
+
+
+class AppName(unittest.TestCase):  # S9 · S12 (C2 0.7.0 목록 밖 앱 이름)
+    def g(self, **kw):
+        base = {"package": None, "version": None, "task": None, "slots": {}}
+        base.update(kw)
+        return base
+
+    def test_ready_with_app_name_ok(self):
+        q = {"phase": "idle", "goal": None, "asked": None}
+        a = {"kind": "new", "status": "ready", "goal": self.g(app_name="우리메모"), "missing": []}
+        self.assertEqual(check_package_null(q, a), [])
+        self.assertEqual(check_ready_target(a), [])
+
+    def test_ready_without_task_or_app_name_rejected(self):
+        a = {"kind": "new", "status": "ready", "goal": self.g(package="com.korail.talk"), "missing": []}
+        self.assertNotEqual(check_ready_target(a), [])
+
+    def test_ready_package_null_without_app_name_still_rejected(self):
+        q = {"phase": "idle", "goal": None, "asked": None}
+        a = {"kind": "new", "status": "ready", "goal": self.g(task="book_ticket"), "missing": []}
+        self.assertNotEqual(check_package_null(q, a), [])
+
+    def test_input_app_name_goal_any_phase_ok(self):
+        q = {"phase": "guiding", "goal": self.g(app_name="우리메모"), "asked": None}
+        a = {"kind": "new", "status": "out_of_scope", "goal": q["goal"], "missing": []}
+        self.assertEqual(check_package_null(q, a), [])
+
+    def test_pick_with_app_name_rejected(self):
+        q = {"goal": {"package": "com.korail.talk", "task": "book_ticket", "slots": {}, "app_name": "코레일톡"}, "candidates": [{"idx": 0}]}
+        self.assertNotEqual(check_pick(q, {"action": "UNKNOWN", "meta": {"latency_ms": 1}}), [])
 
 
 if __name__ == "__main__":

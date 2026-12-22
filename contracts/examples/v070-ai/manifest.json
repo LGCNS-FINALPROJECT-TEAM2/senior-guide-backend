@@ -1,0 +1,47 @@
+[
+  {
+    "file": "ok01-intent-app-name-ready.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0) 지원 앱 목록에 없는 앱을 이름으로 말함 — 앱 열기만"
+  },
+  {
+    "file": "ok01-intent-app-name-ready.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok01-intent-app-name-ready.request.json",
+    "note": "(0.7.0) package null + app_name, task 없이 ready(할 일 안 되물음). S9 · S12 통과"
+  },
+  {
+    "file": "bad01-intent-ready-no-task-no-app-name.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): ready인데 task도 app_name도 없음"
+  },
+  {
+    "file": "bad02-intent-app-name-empty.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): app_name이 빈 글자(minLength 1) → package null도 안 됨"
+  },
+  {
+    "file": "bad03-pick-with-app-name.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "틀림 짝: pick 입력 goal에 app_name"
+  },
+  {
+    "file": "bad03-pick-with-app-name.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "semantic_fail",
+    "pair": "bad03-pick-with-app-name.request.json",
+    "note": "틀림(0.7.0): /pick에는 지원 앱만 오고 app_name이 없음(S12)"
+  }
+]

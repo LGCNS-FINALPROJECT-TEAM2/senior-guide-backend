@@ -53,5 +53,10 @@
     "file": "bad10-date-placeholder-no-date-slot.json",
     "expect": "fail",
     "note": "업무 slots에 date가 없는데 날짜 빈칸 {date_say} · {date_ym} · {date_d}를 씀(M4, 박준우 #25 리뷰 12/17)"
+  },
+  {
+    "file": "bad11-category-omitted.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/22 회의) category 칸을 뺌 → 틀림. 모르면 칸을 빼지 말고 null로"
   }
 ]

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: C3 커넥톰 지도 내려받기 (폰 앱 ↔ 운영 서버)
-  version: 0.6.5
+  version: 0.7.0
   description: |
     폰이 지원 앱 목록과 앱별 지도(발행된 판)를 받아 가는 API예요. 정문이 `/v1/maps/*`를 ② 운영으로 보내요(ADR-01, 어르신 요청 길 밖). 지도 파일 모양은 `c3-connectome.schema.json`.
     공통 규칙(출입증 · `X-Trace-Id` · 오류 본문 · 모르는 칸 무시)은 C1과 같아요(`c4-common.yaml`).
@@ -27,6 +27,7 @@ info:
     - 판정 원본은 운영 서비스의 「패키지 → 카테고리」 표. **답은 안내 서비스가 그 DB 표를 읽어서 줘요**(어르신 요청 길이라 운영이 죽어도 답함, ADR-18 확인 12/7). 정문은 `/v1/apps/*`를 ① 안내로 보내요
     - (0.5.0 · SFR-066 · ADR-18 0.4 · PLT-60 · 82) 판정은 넷: `SUPPORTED` 지도 있음 · `LEARNING` 지도 없음(처음 만난 앱도, 카테고리로 막지 않음) · `EXCLUDED` 영구 제외 · `BLOCKED` 운영이 잠시 막음(PLT-82). 앞의 것이 이김: EXCLUDED → BLOCKED → SUPPORTED → LEARNING. 0.4.0까지의 `NOT_YET` · `CHECKING` · `retry_after_ms`는 없앰(정책상 안 하는 일을 「아직」처럼 알리지 않음 · 표에 없는 앱은 바로 LEARNING)
     - 「배우는 중」 표시는 `support: LEARNING`일 때만(C1 `source: LEARN`과 짝)
+    - (0.7.0 · 12/22 회의 · 앱 파트 3-05) **`category`는 목록 · 지도 파일 · `AppSupport` 세 곳 모두 「값 또는 명시적 null」**만 받아요. 칸을 빼면 틀림(검사에서 거절). 지원 여부는 `category`가 아니라 **`support`로만** 정해요 — 분류가 비었다고 지원 안 함으로 보거나 기본 분류를 채우지 않아요. 지도 파일 모양 판은 `c3/0.5.0`(category 칸이 꼭 있어서)
 
     ## 지키는 규칙 (0.3.0에 적음, 원래 규칙 그대로)
     - **발행 파일에는 서버 안 후보 상태(분석 중 · 후보 · 틀림 의심)를 넣지 않아요.** 학습 캐시(`guide.learn_cache`)는 서버 안에만 있고, 검토를 통과한 선만 발행 판에 들어가요
@@ -142,7 +143,7 @@ components:
             properties:
               package: { type: string, pattern: '^[a-zA-Z][\w.]*$', maxLength: 200, description: '(0.6.4) 지도 파일 `package`와 같은 모양, C1 `installedApps` · C2 `installed_apps`도 이 값' }
               name: { type: string, minLength: 1, maxLength: 50, description: '어르신께 보여 줄 앱 이름. (0.6.4 · 우진님 #30 리뷰) C2 `installed_apps[].name`과 같게 50자까지. (0.6.5 · 우진님 12/21) 응답에 꼭 있음: 안내 서버가 C1 `installedApps`에 이 이름을 붙여 C2로 넘기는데 C2는 이름이 필수라서. 운영이 앱을 등록할 때 이름을 꼭 넣음' }
-              category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK] }
+              category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: '(0.7.0 · 12/22 회의) 값 또는 명시적 null만, 칸 생략은 틀림(지도 파일 · `AppSupport`와 같음). 모르면 null. 지원 여부는 이 값으로 정하지 않음(`support`로만)' }
               map_version: { type: ['integer', 'null'], minimum: 1, description: 'null = 지원 앱이지만 지도가 아직 없음(전부 AI)' }
               app_version_range:
                 type: ['object', 'null']
@@ -156,7 +157,7 @@ components:
       required: [package, category, support]
       properties:
         package: { type: string }
-        category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: 모르면 null }
+        category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: '모르면 null. (0.7.0 · 12/22 회의) 값 또는 명시적 null만, 칸 생략은 틀림(목록 · 지도 파일과 같음). 비어 있어도 지원 여부는 `support`로만 판단' }
         support:
           type: string
           enum: [SUPPORTED, LEARNING, EXCLUDED, BLOCKED]
