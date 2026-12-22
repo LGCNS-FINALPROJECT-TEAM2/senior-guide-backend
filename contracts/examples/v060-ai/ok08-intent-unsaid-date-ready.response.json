@@ -1,6 +1,6 @@
 {
   "kind": "new",
-  "status": "clarify",
+  "status": "ready",
   "goal": {
     "package": "com.korail.talk",
     "version": null,
@@ -11,15 +11,9 @@
   },
   "changes": [],
   "unresolved": [],
-  "missing": [
-    "date"
-  ],
-  "clarify": {
-    "about": "date",
-    "question": "언제 가세요?",
-    "options": []
-  },
-  "confirm": null,
+  "missing": [],
+  "clarify": null,
+  "confirm": "부산 가는 기차표 예매를 도와드릴게요. 시작할까요?",
   "out_of_scope": null,
   "notices": [],
   "meta": {

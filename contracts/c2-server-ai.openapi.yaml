@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.4
+  version: 0.6.5
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -240,7 +240,7 @@ components:
       description: |
         목표. `package` · `task` 목록과 할 일별 `slots` 모양은 PLT-12 설정(AI-02 7절)이 원본.
         **코레일 `book_ticket`**(0.6.0): `departure` · `arrival` · `date`(YYYY-MM-DD) · `time`(HH:MM) · `passengers`(1 이상 정수) 모양은 **모두 선택**.
-        (0.6.3 · 12/18 팀 결정, AI 설정) `arrival` · `date`는 꼭 받는 값이라 빠지면 AI가 한 번 되물어요. `departure` · `time` · `passengers`는 되묻지 않고, 값이 없으면 칸을 빼거나 null이고 대상 앱 화면에서 어르신이 직접 골라요. 어르신이 말한 값은 그대로 둬요.
+        (0.6.5 · 12/19 팀장 확정 · AI 파트 12/18) **말하지 않은 값은 되묻지 않아요.** `departure` · `arrival` · `date` · `time` · `passengers` 모두 빠져도 되묻지 않고, 값이 없으면 칸을 빼거나 null이고 대상 앱 화면에서 어르신이 직접 골라요. 어르신이 말한 값은 그대로 둬요. (0.6.3의 「`arrival` · `date`는 빠지면 한 번 되물음」은 없앰)
         값이 있을 때만 형식을 `tools/check_semantics.py` S6(서버 의미 검사와 같은 규칙)이 확인해요. 0.5.0까지는 `departure` · `arrival` · `date`가 ready에서 필수였어요
       required: [package, version, task, slots]
       properties:
@@ -364,7 +364,7 @@ components:
         installed_apps:
           type: [array, 'null']
           maxItems: 50
-          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `/v1/apps`) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 그대로 넘겨요. 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
           items:
             type: object
             required: [package, name]
