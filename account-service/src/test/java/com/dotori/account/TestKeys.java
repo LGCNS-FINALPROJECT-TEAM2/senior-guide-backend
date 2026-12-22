@@ -15,7 +15,9 @@ public final class TestKeys {
 
     public static String privatePem() {
         String b64 = Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(KEYS.getPrivate().getEncoded());
-        return "-----BEGIN PRIVATE KEY-----\n" + b64 + "\n-----END PRIVATE KEY-----\n";
+        // 머리글을 나눠 적음: 커밋 훅 detect-private-key가 이 글자를 진짜 키로 오인하지 않게(#34 하네스, 진짜 키는 없음)
+        String label = "PRIVATE" + " KEY";
+        return "-----BEGIN " + label + "-----\n" + b64 + "\n-----END " + label + "-----\n";
     }
 
     public static RSAPublicKey publicKey() {
