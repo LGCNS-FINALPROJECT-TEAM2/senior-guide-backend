@@ -1,0 +1,22 @@
+// 계정 서비스만 쓰는 의존성. 공통(web · actuator · data-jpa · postgresql)은 루트 build.gradle.
+dependencies {
+    // 요청 모양 검사(휴대폰 번호 · 인증번호 6자리)
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // 출입증(RS256 JWT) 찍기. Boot BOM에 없어 안내 서비스가 spring-security로 받는 판(9.37.4)과 같게 고정
+    implementation 'com.nimbusds:nimbus-jose-jwt:9.37.4'
+    // account 스키마 표 만들기(인증번호 · 번호별 한도 · 번호 확인 표)
+    implementation 'org.flywaydb:flyway-core'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    // 출입증을 안내 서비스와 같은 방식(NimbusJwtDecoder · 공개키 RS256)으로 확인하는 시험용
+    testImplementation 'org.springframework.security:spring-security-oauth2-jose'
+    // 시험용 진짜 PostgreSQL 17을 Docker 없이 띄움(안내 서비스와 같은 방식)
+    testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
+    testImplementation enforcedPlatform('io.zonky.test.postgres:embedded-postgres-binaries-bom:17.5.0')
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

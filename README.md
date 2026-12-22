@@ -42,6 +42,15 @@ Compose는 PostgreSQL에 `guide`, `account`, `ops` 스키마와 각각의 DB 역
 
 AI 답을 8초 안에 못 받으면 `WAIT`(`AI_TIMEOUT`, 3초 뒤 다시)를 주고, 서버는 같은 작업을 15초까지 계속합니다. 앱이 `stuck: WAITING`으로 다시 물으면 새로 부르지 않고 그 작업의 결과를 줍니다. 15초를 넘기면 포기 응답(`AI_RETRY_EXHAUSTED`)입니다. 일시적 실패는 같은 작업 번호로 1번만 다시 합니다. 진행 중 작업은 파드 메모리에 있어 서버가 여러 대이면 다시 묻기가 다른 서버로 갈 수 있습니다(확인 필요). 세션 원본은 `guide.guide_session` 표(Flyway `V1`)입니다. 커넥톰, 민감 화면 기다림, 확인 뒤 짚기, 화면 이미지, 요청 한도는 아직 없습니다.
 
+계정 서비스에는 휴대폰 인증번호 API(계약 C1 `/v1/auth/phone/code` · `/v1/auth/phone/verify`)가 있습니다. 문자는 아직 모의로 보내므로 실제로 오지 않습니다. 앱에서 시험할 때는 `.env.spring`에 `ACCOUNT_PROFILES=dev`와 `ACCOUNT_DEV_FIXED_CODE=000000`을 넣으면 인증번호가 늘 그 값입니다. dev · local · test 프로필이 아닌데 고정 번호가 설정되어 있으면 계정 서비스가 시작하지 않습니다. `ACCOUNT_PHONE_HMAC_KEY`(32자 이상)는 휴대폰 번호를 해시하는 열쇠이며, 바꾸면 저장된 번호를 다시 찾을 수 없습니다.
+
+휴대폰 가입 · 로그인(`/v1/auth/phone/signup` · `/login`)은 출입증(RS256 JWT, `sub` = 계정 번호 · 15분)과 새로 받기 표(30일, DB에는 HMAC만)를 줍니다. 서명 비밀키 `ACCOUNT_JWT_PRIVATE_KEY`(PKCS#8 PEM 또는 머리줄 없는 base64)가 비면 어느 프로필에서도 계정 서비스가 시작하지 않습니다. 개발에서는 `./gradlew :guide-service:devToken`이 만든 열쇠 쌍을 같이 쓰면 계정 서비스가 준 출입증을 안내 서비스가 그대로 받습니다: `.env.spring`에 `ACCOUNT_JWT_PRIVATE_KEY=` 뒤로 `~/.dotori-dev/dev-jwt-private.b64` 내용을 한 줄로 넣습니다(`GUIDE_JWT_PUBLIC_KEY`는 같은 쌍의 공개키). 비밀키는 저장소와 공개 채널에 올리지 않습니다.
+
+```sh
+curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/code -H "Content-Type: application/json" -d '{"phoneNumber":"01000000000","appVersion":"0.1.0"}'
+curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: application/json" -d '{"verifyId":"<위 응답의 verifyId>","code":"000000"}'
+```
+
 중지할 때는 아래 명령을 사용합니다. 개발 데이터 볼륨은 유지됩니다.
 
 ```sh
