@@ -38,7 +38,11 @@ final class Goals {
             return "goal.slots";
         }
         JsonNode name = goal.path("app_name");
-        return name.isMissingNode() || name.isNull() || name.isTextual() ? null : "goal.app_name";
+        if (name.isMissingNode() || name.isNull()) {
+            return null;
+        }
+        // 앱은 package와 app_name 중 하나로만(C2 0.7.0 · 우진님 #39 12/23): 둘 다 저장하면 /pick에 app_name까지 감
+        return name.isTextual() && goal.get("package").isNull() ? null : "goal.app_name";
     }
 
     @SuppressWarnings("unchecked")

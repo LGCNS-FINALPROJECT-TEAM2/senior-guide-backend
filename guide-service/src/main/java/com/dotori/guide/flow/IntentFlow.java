@@ -329,6 +329,10 @@ public class IntentFlow {
 
     private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out, List<String> installed) {
         String status = out.path("status").asText();
+        // 그만하기면 goal은 null이어야 함(C2). 목표가 남은 답으로 하던 안내를 지우지 않음(우진님 #39 12/23)
+        if ("cancel".equals(out.path("kind").asText()) && !out.path("goal").isNull()) {
+            throw new InvalidAiOutput("cancel needs goal null");
+        }
         List<Notice> notices = notices(out.path("notices"));
         return switch (status) {
             case "ready" -> ready(s, req, out, notices);
@@ -366,13 +370,16 @@ public class IntentFlow {
         if (goal == null || confirm == null) {
             throw new InvalidAiOutput("ready needs goal, confirm");
         }
+        // 할 일이 null이어도 되는 건 새 요청뿐. 목록 밖 앱 처리가 세션을 끝낼 수 있어 그보다 먼저 봄(우진님 #39 12/23)
+        if (goal.get("task") == null && !"new".equals(out.path("kind").asText())) {
+            throw new InvalidAiOutput("task null needs kind new");
+        }
         if (appOpenRules && Goals.packageOf(goal) == null
                 && goal.get("app_name") instanceof String name && !name.isBlank()) {
             return unsupportedAppName(s, req, name.strip(), notices);
         }
-        // 할 일 없이 앱만 여는 것은 새 요청일 때만(바꾸기 · 더하기에서 할 일이 사라지면 하던 안내를 잃으므로 쓰지 않음)
-        boolean openOnly = appOpenRules && goal.get("task") == null
-                && "new".equals(out.path("kind").asText());
+        // 할 일 없이 앱만 여는 새 요청(바꾸기 · 더하기는 위에서 막음)
+        boolean openOnly = appOpenRules && goal.get("task") == null;
         if (Goals.packageOf(goal) == null || (goal.get("task") == null && !openOnly)) {
             throw new InvalidAiOutput("ready needs goal.package, goal.task");
         }

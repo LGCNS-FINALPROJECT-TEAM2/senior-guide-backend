@@ -705,6 +705,10 @@ class GuideApiTest {
         return mapper.readTree(sql("select goal::text from guide.guide_session where id = '" + sid + "'"));
     }
 
+    private String phaseInDb(String sid) throws Exception {
+        return sql("select phase from guide.guide_session where id = '" + sid + "'");
+    }
+
     private static String sql(String q) throws Exception {
         try (var c = PG.getPostgresDatabase().getConnection(); var st = c.createStatement(); var rs = st.executeQuery(q)) {
             rs.next();
@@ -891,6 +895,59 @@ class GuideApiTest {
         ObjectNode name = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
         ((ObjectNode) name.path("goal")).put("app_name", 7);
         assertRejectedAndSessionKept(name);
+    }
+
+    /**
+     * 모양은 맞지만 뜻이 틀린 답 3가지: 앱 주소와 앱 이름이 같이 옴 · 목록 밖 앱인데 바꾸기 + task null · 그만하기인데 목표가 남음.
+     * 저장하거나 끝내기 전에 막아 하던 목표와 단계가 그대로여야 함(우진님 #39 재검토 12/23 17:13)
+     */
+    @ParameterizedTest
+    @CsvSource({"BOTH_APPS,GUIDING", "BOTH_APPS,CLARIFYING", "MODIFY_NO_TASK,GUIDING", "MODIFY_NO_TASK,CLARIFYING",
+            "CANCEL_WITH_GOAL,GUIDING", "CANCEL_WITH_GOAL,CLARIFYING"})
+    void contradictoryAnswerKeepsGoalAndPhase(String wrong, String phase) throws Exception {
+        ObjectNode bad;
+        switch (wrong) {
+            case "BOTH_APPS" -> {
+                bad = (ObjectNode) c2("ok01-intent-new");
+                ((ObjectNode) bad.path("goal")).put("app_name", "우리메모");
+            }
+            case "MODIFY_NO_TASK" -> {
+                bad = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+                bad.put("kind", "modify");
+            }
+            default -> {
+                bad = (ObjectNode) c2("ok05-intent-cancel");
+                bad.set("goal", c2("ok01-intent-new").path("goal"));
+            }
+        }
+        String sid;
+        if ("GUIDING".equals(phase)) {
+            sid = startGuiding();
+        } else {
+            stubAi("/ai/v1/intent", appClarify("book_ticket"), 0);
+            sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        }
+        JsonNode goalBefore = goalInDb(sid);
+        assertThat(phaseInDb(sid)).isEqualTo(phase);
+
+        stubAi("/ai/v1/intent", bad, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "바꿔 줘", "40"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(goalInDb(sid)).isEqualTo(goalBefore);
+        assertThat(phaseInDb(sid)).isEqualTo(phase);
+        assertThat(sql("select count(*) from guide.guide_session where ended_at is null and id = '" + sid + "'"))
+                .isEqualTo("1");
+    }
+
+    /** 목표를 비운 바른 그만하기는 그대로 끝남. */
+    @Test
+    void cancelWithoutGoalStillStopsGuiding() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", c2("ok05-intent-cancel"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "그만할래", "50"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("DONE");
+        assertThat(r.path("reason").asText()).isEqualTo("USER_CANCELLED");
     }
 
     /** 틀린 AI 답이면 다시 말해 달라고 하고, 같은 세션에서 다음 말을 이어 갈 수 있어야 함. */
