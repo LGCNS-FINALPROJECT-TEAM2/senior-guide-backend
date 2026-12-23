@@ -187,10 +187,10 @@ class MetaLatency(unittest.TestCase):  # S10 (C2 0.6.0)
 
 
 class NewAsksAppTaskOnly(unittest.TestCase):  # S11 (C2 0.6.7 · 우진님 #30 12/22)
-    def run_(self, kind, about):
+    def run_(self, kind, about, missing=None):
         q = {"phase": "idle", "goal": None}
         a = {"kind": kind, "status": "clarify", "goal": {"package": "com.korail.talk", "task": "book_ticket", "slots": {}},
-             "changes": [], "missing": [about], "clarify": {"about": about, "question": "?"}}
+             "changes": [], "missing": missing or [about], "clarify": {"about": about, "question": "?"}}
         return [p for p in check_intent(q, a) if p.startswith("S11")]
 
     def test_new_asks_app_or_task(self):
@@ -200,6 +200,12 @@ class NewAsksAppTaskOnly(unittest.TestCase):  # S11 (C2 0.6.7 · 우진님 #30 1
     def test_new_asks_slot_rejected(self):
         for slot in ("date", "passengers", "departure"):
             self.assertNotEqual(self.run_("new", slot), [])
+
+    def test_new_missing_other_slot_rejected(self):  # 0.6.8 · 우진님 #30 12/23
+        self.assertEqual(self.run_("new", "package", ["package", "task"]), [])
+        self.assertNotEqual(self.run_("new", "task", ["task", "date"]), [])
+        self.assertNotEqual(self.run_("new", "package", ["package", "passengers"]), [])
+        self.assertEqual(self.run_("modify", "date", ["date"]), [])
 
 
 class AppName(unittest.TestCase):  # S9 · S12 (C2 0.7.0 목록 밖 앱 이름)

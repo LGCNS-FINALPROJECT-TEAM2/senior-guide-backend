@@ -1,0 +1,6 @@
+{
+  "accountId": "acc_fake_0004",
+  "accessToken": "fake-access-token",
+  "refreshToken": "fake-refresh-token",
+  "expiresIn": 900
+}

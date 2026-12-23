@@ -17,3 +17,9 @@ CREATE SCHEMA account AUTHORIZATION dotori_account;
 CREATE SCHEMA ops AUTHORIZATION dotori_ops;
 COMMIT;
 SQL
+
+# Initialize only the dedicated development database on first boot.
+if [ -r /opt/dotori/c3-ops.sql ]; then
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+        -c 'SET ROLE dotori_ops' -f /opt/dotori/c3-ops.sql
+fi

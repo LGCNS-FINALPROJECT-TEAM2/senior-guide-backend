@@ -14,12 +14,42 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param names package → 어르신께 보여 줄 이름(50자까지)
  */
 @ConfigurationProperties("dotori.apps")
-public record RegisteredApps(boolean sendInstalledApps, Map<String, String> names) {
+public record RegisteredApps(boolean sendInstalledApps, Boolean registeredOptionsOnly, Map<String, String> names) {
 
     private static final int MAX_APPS = 50;
 
     public RegisteredApps {
         names = names == null ? Map.of() : Map.copyOf(names);
+        registeredOptionsOnly = registeredOptionsOnly == null || registeredOptionsOnly;
+    }
+
+    /**
+     * 앱을 되물을 때(clarify about package) 보여 줄 고르기 후보. AI 후보 중 서버 등록 앱 이름만 남기고,
+     * 폰이 installedApps를 보냈으면 그 폰에 깔린 앱만 남긴다(12/22 실기기 시험: 등록 안 한 쿠팡이 후보로 나옴).
+     * 설치 목록은 여기서 거르기만 하고 AI로 보내지 않는다(그건 sendInstalledApps). 남는 게 없으면 null(질문만).
+     * registeredOptionsOnly를 끄면 AI 후보 그대로(12/22 전과 같음).
+     */
+    public List<String> appOptions(List<String> aiOptions, List<String> installedApps) {
+        if (!registeredOptionsOnly || aiOptions == null) {
+            return aiOptions == null || aiOptions.isEmpty() ? null : aiOptions;
+        }
+        List<String> out = new ArrayList<>();
+        for (String option : aiOptions) {
+            String pkg = packageOf(option);
+            if (pkg != null && (installedApps == null || installedApps.contains(pkg)) && !out.contains(option)) {
+                out.add(option);
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private String packageOf(String name) {
+        if (name == null) {
+            return null;
+        }
+        String n = name.strip();
+        return names.entrySet().stream().filter(e -> e.getValue().equals(n)).map(Map.Entry::getKey)
+                .findFirst().orElse(null);
     }
 
     /**

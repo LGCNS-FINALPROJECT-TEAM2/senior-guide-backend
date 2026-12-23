@@ -714,5 +714,51 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀림(0.17.0): AI 0.86인데 GUIDE로 강조 — 0.9 미만은 PICK_BY_USER + AI_UNSURE(ok35)"
+  },
+  {
+    "file": "ok36-intent-clarify-limit-buttons.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.5) 되묻기 2번을 넘음, 고를 거리가 있어 버튼만"
+  },
+  {
+    "file": "ok37-intent-clarify-limit-stop.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.5) 되묻기 2번을 넘음, 고를 거리가 없거나 버튼 대답도 모호 → 세션 끝"
+  },
+  {
+    "file": "bad21-intent-clarify-limit-pick.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT에 옛 방식 PICK_BY_USER"
+  },
+  {
+    "file": "bad22-intent-clarify-limit-no-options.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT ASK에 options 없음 — 누를 버튼이 없음"
+  },
+  {
+    "file": "bad23-intent-clarify-limit-empty-options.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT ASK의 options가 빈 배열"
+  },
+  {
+    "file": "bad24-intent-clarify-limit-confirm.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT인데 ask가 CONFIRM"
   }
 ]

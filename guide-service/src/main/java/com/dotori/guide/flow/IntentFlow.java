@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,6 +48,11 @@ public class IntentFlow {
 
     private final SessionStore store;
     private final InFlightJobs jobs;
+    /**
+     * 처음 요청에 온 설치 앱 목록을 그 AI 작업이 끝날 때까지 기억한다.
+     * WAIT 뒤 다시 물을 때(stuck WAITING)는 목록이 안 와서, 그대로 쓰면 앱 후보를 못 거름(우진님 12/22 #33).
+     */
+    private final Map<String, List<String>> installedByJob = new ConcurrentHashMap<>();
     private final AiClient ai;
     private final ConsentReader consent;
     private final ObjectMapper mapper;
@@ -55,11 +61,13 @@ public class IntentFlow {
     private final int clarifyLimit;
     private final RegisteredApps apps;
     private final NoConsentStop noConsent;
+    private final boolean stopOnTaskChange;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
                Clock clock, @Value("${dotori.ai.retry-after}") Duration retryAfter,
                @Value("${dotori.guide.clarify-limit:1}") int clarifyLimit, RegisteredApps apps,
-               NoConsentStop noConsent) {
+               NoConsentStop noConsent,
+               @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -70,6 +78,7 @@ public class IntentFlow {
         this.clarifyLimit = clarifyLimit;
         this.apps = apps;
         this.noConsent = noConsent;
+        this.stopOnTaskChange = stopOnTaskChange;
     }
 
     public IntentResponse handle(String accountId, String traceId, IntentRequest req) {
@@ -94,7 +103,7 @@ public class IntentFlow {
                 throw new BadRequestException("BUTTON needs value");
             }
             if (s.getPhase() == Phase.CONFIRMING && ("YES".equals(value) || "NO".equals(value))) {
-                return confirmAnswer(s, req, value);
+                return confirmAnswer(accountId, s, req, value);
             }
             // 되묻기의 고르기 버튼은 그 글자를 대답으로 C2에 넘긴다(C1 0.16.2 [안]). C2 options가 글자뿐이라
             // 서버 혼자 목표를 채울 수 없음. 넘기는 것만으로는 되묻기 횟수가 늘지 않고, AI가 또 되물을 때만 늘어난다
@@ -108,7 +117,7 @@ public class IntentFlow {
             // 확인 중 말로 「네」 · 「아니요」만 하면 버튼과 같게(새 요청으로 보내지 않음, 통합 뒤 수정)
             String answer = spokenYesNo(text);
             if (answer != null) {
-                return confirmAnswer(s, req, answer);
+                return confirmAnswer(accountId, s, req, answer);
             }
         }
         return startAi(accountId, traceId, s, req, key, text);
@@ -119,6 +128,9 @@ public class IntentFlow {
             if (req.waiting()) {
                 throw new BadRequestException("WAITING needs sessionId");
             }
+            // 동의를 먼저 읽고 세션을 만든다: 읽기 실패(503)면 세션을 남기지 않아 같은 requestId로 다시 보내도
+            // 세션이 하나만 생김(우진님 12/22 #33). 꺼져 있으면 지금처럼 세션을 만든 뒤 startAi에서 STOP
+            consent.externalAiAllowed(accountId);
             return store.create(accountId);
         }
         return store.find(req.sessionId(), accountId)
@@ -134,7 +146,12 @@ public class IntentFlow {
         return SPOKEN_NO.contains(t) ? "NO" : null;
     }
 
-    private IntentResponse confirmAnswer(GuideSession s, IntentRequest req, String value) {
+    private IntentResponse confirmAnswer(String accountId, GuideSession s, IntentRequest req, String value) {
+        // 확인 질문 뒤에 동의를 껐을 수 있음: AI는 안 부르지만 앱을 열기 전에 다시 읽음(우진님 12/22 #33).
+        // 꺼짐 = STOP NO_AI_CONSENT · 세션 끝, 읽기 실패 = ConsentReader 예외 → 503 SERVER_BUSY · 세션 그대로
+        if (!consent.externalAiAllowed(accountId)) {
+            return stopNoConsent(s, req);
+        }
         Map<String, Object> before = s.getResumeGoal();
         if (before != null) {
             // 안내 중에 바꾼 목표의 확인: 앱을 다시 열지 않고 지금 화면에서 이어 감(통합 뒤 수정)
@@ -167,7 +184,7 @@ public class IntentFlow {
 
     private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
                                    String key, String text) {
-        // 동의 끔 · 읽기 실패면 AI를 부르지 않고 멈춤(팀장 12/21 · PLT-17). 확인 「네 · 아니요」처럼 AI가 필요 없는 말은 그대로
+        // 동의 끄면 AI를 부르지 않고 멈춤(팀장 12/21 · PLT-17). 읽기 실패는 ConsentReader가 예외 → 503 SERVER_BUSY(C1 0.17.1). 확인 「네 · 아니요」처럼 AI가 필요 없는 말은 그대로
         if (!consent.externalAiAllowed(accountId)) {
             return stopNoConsent(s, req);
         }
@@ -175,6 +192,10 @@ public class IntentFlow {
         List<Map<String, String>> installed = apps.toC2(req.installedApps());
         if (installed != null) {
             input.put("installed_apps", installed);
+        }
+        installedByJob.keySet().removeIf(k -> !jobs.exists(k));
+        if (req.installedApps() != null) {
+            installedByJob.put(key, new ArrayList<>(req.installedApps()));
         }
         jobs.start(key, s.getId(), h -> ai.intent(input, h), traceId);
         return finish(s, req, key);
@@ -221,12 +242,14 @@ public class IntentFlow {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "WAIT", null, retryAfterMs,
                     null, null, null, "잠시만요", "AI_TIMEOUT");
         }
+        List<String> remembered = installedByJob.remove(key);
+        List<String> installed = req.installedApps() != null ? req.installedApps() : remembered;
         if (out.error() != null) {
             log.info("intent give up session={} code={}", s.getId(), out.error().code());
             return giveUp(s, req);
         }
         try {
-            return map(s, req, out.result());
+            return map(s, req, out.result(), installed);
         } catch (InvalidAiOutput e) {
             // 서버도 AI 응답을 다시 검사한다. 못 넘으면 세션에 반영하지 않는다(C2)
             log.warn("intent output rejected session={} rule={}", s.getId(), e.getMessage());
@@ -240,12 +263,12 @@ public class IntentFlow {
                 new Ask("QUESTION", q, null), null, null, q, "AI_RETRY_EXHAUSTED");
     }
 
-    private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out) {
+    private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out, List<String> installed) {
         String status = out.path("status").asText();
         List<Notice> notices = notices(out.path("notices"));
         return switch (status) {
             case "ready" -> ready(s, req, out, notices);
-            case "clarify" -> clarify(s, req, out, notices);
+            case "clarify" -> clarify(s, req, out, notices, installed);
             case "out_of_scope" -> outOfScope(s, req, out, notices);
             default -> throw new InvalidAiOutput("unknown status");
         };
@@ -264,6 +287,22 @@ public class IntentFlow {
         if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null || confirm == null) {
             throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
         }
+        // 앱만 되물었는데(asked = package) AI 답에서 할 일이 바뀌면 확인으로 넘기지 않음(12/22 실기기 시험 09-A:
+        // 주문 취소 → 재주문). 목표를 비우고 다시 말해 달라고 함. 앱 이름만 채우는 건 그대로 확인으로
+        if (stopOnTaskChange && s.getPhase() == Phase.CLARIFYING && "package".equals(s.getAsked())
+                && s.getGoal() != null && s.getGoal().get("task") != null
+                && !s.getGoal().get("task").equals(goal.get("task"))) {
+            log.info("task changed while asking app session={} from={} to={}", s.getId(), s.getGoal().get("task"),
+                    goal.get("task"));
+            s.setPhase(Phase.IDLE);
+            s.setGoal(null);
+            s.setAsked(null);
+            s.setClarifyCount(0);
+            store.save(s);
+            String q = "하실 일을 다시 말씀해 주세요";
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
+                    new Ask("QUESTION", q, null), null, null, q, null);
+        }
         String kind = out.path("kind").asText();
         boolean sameApp = Goals.packageOf(goal).equals(Goals.packageOf(s.getGoal()));
         // 안내 중 같은 앱에서 바꾸기 · 더하기면 바꾸기 전 목표를 두고 확인만 받음(「네」 뒤 OPEN_APP으로 가지 않음)
@@ -278,7 +317,8 @@ public class IntentFlow {
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
     }
 
-    private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
+    private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices,
+                                   List<String> installed) {
         JsonNode c = out.path("clarify");
         if (!c.isObject() || !c.path("about").isTextual() || !c.path("question").isTextual()) {
             throw new InvalidAiOutput("clarify needs about, question");
@@ -296,11 +336,13 @@ public class IntentFlow {
         s.setPhase(Phase.CLARIFYING);
         s.setAsked(c.path("about").asText());
         store.save(s);
-        List<String> options = new ArrayList<>();
-        c.path("options").forEach(o -> options.add(o.asText()));
+        List<String> raw = new ArrayList<>();
+        c.path("options").forEach(o -> raw.add(o.asText()));
+        List<String> options = "package".equals(c.path("about").asText())
+                ? apps.appOptions(raw, installed) : (raw.isEmpty() ? null : raw);
         String q = c.path("question").asText();
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
-                new Ask("QUESTION", q, options.isEmpty() ? null : options), null, Goals.toC1(goal), q, null);
+                new Ask("QUESTION", q, options), null, Goals.toC1(goal), q, null);
     }
 
     /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */

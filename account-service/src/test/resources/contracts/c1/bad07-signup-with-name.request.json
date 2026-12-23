@@ -1,0 +1,6 @@
+{
+  "phoneNumber": "01000000000",
+  "phoneVerifyToken": "fake-phone-verify-token",
+  "name": "홍길동",
+  "appVersion": "0.1.0"
+}
