@@ -2,6 +2,7 @@ package com.dotori.guide.flow;
 
 import com.dotori.guide.ai.InFlightJobs;
 import com.dotori.guide.session.GuideSession;
+import com.dotori.guide.session.RequestLedger;
 import com.dotori.guide.session.SessionStore;
 import java.time.Clock;
 import org.springframework.stereotype.Component;
@@ -25,18 +26,27 @@ class NoConsentStop {
     private final InFlightJobs jobs;
     private final PickHistory history;
     private final Clock clock;
+    private final RequestLedger ledger;
 
-    NoConsentStop(SessionStore store, InFlightJobs jobs, PickHistory history, Clock clock) {
+    NoConsentStop(SessionStore store, InFlightJobs jobs, PickHistory history, Clock clock,
+                  RequestLedger ledger) {
         this.store = store;
         this.jobs = jobs;
         this.history = history;
         this.clock = clock;
+        this.ledger = ledger;
     }
 
     void end(GuideSession s) {
+        end(s, END_TYPE);
+    }
+
+    /** 서버가 세션을 끝냄: 진행 중 AI 작업 취소 · 짚은 기록 지우기 · end_type 남기기(되묻기 한도 STOP도 같이 씀). */
+    void end(GuideSession s, String endType) {
         jobs.cancelSession(s.getId());
         history.clear(s.getId());
-        s.end(END_TYPE, clock.instant());
+        ledger.clear(s.getId());
+        s.end(endType, clock.instant());
         store.save(s);
     }
 }
