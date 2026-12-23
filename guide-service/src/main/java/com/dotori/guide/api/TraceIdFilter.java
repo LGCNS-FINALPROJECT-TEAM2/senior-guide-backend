@@ -41,7 +41,8 @@ public class TraceIdFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
         } finally {
             if (request.getRequestURI().startsWith("/v1/")) {
-                log.info("trace={} path={} status={} ms={}", traceId, request.getRequestURI(), response.getStatus(),
+                String route = request.getRequestURI().startsWith("/v1/apps/") ? "/v1/apps/{package}" : request.getRequestURI();
+                log.info("trace={} path={} status={} ms={}", traceId, route, response.getStatus(),
                         (System.nanoTime() - t0) / 1_000_000);
             }
             MDC.remove(KEY);
