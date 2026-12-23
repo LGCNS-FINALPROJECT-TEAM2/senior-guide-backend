@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 서버에 등록한 앱의 이름표(C3 GET /v1/maps의 package · name). 운영 DB(ops)가 들어오기 전까지 설정 파일로 둔다.
  * C1 installedApps(package만)에 이름을 붙여 C2 installed_apps로 넘길 때 쓴다(C1 0.16.3 · C2 0.6.5).
  *
- * @param sendInstalledApps 켜면 C2 intent 요청에 installed_apps를 싣는다. 새 동작이라 기본은 끔
+ * @param sendInstalledApps 켜면 C2 intent 요청에 installed_apps를 싣는다. 기본은 켬(application.yaml)
  * @param names package → 어르신께 보여 줄 이름(50자까지)
  */
 @ConfigurationProperties("dotori.apps")

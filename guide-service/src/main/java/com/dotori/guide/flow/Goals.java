@@ -35,6 +35,57 @@ final class Goals {
                 slots instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
     }
 
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> slotsOf(Map<String, Object> goal) {
+        Object slots = goal == null ? null : goal.get("slots");
+        return slots instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+    }
+
+    /**
+     * 되묻는 중에 온 AI 목표에 앞에서 알아낸 앱 · 할 일 · 값을 이어 붙인다. AI가 새로 준 값이 먼저고, 비운 칸만 채운다.
+     * 앱이나 할 일이 다른 것으로 바뀌었으면 다른 요청이라 AI 목표 그대로.
+     * keepTask면(앱만 되묻던 중) 할 일이 달라져도 앞의 할 일을 지킨다: 다음 ready에서 할 일 바뀜 검사가 잡게(실기기 시험 09-A).
+     */
+    static Map<String, Object> keepKnown(Map<String, Object> known, Map<String, Object> ai, JsonNode changes,
+                                         boolean keepTask) {
+        if (known == null || ai == null) {
+            return ai == null ? known : ai;
+        }
+        boolean taskChanged = differs(known.get("task"), ai.get("task"));
+        if (differs(known.get("package"), ai.get("package")) || (taskChanged && !keepTask)) {
+            return ai;
+        }
+        Map<String, Object> goal = new LinkedHashMap<>(ai);
+        for (String k : new String[] {"package", "version", "task"}) {
+            if (goal.get(k) == null) {
+                goal.put(k, known.get(k));
+            }
+        }
+        if (taskChanged) {
+            goal.put("task", known.get("task"));
+            goal.put("slots", slotsOf(known));
+            return goal;
+        }
+        Map<String, Object> slots = new LinkedHashMap<>(slotsOf(known));
+        for (JsonNode c : changes) {
+            // 어르신이 뺀 값은 되살리지 않음
+            if ("remove".equals(c.path("op").asText())) {
+                slots.remove(c.path("slot").asText());
+            }
+        }
+        slotsOf(ai).forEach((k, v) -> {
+            if (v != null) {
+                slots.put(k, v);
+            }
+        });
+        goal.put("slots", slots);
+        return goal;
+    }
+
+    private static boolean differs(Object a, Object b) {
+        return a != null && b != null && !a.equals(b);
+    }
+
     static String packageOf(Map<String, Object> goal) {
         return goal == null ? null : (String) goal.get("package");
     }

@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * 화면 글자 · 말 원문 · 후보 글자 · 좌표는 남기지 않는다. 숫자 · 번호 · 이름표만.
  * job_id는 세션 · 화면 번호가 들어 있어 SHA-256 앞 16글자로 바꿔 남긴다. 같은 작업은 같은 값이라 다시 하기는 묶어 볼 수 있다.
  */
-final class C2CallLog {
+public final class C2CallLog {
 
     static final Logger LOG = LoggerFactory.getLogger("c2_call_log");
 
@@ -72,7 +72,8 @@ final class C2CallLog {
         }
     }
 
-    static String hashJobId(String jobId) {
+    /** 로그에 세션 · 작업 번호를 원문 대신 남길 때 쓰는 값(SHA-256 앞 16글자). */
+    public static String hashJobId(String jobId) {
         if (jobId == null) {
             return null;
         }
