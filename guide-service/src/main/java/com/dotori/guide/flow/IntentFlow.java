@@ -348,16 +348,20 @@ public class IntentFlow {
         }
         Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
         String confirm = out.path("confirm").isTextual() ? out.path("confirm").asText() : null;
-        if (appOpenRules && goal != null && Goals.packageOf(goal) == null
+        // 필수값을 먼저 봄: 아래 앱 이름 · 앱 열기 처리는 세션을 끝내거나 저장하므로 틀린 답이 거기까지 가면 안 됨.
+        // task는 꼭 있는 칸이고 값만 null일 수 있음(C2 0.7.0) → 빠진 것과 null을 나눠 봄(우진님 #39 12/23)
+        if (goal == null || !goal.containsKey("task") || confirm == null) {
+            throw new InvalidAiOutput("ready needs goal, goal.task key, confirm");
+        }
+        if (appOpenRules && Goals.packageOf(goal) == null
                 && goal.get("app_name") instanceof String name && !name.isBlank()) {
             return unsupportedAppName(s, req, name.strip(), notices);
         }
         // 할 일 없이 앱만 여는 것은 새 요청일 때만(바꾸기 · 더하기에서 할 일이 사라지면 하던 안내를 잃으므로 쓰지 않음)
-        boolean openOnly = appOpenRules && goal != null && goal.get("task") == null
+        boolean openOnly = appOpenRules && goal.get("task") == null
                 && "new".equals(out.path("kind").asText());
-        if (goal == null || Goals.packageOf(goal) == null || (goal.get("task") == null && !openOnly)
-                || confirm == null) {
-            throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
+        if (Goals.packageOf(goal) == null || (goal.get("task") == null && !openOnly)) {
+            throw new InvalidAiOutput("ready needs goal.package, goal.task");
         }
         // 앱만 되물었는데(asked = package) AI 답에서 할 일이 바뀌면 확인으로 넘기지 않음(12/22 실기기 시험 09-A:
         // 주문 취소 → 재주문). 목표를 비우고 다시 말해 달라고 함. 앱 이름만 채우는 건 그대로 확인으로

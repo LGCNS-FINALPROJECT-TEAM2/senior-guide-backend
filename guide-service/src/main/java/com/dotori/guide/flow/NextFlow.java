@@ -111,7 +111,8 @@ public class NextFlow {
             noConsent.end(s);
             return stopNoConsent(req, null, t0);
         }
-        if (s.getGoal() == null) {
+        // 할 일(task)이 없는 목표(앱 열기만 확인 중 · 할 일을 되묻는 중)도 후보를 AI에 보내지 않음(우진님 #39 12/23)
+        if (s.getGoal() == null || s.getGoal().get("task") == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
 

@@ -838,6 +838,54 @@ class GuideApiTest {
 
     /** 「코레일톡 열어 줘」(task null): 확인 → 네 → OPEN_APP만. 안내할 일이 없어 next는 AI를 부르지 않고, 이어서 할 일을 말할 수 있음. */
     @Test
+    void nextBeforeOpenAppConfirmDoesNotCallPick() throws Exception {
+        // 앱 열기만(task null) 확인 중에 next가 먼저 와도 후보를 AI에 보내지 않고, 뒤이은 「네」는 그대로 앱만 엶(우진님 #39 12/23)
+        stubAi("/ai/v1/intent", c2("v070-ok03-intent-open-app-only"), 0);
+        stubAi("/ai/v1/pick", tap(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+
+        JsonNode next = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(next.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(next.has("target")).isFalse();
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+
+        JsonNode yes = call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        assertThat(yes.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(yes.has("goal")).isFalse();
+    }
+
+    @Test
+    void readyWithoutTaskKeyIsRejected() throws Exception {
+        // C2 goal.task는 필수 칸: 빠진 것은 null과 다름. 앱 열기로 보지 않음(우진님 #39 12/23)
+        for (String example : new String[] {"v070-ok03-intent-open-app-only", "v070-ok01-intent-app-name-ready"}) {
+            ObjectNode out = (ObjectNode) c2(example);
+            ((ObjectNode) out.path("goal")).remove("task");
+            assertRejectedAndSessionKept(out);
+        }
+    }
+
+    @Test
+    void unlistedAppWithoutConfirmKeepsSession() throws Exception {
+        // ready인데 confirm이 없으면 틀린 응답: 목록 밖 앱이어도 세션을 끝내지 않음(우진님 #39 12/23)
+        ObjectNode out = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+        out.putNull("confirm");
+        assertRejectedAndSessionKept(out);
+    }
+
+    /** 틀린 AI 답이면 다시 말해 달라고 하고, 같은 세션에서 다음 말을 이어 갈 수 있어야 함. */
+    private void assertRejectedAndSessionKept(JsonNode out) throws Exception {
+        AI.resetAll();
+        stubAi("/ai/v1/intent", out, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(r.path("sessionId").asText(), "기차표 예매해 줘", "77"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
+    @Test
     void openAppOnlyOpensWithoutGuiding() throws Exception {
         stubAi("/ai/v1/intent", c2("v070-ok03-intent-open-app-only"), 0);
         JsonNode r1 = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
