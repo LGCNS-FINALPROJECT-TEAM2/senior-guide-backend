@@ -66,8 +66,8 @@ def run(connect):
             denied(conn,cmd)
         print("Roles: 4 permitted reads, 11 denials")
         bad=[load_file(f) for f in sorted(examples.glob("bad*.json"))]
-        require(len(bad)==10)
-        old=dict(good,schema_version="c3/0.3.0")
+        require(len(bad)==15)
+        old=dict(good,schema_version="c3/0.4.0")
         fake=copy.deepcopy(good)
         fake["features"][0]["name"]="synthetic@example.invalid"
         extra = []
@@ -82,7 +82,7 @@ def run(connect):
                 require(head()==first)
             else:
                 raise RuntimeError("bad map accepted")
-        print("Rejected 10 bad maps, old schema, synthetic private marker and 3 unusable routes; active release preserved")
+        print("Rejected 15 bad maps, old schema, synthetic private marker and 3 unusable routes; active release preserved")
         changed=copy.deepcopy(good)
         changed["features"][0]["name"]="수정 예시"
         def race(_):
