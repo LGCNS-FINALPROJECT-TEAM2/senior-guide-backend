@@ -22,7 +22,7 @@
   S9 (0.6.0) goal.package null: 출력은 status clarify + missing에 package일 때만(또는 앱을 되묻던 중 out_of_scope가 입력 goal을 그대로 돌려줄 때) · 입력은 phase clarifying + asked package일 때만 ·
      pick 입력 goal은 늘 글자 (스키마에도 있지만 서버가 같은 규칙을 코드로 가지도록 여기에도)
   S10 (0.6.0) meta.llm_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
-  S11 (0.6.7 · 우진님 #30 12/22) 새 요청(kind new) + clarify면 clarify.about은 package · task만.
+  S11 (0.6.7 · 우진님 #30 12/22) 새 요청(kind new) + clarify면 clarify.about과 missing의 모든 값(0.6.8)은 package · task만.
      말하지 않은 slot(날짜 · 인원 · 출발역 등)은 되묻지 않고 화면에서 고름. 이미 정한 값을 바꾸는 modify(ok07)는 예외
 """
 import datetime
@@ -237,6 +237,9 @@ def check_intent(q, a):
         about = a["clarify"].get("about")
         if about not in ("package", "task"):
             probs.append(f"S11 새 요청에서 {about!r}를 되물음 (새 요청은 package · task만, 나머지는 화면에서 고름)")
+        extra = [m for m in (a.get("missing") or []) if m not in ("package", "task")]
+        if extra:
+            probs.append(f"S11 새 요청의 missing에 {extra}가 있음 (새 요청은 package · task만, 나머지는 화면에서 고름)")
     # S9 · S10
     probs += check_package_null(q, a)
     probs += check_meta(a)

@@ -326,5 +326,31 @@
     "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 출발역을 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
     "pair": "bad10-intent-new-clarify-date.request.json",
     "expect": "semantic_fail"
+  },
+  {
+    "file": "ok12-intent-new-clarify-app-task.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "새 요청에서 앱 · 할 일만 missing에 있음 (S11 · 0.6.8)",
+    "pair": "bad10-intent-new-clarify-date.request.json"
+  },
+  {
+    "file": "bad13-intent-new-missing-task-date.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 할 일을 되묻는데 missing에 날짜도 있음 (S11 · 우진님 #30 12/23)",
+    "pair": "bad10-intent-new-clarify-date.request.json",
+    "expect": "semantic_fail"
+  },
+  {
+    "file": "bad14-intent-new-missing-app-passengers.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "틀린 예시(뜻): 앱을 되묻는데 missing에 인원도 있음 (S11 · 우진님 #30 12/23)",
+    "pair": "bad10-intent-new-clarify-date.request.json",
+    "expect": "semantic_fail"
   }
 ]
