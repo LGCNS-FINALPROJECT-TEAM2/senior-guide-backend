@@ -81,6 +81,13 @@ class MemoryInFlightJobs implements InFlightJobs {
                 }
                 return;
             } catch (AiCallException e) {
+                // 읽기 제한과 작업 마감이 같은 값이라, 마감까지 답을 못 읽은 것은 연결 문제가 아니라 마감으로 남김
+                // (우진님 12/23 실기기 시험: 늦은 AI가 give up code=CONNECTION으로 남아 원인을 못 가름)
+                if (e.readStopped() && remainingMs(started) <= 0) {
+                    log.info("ai read stopped at deadline job={}", C2CallLog.hashJobId(key));
+                    result.completeExceptionally(new AiCallException("JOB_DEADLINE", false, "deadline"));
+                    return;
+                }
                 // 모델 호출 다시 하기는 작업 전체에서 최대 1번(C2 「다시 하기」), 남은 시간이 있을 때만
                 if (e.retryable() && attempt == 1 && remainingMs(started) > 1000) {
                     // job 번호엔 세션 · 화면 번호가 들어 있어 c2_call_log와 같은 가린 값으로 남김(우진님 #37 리뷰 12/22)

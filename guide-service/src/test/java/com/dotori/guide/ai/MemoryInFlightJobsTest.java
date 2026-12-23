@@ -61,6 +61,30 @@ class MemoryInFlightJobsTest {
     }
 
     @Test
+    void readStoppedBeforeDeadlineKeepsItsCode() throws Exception {
+        assertThat(codeWhenFailsAt(Duration.ofMillis(14_500), true)).isEqualTo("CONNECTION");
+    }
+
+    @Test
+    void readStoppedAtDeadlineIsDeadline() throws Exception {
+        assertThat(codeWhenFailsAt(Duration.ofSeconds(15), true)).isEqualTo("JOB_DEADLINE");
+    }
+
+    @Test
+    void connectFailureAfterDeadlineKeepsItsCode() throws Exception {
+        assertThat(codeWhenFailsAt(Duration.ofSeconds(16), false)).isEqualTo("CONNECTION");
+    }
+
+    private String codeWhenFailsAt(Duration at, boolean readStopped) throws Exception {
+        jobs.start("job-f", "gs_1", headers -> {
+            clock.set(at);
+            throw new AiCallException("CONNECTION", true, "stopped", readStopped);
+        }, "trace-1");
+        Thread.sleep(200);
+        return jobs.await("job-f").error().code();
+    }
+
+    @Test
     void retryAndLateLogsHideJobId() throws Exception {
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();

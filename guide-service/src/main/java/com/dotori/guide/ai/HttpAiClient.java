@@ -2,7 +2,10 @@ package com.dotori.guide.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -13,6 +16,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /** C2를 HTTP로 부른다. 다시 하기는 여기서 하지 않고 AiJobRunner 한 곳에서 정한다. */
@@ -93,7 +97,14 @@ class HttpAiClient implements AiClient {
             throw ex;
         } catch (ResourceAccessException e) {
             error = "CONNECTION";
-            throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage());
+            boolean readTimeout = e.getCause() instanceof HttpTimeoutException
+                    && !(e.getCause() instanceof HttpConnectTimeoutException);
+            throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage(), readTimeout);
+        } catch (RestClientException e) {
+            // 머리말은 왔는데 본문을 읽다가 끊김. 코드는 전과 같은 CLIENT_ERROR, 호출 기록의 error_code만 채움
+            error = "CLIENT_ERROR";
+            throw new AiCallException("CLIENT_ERROR", false, "ai body read failed",
+                    e.getCause() instanceof IOException);
         } finally {
             if (callLog) {
                 long waitMs = (System.nanoTime() - start) / 1_000_000;
