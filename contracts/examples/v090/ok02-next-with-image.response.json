@@ -9,7 +9,7 @@
   "scroll": null,
   "say": "'창측'을 누르세요",
   "source": "AI",
-  "confidence": 0.82,
+  "confidence": 0.91,
   "timing": {
     "serverMs": 6100,
     "aiMs": 5900

@@ -1,0 +1,11 @@
+{
+  "status": "UP",
+  "components": {
+    "db": {
+      "status": "UP",
+      "details": {
+        "database": "PostgreSQL"
+      }
+    }
+  }
+}
