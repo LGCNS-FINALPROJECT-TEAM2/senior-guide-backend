@@ -450,7 +450,7 @@ components:
                 question: { type: string }
                 options: { type: array, items: { type: string } }
             - { type: 'null' }
-        confirm: { type: [string, 'null'], description: ready일 때 필수 — 시작 전 확인 문장 }
+        confirm: { type: [string, 'null'], description: 'ready일 때 필수 — 시작 전 확인 문장. (0.7.0 · 우진님 · 준우님 12/23) `add` · `modify`면 `changes`에 있는 **바뀐 것을 모두** 문장에 넣어요(지운 값도). 예: 도착역과 날짜가 같이 바뀌면 「대전으로, 12월 25일로 바꿀게요. 맞으세요?」. 빠지면 어르신이 모르는 값까지 「네」로 확정돼요' }
         out_of_scope:
           oneOf:
             - { $ref: '#/components/schemas/OutOfScope' }
