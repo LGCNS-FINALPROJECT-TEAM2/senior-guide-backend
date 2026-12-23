@@ -23,6 +23,24 @@ final class Goals {
         return mapper.convertValue(goal, LinkedHashMap.class);
     }
 
+    /** C2 Goal 모양(필수 네 칸 · 자료형)에 맞지 않으면 틀린 칸 이름, 맞으면 null. 값은 로그에 남지 않게 돌려주지 않는다. */
+    static String wrongShape(JsonNode goal) {
+        if (!goal.isObject()) {
+            return "goal";
+        }
+        for (String key : new String[] {"package", "version", "task"}) {
+            // 칸은 꼭 있고 값만 null일 수 있음. 빠진 칸은 null과 다름
+            if (!goal.has(key) || !(goal.get(key).isTextual() || goal.get(key).isNull())) {
+                return "goal." + key;
+            }
+        }
+        if (!goal.path("slots").isObject()) {
+            return "goal.slots";
+        }
+        JsonNode name = goal.path("app_name");
+        return name.isMissingNode() || name.isNull() || name.isTextual() ? null : "goal.app_name";
+    }
+
     @SuppressWarnings("unchecked")
     static Goal toC1(Map<String, Object> goal) {
         // C1 Goal은 package · task가 모두 필수. 앱이나 할 일을 되묻는 중(C2 package 또는 task null)이면

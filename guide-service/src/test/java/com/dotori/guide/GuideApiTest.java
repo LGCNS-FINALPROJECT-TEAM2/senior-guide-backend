@@ -872,6 +872,27 @@ class GuideApiTest {
         assertRejectedAndSessionKept(out);
     }
 
+    @Test
+    void goalWithMissingKeyOrWrongTypeIsRejected() throws Exception {
+        // C2 goal 필수 네 칸과 자료형을 목록 밖 앱 처리 · 세션 저장보다 먼저 봄(우진님 #39 재검토 12/23)
+        for (String key : new String[] {"package", "version", "slots"}) {
+            ObjectNode out = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+            ((ObjectNode) out.path("goal")).remove(key);
+            assertRejectedAndSessionKept(out);
+        }
+        for (String key : new String[] {"package", "version", "task", "slots"}) {
+            // 숫자면 전에는 package · task에서 HTTP 500. 되묻기 답도 같은 목표를 저장하므로 같이 봄
+            for (String example : new String[] {"ok01-intent-new", "ok07-intent-modify-clarify"}) {
+                ObjectNode out = (ObjectNode) c2(example);
+                ((ObjectNode) out.path("goal")).put(key, 7);
+                assertRejectedAndSessionKept(out);
+            }
+        }
+        ObjectNode name = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+        ((ObjectNode) name.path("goal")).put("app_name", 7);
+        assertRejectedAndSessionKept(name);
+    }
+
     /** 틀린 AI 답이면 다시 말해 달라고 하고, 같은 세션에서 다음 말을 이어 갈 수 있어야 함. */
     private void assertRejectedAndSessionKept(JsonNode out) throws Exception {
         AI.resetAll();

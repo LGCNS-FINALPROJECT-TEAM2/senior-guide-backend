@@ -338,6 +338,19 @@ public class IntentFlow {
         };
     }
 
+    /** AI가 준 목표. 필수 칸이 빠졌거나 자료형이 다르면 쓰지 않음: 그대로 저장하면 뒤에서 500이 남(우진님 #39 재검토 12/23). */
+    private Map<String, Object> aiGoal(JsonNode out) {
+        JsonNode goal = out.path("goal");
+        if (goal.isMissingNode() || goal.isNull()) {
+            return null;
+        }
+        String wrong = Goals.wrongShape(goal);
+        if (wrong != null) {
+            throw new InvalidAiOutput("wrong shape: " + wrong);
+        }
+        return Goals.fromNode(mapper, goal);
+    }
+
     private IntentResponse ready(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
         if ("cancel".equals(out.path("kind").asText())) {
             s.setPhase(Phase.IDLE);
@@ -346,12 +359,12 @@ public class IntentFlow {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "DONE", nullIfEmpty(notices),
                     null, null, null, null, "알겠어요. 그만할게요", "USER_CANCELLED");
         }
-        Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
+        Map<String, Object> goal = aiGoal(out);
         String confirm = out.path("confirm").isTextual() ? out.path("confirm").asText() : null;
         // 필수값을 먼저 봄: 아래 앱 이름 · 앱 열기 처리는 세션을 끝내거나 저장하므로 틀린 답이 거기까지 가면 안 됨.
-        // task는 꼭 있는 칸이고 값만 null일 수 있음(C2 0.7.0) → 빠진 것과 null을 나눠 봄(우진님 #39 12/23)
-        if (goal == null || !goal.containsKey("task") || confirm == null) {
-            throw new InvalidAiOutput("ready needs goal, goal.task key, confirm");
+        // goal의 칸과 자료형은 aiGoal이 봄
+        if (goal == null || confirm == null) {
+            throw new InvalidAiOutput("ready needs goal, confirm");
         }
         if (appOpenRules && Goals.packageOf(goal) == null
                 && goal.get("app_name") instanceof String name && !name.isBlank()) {
@@ -462,7 +475,7 @@ public class IntentFlow {
             throw new InvalidAiOutput("new request missing has slots");
         }
         // 되묻는 중이면 이미 알아낸 앱 · 할 일 · 값을 AI가 비워 보내도 잃지 않음(우진님 #38 12/22)
-        Map<String, Object> aiGoal = Goals.fromNode(mapper, out.path("goal"));
+        Map<String, Object> aiGoal = aiGoal(out);
         Map<String, Object> goal = s.getPhase() == Phase.CLARIFYING
                 ? Goals.keepKnown(s.getGoal(), aiGoal, out.path("changes"),
                         stopOnTaskChange && "package".equals(s.getAsked()))
