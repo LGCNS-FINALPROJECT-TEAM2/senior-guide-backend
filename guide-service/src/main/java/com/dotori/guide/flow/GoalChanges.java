@@ -16,6 +16,30 @@ final class GoalChanges {
     private GoalChanges() {
     }
 
+    /**
+     * 되묻는 칸은 답을 받기 전이라 값이 바뀌면 안 됨(C2 뜻 검사 S8, 우진님 #38 12/23). changes에 같이 적혀 있어도 틀림.
+     *
+     * @param edit 바꾸기 · 더하기면 지우거나 변경 내역에 적는 것도 틀림. 그 밖은 새 값을 넣은 것만 봄
+     * @return 틀린 곳이 있으면 이유(칸 이름만), 맞으면 null
+     */
+    static String askedButChanged(ObjectMapper mapper, Map<String, Object> beforeSlots,
+                                  Map<String, Object> afterSlots, JsonNode changes, java.util.Set<String> asked,
+                                  boolean edit) {
+        Map<String, JsonNode> before = said(mapper, beforeSlots);
+        Map<String, JsonNode> after = said(mapper, afterSlots);
+        for (String slot : asked) {
+            boolean changed = !java.util.Objects.equals(before.get(slot), after.get(slot));
+            boolean listed = false;
+            for (JsonNode c : changes) {
+                listed |= slot.equals(c.path("slot").asText());
+            }
+            if (edit ? changed || listed : changed && after.get(slot) != null) {
+                return "asked slot already changed slot=" + slot.replaceAll("[^A-Za-z0-9_]", "?");
+            }
+        }
+        return null;
+    }
+
     /** 틀린 곳이 있으면 이유(칸 이름만, 값은 적지 않음), 맞으면 null */
     static String mismatch(ObjectMapper mapper, Map<String, Object> beforeSlots, Map<String, Object> afterSlots,
                            JsonNode changes) {

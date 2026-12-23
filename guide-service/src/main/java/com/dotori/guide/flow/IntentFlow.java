@@ -395,6 +395,35 @@ public class IntentFlow {
         }
     }
 
+    /** 되묻는 칸 = clarify.about + missing에서 앱 · 할 일을 뺀 것. */
+    private static java.util.Set<String> askedSlots(JsonNode out, String about) {
+        java.util.Set<String> asked = new java.util.TreeSet<>();
+        asked.add(about);
+        out.path("missing").forEach(m -> asked.add(m.asText()));
+        asked.remove("package");
+        asked.remove("task");
+        return asked;
+    }
+
+    /** 「며칠로 바꿀까요?」라고 물으면서 날짜를 이미 바꿔 적은 답은 저장하지 않음(C2 S8). 어르신이 아직 말하지 않은 값임. */
+    private void requireAskedKept(GuideSession s, Map<String, Object> goal, JsonNode out,
+                                  java.util.Set<String> askedSlots) {
+        Map<String, Object> before = s.getGoal();
+        if (!checkChanges || before == null || goal == null) {
+            return;
+        }
+        String kind = out.path("kind").asText();
+        boolean edit = "modify".equals(kind) || "add".equals(kind);
+        if (!edit && s.getPhase() != Phase.CLARIFYING) {
+            return;
+        }
+        String wrong = GoalChanges.askedButChanged(mapper, Goals.slotsOf(before), Goals.slotsOf(goal),
+                out.path("changes"), askedSlots, edit);
+        if (wrong != null) {
+            throw new InvalidAiOutput(wrong);
+        }
+    }
+
     private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices,
                                    List<String> installed) {
         JsonNode c = out.path("clarify");
@@ -402,6 +431,13 @@ public class IntentFlow {
             throw new InvalidAiOutput("clarify needs about, question");
         }
         String about = c.path("about").asText();
+        java.util.Set<String> askedSlots = askedSlots(out, about);
+        // 새 요청에서 앱 · 할 일을 물으면서 missing에 날짜 · 인원 등을 같이 적으면 쓰지 않음(C2 0.6.8 S11, 우진님 #38 12/23).
+        // about이 날짜 등이면 아래에서 묻지 않고 시작 확인으로 넘김
+        if (newAsksAppTaskOnly && "new".equals(out.path("kind").asText())
+                && ("package".equals(about) || "task".equals(about)) && !askedSlots.isEmpty()) {
+            throw new InvalidAiOutput("new request missing has slots");
+        }
         // 되묻는 중이면 이미 알아낸 앱 · 할 일 · 값을 AI가 비워 보내도 잃지 않음(우진님 #38 12/22)
         Map<String, Object> aiGoal = Goals.fromNode(mapper, out.path("goal"));
         Map<String, Object> goal = s.getPhase() == Phase.CLARIFYING
@@ -410,6 +446,7 @@ public class IntentFlow {
                 : aiGoal;
         // 횟수를 세거나 저장하기 전에 본다: 도착역을 바꾸다 되묻는 사이 날짜까지 바뀌면 쓰지 않음(우진님 #38 12/23)
         requireChangesMatch(s, goal, out);
+        requireAskedKept(s, goal, out, askedSlots);
         // 새 요청에서는 앱 · 할 일만 되묻고, 말하지 않은 값(날짜 · 인원 · 출발역)은 화면에서 고름(C2 0.6.7 S11 · 우진님 #30).
         // AI가 그런 값을 되물어도 어르신께 전하지 않고, 앱 · 할 일이 있으면 바로 시작 확인으로
         if (newAsksAppTaskOnly && "new".equals(out.path("kind").asText())
