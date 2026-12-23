@@ -4,6 +4,7 @@ import com.dotori.guide.ai.InFlightJobs;
 import com.dotori.guide.api.GuideDtos.EndRequest;
 import com.dotori.guide.api.GuideDtos.EndResponse;
 import com.dotori.guide.session.GuideSession;
+import com.dotori.guide.session.RequestLedger;
 import com.dotori.guide.session.SessionStore;
 import java.time.Clock;
 import java.util.Optional;
@@ -20,12 +21,14 @@ public class EndFlow {
     private final InFlightJobs jobs;
     private final Clock clock;
     private final PickHistory history;
+    private final RequestLedger ledger;
 
-    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock, PickHistory history) {
+    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock, PickHistory history, RequestLedger ledger) {
         this.store = store;
         this.jobs = jobs;
         this.clock = clock;
         this.history = history;
+        this.ledger = ledger;
     }
 
     public EndResponse handle(String accountId, EndRequest req) {
@@ -36,6 +39,7 @@ public class EndFlow {
         GuideSession s = found.get();
         jobs.cancelSession(s.getId());
         history.clear(s.getId());
+        ledger.clear(s.getId());
         s.end(req.endType(), clock.instant());
         store.save(s);
         String say = "COMPLETED".equals(req.endType()) ? "수고하셨어요" : "안내를 마칠게요";

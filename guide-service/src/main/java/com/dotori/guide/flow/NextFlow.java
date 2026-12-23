@@ -1,6 +1,7 @@
 package com.dotori.guide.flow;
 
 import com.dotori.guide.ai.AiClient;
+import com.dotori.guide.ai.C2CallLog;
 import com.dotori.guide.ai.InFlightJobs;
 import com.dotori.guide.api.GuideDtos.Ask;
 import com.dotori.guide.api.GuideDtos.Blocked;
@@ -139,7 +140,7 @@ public class NextFlow {
                     "AI", null, null, "AI_TIMEOUT", retryAfterMs, null, null, null, timing(t0, 0));
         }
         if (out.error() != null) {
-            log.info("pick give up session={} code={}", s.getId(), out.error().code());
+            log.info("pick give up session={} code={}", C2CallLog.hashJobId(s.getId()), out.error().code());
             return giveUp(req, newSessionId, t0);
         }
         NextResponse res = map(req, newSessionId, out.result(), req.screen().elements(), t0);
@@ -266,7 +267,7 @@ public class NextFlow {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
                 if (holdMoneyButtons && (isMoneyButton(picked) || isMoneyButton(target))) {
-                    log.info("money button held session={} snapshot={}", sid, req.snapshotId());
+                    log.info("money button held session={}", C2CallLog.hashJobId(req.sessionId()));
                     return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
                             MONEY_SAY, "RULE", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
                 }
