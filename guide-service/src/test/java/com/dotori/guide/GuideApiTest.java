@@ -390,6 +390,28 @@ class GuideApiTest {
         assertThat(r.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
     }
 
+    /** WAIT 뒤 다시 물을 때(설치 앱 목록 없음)도 처음 요청의 설치 앱 목록으로 거름(우진님 12/22 #33). */
+    @Test
+    void waitRecheckKeepsFirstInstalledApps() throws Exception {
+        ObjectNode clarify = appClarify("cancel_order");
+        ((ObjectNode) clarify.path("clarify")).putArray("options").add("코레일톡").add("배달의민족");
+        stubAi("/ai/v1/intent", clarify, 1500);
+        ObjectNode first = (ObjectNode) c1("ok02-intent-voice.request");
+        first.putArray("installedApps").add("com.korail.talk");
+        JsonNode r1 = call("/v1/guide/intent", first, ACCOUNT, 200);
+        assertThat(r1.path("status").asText()).isEqualTo("WAIT");
+
+        ObjectNode again = mapper.createObjectNode();
+        again.put("sessionId", r1.path("sessionId").asText());
+        again.put("requestId", "6f0d2c1e-0001-b");
+        again.put("utteranceId", first.path("utteranceId").asText());
+        again.put("stuck", "WAITING");
+        JsonNode r2 = call("/v1/guide/intent", again, ACCOUNT, 200);
+        assertThat(r2.path("status").asText()).isEqualTo("ASK");
+        assertThat(r2.path("ask").path("options")).hasSize(1);
+        assertThat(r2.path("ask").path("options").get(0).asText()).isEqualTo("코레일톡");
+    }
+
     /** 앱만 골랐는데 AI가 할 일을 바꾸면(주문 취소 → 재주문) 확인(CONFIRM)으로 가지 않고 다시 물음. */
     @Test
     void taskChangeAfterAppPickDoesNotConfirm() throws Exception {
@@ -674,5 +696,28 @@ class GuideApiTest {
             throws IOException {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                 .withFixedDelay(delayMs).withBody(mapper.writeValueAsBytes(body));
+    }
+
+    @Test
+    void supportQueryReadsPublishedPolicyAndUnknownApps() throws Exception {
+        try(var conn=PG.getPostgresDatabase().getConnection();var stmt=conn.createStatement()){
+            stmt.execute("CREATE SCHEMA IF NOT EXISTS ops; CREATE TABLE ops.app_category(package text PRIMARY KEY, category text, support text, reason text); CREATE VIEW ops.app_support AS SELECT package,category,support,reason FROM ops.app_category");
+            stmt.execute("INSERT INTO ops.app_category VALUES ('org.blocked',null,'BLOCKED','현재 안내를 중지했습니다.'),('org.excluded',null,'EXCLUDED','안내 대상이 아닙니다.'),('com.korail.talk','TRAVEL_AND_LOCAL','SUPPORTED',null)");
+        }
+        for (String[] pair : new String[][]{{"org.unknown","LEARNING"},{"org.blocked","BLOCKED"},
+                {"org.excluded","EXCLUDED"},{"com.korail.talk","SUPPORTED"}}) {
+            var res=mvc.perform(MockMvcRequestBuilders.get("/v1/apps/"+pair[0])
+                    .header("Authorization","Bearer "+TestTokens.token(ACCOUNT))).andReturn().getResponse();
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(res.getHeader("X-Trace-Id")).isNotEmpty();
+            JsonNode out=mapper.readTree(res.getContentAsByteArray());
+            assertThat(out.path("support").asText()).isEqualTo(pair[1]);
+            assertThat(out.has("category")).isTrue();
+            if (pair[1].equals("BLOCKED") || pair[1].equals("EXCLUDED")) {
+                assertThat(out.path("reason").asText("")).isNotBlank();
+            }
+        }
+        assertThat(mvc.perform(MockMvcRequestBuilders.get("/v1/apps/org.unknown")).andReturn()
+                .getResponse().getStatus()).isEqualTo(401);
     }
 }

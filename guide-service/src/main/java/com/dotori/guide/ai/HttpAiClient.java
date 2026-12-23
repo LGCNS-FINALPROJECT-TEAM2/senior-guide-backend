@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -21,10 +22,12 @@ class HttpAiClient implements AiClient {
     private final RestClient intentClient;
     private final RestClient pickClient;
     private final ObjectMapper mapper;
+    private final boolean callLog;
 
     HttpAiClient(@Value("${dotori.ai.intent-base-url}") String intentBaseUrl,
                  @Value("${dotori.ai.pick-base-url}") String pickBaseUrl,
                  @Value("${dotori.ai.job-deadline}") Duration deadline,
+                 @Value("${dotori.ai.call-log:true}") boolean callLog,
                  ObjectMapper mapper) {
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -34,44 +37,87 @@ class HttpAiClient implements AiClient {
         this.intentClient = RestClient.builder().baseUrl(intentBaseUrl).requestFactory(factory).build();
         this.pickClient = RestClient.builder().baseUrl(pickBaseUrl).requestFactory(factory).build();
         this.mapper = mapper;
+        this.callLog = callLog;
     }
 
     @Override
     public JsonNode intent(Map<String, Object> input, AiHeaders headers) {
-        return post(intentClient, "/ai/v1/intent", input, headers);
+        return post(intentClient, "intent", "/ai/v1/intent", input, headers);
     }
 
     @Override
     public JsonNode pick(Map<String, Object> input, AiHeaders headers) {
-        return post(pickClient, "/ai/v1/pick", input, headers);
+        return post(pickClient, "pick", "/ai/v1/pick", input, headers);
     }
 
-    private JsonNode post(RestClient client, String path, Map<String, Object> body, AiHeaders h) {
+    /**
+     * 부를 때마다 C4 `c2_call_log` 한 줄(성공 · 실패 모두). 기록이 실패해도 안내는 그대로.
+     * HTTP 상태는 받은 응답의 실제 값, 실패 응답도 C2 ErrorOutput.meta의 시간 · 토큰을 남긴다(12/22 우진님 #37 리뷰).
+     */
+    private JsonNode post(RestClient client, String operation, String path, Map<String, Object> body, AiHeaders h) {
+        String requestId = UUID.randomUUID().toString();
+        long start = System.nanoTime();
+        JsonNode out = null;
+        JsonNode errorBody = null;
+        Integer status = null;
+        String error = null;
         try {
-            return client.post().uri(path)
+            ResponseEntity<String> res = client.post().uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Trace-Id", h.traceId())
                     .header("X-Job-Id", h.jobId())
-                    .header("X-Request-Id", UUID.randomUUID().toString())
+                    .header("X-Request-Id", requestId)
                     .header("X-Attempt", String.valueOf(h.attempt()))
                     .header("X-Timeout-Ms", String.valueOf(h.timeoutMs()))
                     .body(body)
                     .retrieve()
-                    .body(JsonNode.class);
+                    .toEntity(String.class);
+            status = res.getStatusCode().value();
+            try {
+                out = mapper.readTree(res.getBody() == null ? "" : res.getBody());
+            } catch (Exception parse) {
+                out = null;
+            }
+            if (out == null || !out.isObject()) {
+                // 전에는 읽기 실패가 그대로 올라가 작업 실행기에서 CLIENT_ERROR가 됐음. 같은 코드로 두고 기록만 맞춤
+                out = null;
+                error = "CLIENT_ERROR";
+                throw new AiCallException("CLIENT_ERROR", false, "ai body unreadable");
+            }
+            return out;
         } catch (RestClientResponseException e) {
-            throw toAiError(e);
+            status = e.getStatusCode().value();
+            errorBody = readQuietly(e.getResponseBodyAsString());
+            AiCallException ex = toAiError(e, errorBody);
+            error = ex.code();
+            throw ex;
         } catch (ResourceAccessException e) {
+            error = "CONNECTION";
             throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage());
+        } finally {
+            if (callLog) {
+                long waitMs = (System.nanoTime() - start) / 1_000_000;
+                C2CallLog.write(mapper, C2CallLog.entry(operation, h, requestId, body, out, errorBody,
+                        status, error, waitMs));
+            }
         }
     }
 
-    private AiCallException toAiError(RestClientResponseException e) {
+    private JsonNode readQuietly(String text) {
         try {
-            JsonNode err = mapper.readTree(e.getResponseBodyAsString()).path("error");
-            return new AiCallException(err.path("code").asText("HTTP_" + e.getStatusCode().value()),
-                    err.path("retryable").asBoolean(false), "ai error " + e.getStatusCode().value());
-        } catch (Exception parse) {
-            return new AiCallException("HTTP_" + e.getStatusCode().value(), false, "ai error body unreadable");
+            return text == null || text.isBlank() ? null : mapper.readTree(text);
+        } catch (Exception e) {
+            return null;
         }
+    }
+
+    private AiCallException toAiError(RestClientResponseException e, JsonNode parsed) {
+        int code = e.getStatusCode().value();
+        if (parsed == null || !parsed.path("error").isObject()) {
+            return new AiCallException("HTTP_" + code, false, "ai error body unreadable");
+        }
+        JsonNode err = parsed.path("error");
+        return new AiCallException(err.path("code").asText("HTTP_" + code),
+                err.path("retryable").asBoolean(false), "ai error " + code);
     }
 }

@@ -2,11 +2,7 @@
   "sessionId": "gs_2601",
   "requestId": "6f0d2c1e-2601",
   "utteranceId": "utt_2601",
-  "status": "ASK",
+  "status": "STOP",
   "reason": "NO_AI_CONSENT",
-  "ask": {
-    "type": "QUESTION",
-    "text": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
-  },
-  "say": "어디로 가는 기차표를 끊을까요? 한 번 더 말씀해 주세요"
+  "say": "외부 AI 동의가 꺼져 있어 안내할 수 없어요. 설정에서 켜 주세요"
 }

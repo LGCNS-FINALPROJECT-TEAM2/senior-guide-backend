@@ -39,3 +39,6 @@ done
 
 "$contract_python" contracts/tools/check_common.py contracts
 "$contract_python" contracts/tools/check_map.py contracts/c3-connectome.schema.json contracts/examples/korail-map
+# (12/22) 없앤 문구가 다시 나오면 실패. 목록 contracts/retired-phrases.yaml
+"$contract_python" contracts/tools/check_retired.py --selftest
+"$contract_python" contracts/tools/check_retired.py contracts
