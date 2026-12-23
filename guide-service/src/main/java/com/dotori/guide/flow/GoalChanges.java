@@ -56,11 +56,12 @@ final class GoalChanges {
                 && (b == null || b.equals(c.get("before")));
     }
 
-    /** 목록 칸: 항목마다 add(value) · remove(before). 같은 항목이 여러 개여도 개수까지 같아야 함. 목록 통째 set은 안 됨 */
+    /**
+     * 목록 칸: 항목마다 add(value) · remove(before). 같은 항목이 여러 개여도 개수까지 같아야 함. 목록 통째 set은 안 됨.
+     * S5와 다른 점 하나: AI-02는 하나일 때 글자(「짜장면」), 더하면 목록으로 보내서(시나리오 v0.5) 한 값은 항목 하나짜리 목록으로 본다.
+     * 막으면 「탕수육도 추가해 줘」가 실패함. 값 대조는 그대로라 어긋난 값은 여전히 걸림. 계약 문구는 12/24에 맞춤
+     */
     private static boolean listMatches(JsonNode b, JsonNode a, List<JsonNode> cs) {
-        if ((b != null && !b.isArray()) || (a != null && !a.isArray())) {
-            return false;
-        }
         List<JsonNode> added = minus(a, b);
         List<JsonNode> removed = minus(b, a);
         for (JsonNode c : cs) {
@@ -78,13 +79,13 @@ final class GoalChanges {
 
     private static List<JsonNode> minus(JsonNode from, JsonNode other) {
         List<JsonNode> left = new ArrayList<>();
-        if (from != null) {
-            from.forEach(left::add);
-        }
-        if (other != null) {
-            other.forEach(left::remove);
-        }
+        items(from).forEach(left::add);
+        items(other).forEach(left::remove);
         return left;
+    }
+
+    private static Iterable<JsonNode> items(JsonNode v) {
+        return v == null ? List.of() : v.isArray() ? v : List.of(v);
     }
 
     /** 말한 값만(칸 없음과 null은 같은 뜻, C2 0.6.0). */

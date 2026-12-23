@@ -7,7 +7,7 @@ import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** C2 뜻 검사 S5와 같은 판정인지. 앞 · 뒤 slots와 changes를 JSON으로 적는다. */
+/** C2 뜻 검사 S5와 같은 판정인지(한 값 → 목록만 너그럽게). 앞 · 뒤 slots와 changes를 JSON으로 적는다. */
 class GoalChangesTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -30,6 +30,9 @@ class GoalChangesTest {
             "true  | {'m':['밥']} | {'m':['밥','국']} | [{'slot':'m','op':'add','value':'국'}]",
             "true  | {'m':['밥','국']} | {'m':['면','국']} | [{'slot':'m','op':'add','value':'면'},{'slot':'m','op':'remove','before':'밥'}]",
             "true  | {} | {'m':['밥','밥']} | [{'slot':'m','op':'add','value':'밥'},{'slot':'m','op':'add','value':'밥'}]",
+            // AI-02는 하나일 때 글자, 더하면 목록(시나리오 v0.5 「탕수육 추가」)
+            "true  | {'m':'밥','q':1} | {'m':['밥','국'],'q':[1,1]} | [{'slot':'m','op':'add','value':'국'},{'slot':'q','op':'add','value':1}]",
+            "false | {'m':'밥'} | {'m':['면','국']} | [{'slot':'m','op':'add','value':'국'}]",
             "false | {} | {'m':['밥','밥']} | [{'slot':'m','op':'add','value':'밥'}]",
             "false | {'m':['밥']} | {'m':['국']} | [{'slot':'m','op':'set','before':['밥'],'value':['국']}]",
             "false | {'m':['밥']} | {'m':'국'} | [{'slot':'m','op':'set','before':['밥'],'value':'국'}]",
