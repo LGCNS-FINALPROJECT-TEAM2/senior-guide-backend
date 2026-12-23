@@ -58,6 +58,8 @@ dotori:
     stop-on-task-change: ${GUIDE_STOP_ON_TASK_CHANGE:true}
     # 예매 · 결제 · 주문하기 · 송금 · 삭제 글자 버튼은 강조하지 않고 PICK_BY_USER 「직접 눌러 주세요」(확인 뒤 짚기 CONFIRM 전까지, 화면 313)
     hold-money-buttons: ${GUIDE_HOLD_MONEY_BUTTONS:true}
+    # 결제 · 송금 · 인증 · 로그인 · 가입 화면이 오면 AI를 부르지 않고 STOP + SENSITIVE_SCREEN, 세션은 이어짐(C4 wait_screens)
+    stop-on-sensitive-screen: ${GUIDE_STOP_ON_SENSITIVE_SCREEN:true}
     # 바꾸기 · 더하기면 AI changes의 칸과 목표에서 실제로 바뀐 칸이 같을 때만 확인으로(C2 S5 · 우진님 3.5.2.2)
     check-changes: ${GUIDE_CHECK_CHANGES:true}
   consent:

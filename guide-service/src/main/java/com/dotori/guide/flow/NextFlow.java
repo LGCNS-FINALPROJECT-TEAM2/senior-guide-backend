@@ -6,6 +6,7 @@ import com.dotori.guide.ai.InFlightJobs;
 import com.dotori.guide.api.GuideDtos.Ask;
 import com.dotori.guide.api.GuideDtos.Blocked;
 import com.dotori.guide.api.GuideDtos.Element;
+import com.dotori.guide.api.GuideDtos.NextApp;
 import com.dotori.guide.api.GuideDtos.NextRequest;
 import com.dotori.guide.api.GuideDtos.NextResponse;
 import com.dotori.guide.api.GuideDtos.Scroll;
@@ -13,6 +14,7 @@ import com.dotori.guide.api.GuideDtos.Target;
 import com.dotori.guide.api.GuideDtos.Timing;
 import com.dotori.guide.api.SessionNotFoundException;
 import com.dotori.guide.consent.ConsentReader;
+import com.dotori.guide.safety.SensitiveScreen;
 import com.dotori.guide.session.GuideSession;
 import com.dotori.guide.session.GuideSession.Phase;
 import com.dotori.guide.session.SessionStore;
@@ -37,7 +39,8 @@ import org.springframework.stereotype.Service;
 /**
  * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
  * 12/22: C2 history(최근 짚은 칸 3개, {@link PickHistory}) · step(커넥톰 없으면 other)을 채움.
- * 12/18 범위: 커넥톰 · 민감 화면 규칙 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
+ * 12/18 범위: 커넥톰 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
+ * 12/23: 민감 화면({@link SensitiveScreen})이면 AI를 부르지 않고 STOP + SENSITIVE_SCREEN, 세션은 이어짐.
  */
 @Service
 public class NextFlow {
@@ -57,6 +60,7 @@ public class NextFlow {
     private final long retryAfterMs;
     private final double minConfidence;
     private final boolean holdMoneyButtons;
+    private final boolean stopOnSensitiveScreen;
     /**
      * 돈이 걸리거나 되돌릴 수 없는 버튼 글자(C4 tap_policy.confirm_then_guide: 예매 · 주문하기 · 결제하기 · 송금 · 삭제).
      * 확인 뒤 짚기(C1 CONFIRM)를 만들기 전까지는 이런 버튼을 강조하지 않고 어르신이 직접 누르게 한다(12/22 우석님, 화면 313).
@@ -64,13 +68,16 @@ public class NextFlow {
      */
     static final java.util.regex.Pattern MONEY_BUTTON = java.util.regex.Pattern.compile(
             "예매|결제|구매|송금|이체|주문하기|^주문$|삭제");
+    /** C4 sensitive_screen_response.say. */
+    static final String SENSITIVE_SAY = "여기부터는 직접 해 주세요. 다 하시면 이어서 도와드릴게요";
     static final String MONEY_SAY = "돈이 나가는 버튼이라 직접 눌러 주세요. 다음 화면도 직접 해 주세요";
 
     NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
              NoConsentStop noConsent,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
              @Value("${dotori.ai.min-confidence}") double minConfidence,
-             @Value("${dotori.guide.hold-money-buttons:true}") boolean holdMoneyButtons) {
+             @Value("${dotori.guide.hold-money-buttons:true}") boolean holdMoneyButtons,
+             @Value("${dotori.guide.stop-on-sensitive-screen:true}") boolean stopOnSensitiveScreen) {
         this.store = store;
         this.jobs = jobs;
         this.ai = ai;
@@ -80,6 +87,7 @@ public class NextFlow {
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
         this.holdMoneyButtons = holdMoneyButtons;
+        this.stopOnSensitiveScreen = stopOnSensitiveScreen;
     }
 
     public NextResponse handle(String accountId, String traceId, NextRequest req) {
@@ -110,6 +118,12 @@ public class NextFlow {
         } else if (!allowed) {
             noConsent.end(s);
             return stopNoConsent(req, null, t0);
+        }
+        if (stopOnSensitiveScreen) {
+            NextResponse held = sensitive(s, req, newSessionId, t0);
+            if (held != null) {
+                return held;
+            }
         }
         if (s.getGoal() == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
@@ -148,6 +162,25 @@ public class NextFlow {
             history.guided(s.getId(), req.snapshotId(), res.target().text());
         }
         return res;
+    }
+
+    /** 민감 화면이면 기다리라는 답, 결제 앱이 돌아가라고 하면 원래 앱 열기, 아니면 null. 화면 글자는 로그에 안 남김. */
+    private NextResponse sensitive(GuideSession s, NextRequest req, String sid, long t0) {
+        String front = req.app().packageName();
+        List<Element> elements = req.screen().elements();
+        String goalApp = Goals.packageOf(s.getGoal());
+        if (goalApp != null && !goalApp.equals(front) && SensitiveScreen.saysReturnToApp(front, elements)) {
+            return new NextResponse(req.requestId(), req.snapshotId(), sid, "OPEN_APP", null, null,
+                    Goals.appName(goalApp) + "으로 돌아갈게요", "RULE", 1.0, null, null, null, null,
+                    new NextApp(goalApp), null, timing(t0, 0));
+        }
+        SensitiveScreen.Kind kind = SensitiveScreen.detect(front, goalApp, elements).orElse(null);
+        if (kind == null) {
+            return null;
+        }
+        log.info("sensitive screen held session={} kind={}", C2CallLog.hashJobId(s.getId()), kind);
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null, null, SENSITIVE_SAY, "RULE",
+                1.0, null, "SENSITIVE_SCREEN", null, null, null, null, timing(t0, 0), kind.name());
     }
 
     /**
