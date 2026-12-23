@@ -1,4 +1,4 @@
-"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
+"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
 PR #9 준우님 2차 리뷰(fd870bc 기준)의 확인 사례를 그대로 넣었어요."""
 import pathlib
 import sys
@@ -184,6 +184,28 @@ class MetaLatency(unittest.TestCase):  # S10 (C2 0.6.0)
 
     def test_model_over_total_rejected(self):
         self.assertNotEqual(check_meta({"meta": {"latency_ms": 1000, "llm_latency_ms": 1200}}), [])
+
+
+class NewAsksAppTaskOnly(unittest.TestCase):  # S11 (C2 0.6.7 · 우진님 #30 12/22)
+    def run_(self, kind, about, missing=None):
+        q = {"phase": "idle", "goal": None}
+        a = {"kind": kind, "status": "clarify", "goal": {"package": "com.korail.talk", "task": "book_ticket", "slots": {}},
+             "changes": [], "missing": missing or [about], "clarify": {"about": about, "question": "?"}}
+        return [p for p in check_intent(q, a) if p.startswith("S11")]
+
+    def test_new_asks_app_or_task(self):
+        self.assertEqual(self.run_("new", "package"), [])
+        self.assertEqual(self.run_("new", "task"), [])
+
+    def test_new_asks_slot_rejected(self):
+        for slot in ("date", "passengers", "departure"):
+            self.assertNotEqual(self.run_("new", slot), [])
+
+    def test_new_missing_other_slot_rejected(self):  # 0.6.8 · 우진님 #30 12/23
+        self.assertEqual(self.run_("new", "package", ["package", "task"]), [])
+        self.assertNotEqual(self.run_("new", "task", ["task", "date"]), [])
+        self.assertNotEqual(self.run_("new", "package", ["package", "passengers"]), [])
+        self.assertEqual(self.run_("modify", "date", ["date"]), [])
 
 
 if __name__ == "__main__":

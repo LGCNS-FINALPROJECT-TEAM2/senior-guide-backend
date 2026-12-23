@@ -47,7 +47,7 @@
     }
   },
   "$defs": {
-    "ScreenKey": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "안 바뀌는 화면 이름(판이 바뀌어도 같은 화면은 같은 이름)" },
+    "ScreenKey": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "maxLength": 64, "description": "안 바뀌는 화면 이름(판이 바뀌어도 같은 화면은 같은 이름). (C3 0.6.4) 64자까지, C1 TraceBatch screenKey와 같은 모양" },
     "VersionRange": {
       "type": "object", "additionalProperties": false, "required": ["from"],
       "properties": {
