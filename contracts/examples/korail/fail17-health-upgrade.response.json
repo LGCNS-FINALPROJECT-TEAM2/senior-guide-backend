@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "UPGRADE_REQUIRED",
+    "message": "앱 판이 최소 지원 판보다 낮음"
+  },
+  "traceId": "tr_health_0001"
+}

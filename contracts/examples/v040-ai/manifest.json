@@ -43,13 +43,13 @@
     "file": "ok05-pick-no-external.request.json",
     "operationId": "aiPick",
     "kind": "request",
-    "note": "(0.4.0 [안]) 외부 AI 전송 동의 없음 — external_ai false"
+    "note": "(0.4.0 [안], 0.6.6) external_ai false — 0.6.6부터 서버는 보내지 않음(동의 없으면 C2를 안 부름). 옛 모양 · AI 서비스 방어 동작 확인용으로만 남김"
   },
   {
     "file": "ok05-pick-no-external.response.json",
     "operationId": "aiPick",
     "kind": "response",
-    "note": "(0.4.0) 결정 모델도 못 고름 → UNKNOWN(토큰 0). 서버는 C1 PICK_BY_USER + NO_AI_CONSENT",
+    "note": "(0.4.0) 모델 없이 UNKNOWN(토큰 0). 0.6.6부터 서버가 false를 보내지 않으니 실제로는 안 옴(C1으로 바꾸는 규칙 없음)",
     "httpStatus": 200
   },
   {

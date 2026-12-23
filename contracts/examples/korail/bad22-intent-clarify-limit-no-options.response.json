@@ -1,0 +1,12 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0036",
+  "utteranceId": "utt_0036",
+  "status": "ASK",
+  "reason": "CLARIFY_LIMIT",
+  "ask": {
+    "type": "QUESTION",
+    "text": "눌러서 골라 주세요"
+  },
+  "say": "눌러서 골라 주세요"
+}

@@ -447,6 +447,93 @@ class GuideApiTest {
         assertThat(goalInDb(sid).path("slots").path("arrival").asText()).isEqualTo("대전");
     }
 
+    /** AI가 바꾸기 중에 날짜를 되묻는 답(예시 ok07). 도착역은 바꾸고 changes에 적음. */
+    private ObjectNode modifyAskingDate(String arrival) throws IOException {
+        ObjectNode ask = (ObjectNode) c2("ok07-intent-modify-clarify");
+        ((ObjectNode) ask.path("goal").path("slots")).put("arrival", arrival);
+        ask.putArray("changes").addObject().put("slot", "arrival").put("op", "set").put("value", arrival)
+                .put("before", "대전");
+        return ask;
+    }
+
+    @Test
+    void clarifyWithUnlistedChangeIsNotSaved() throws Exception {
+        // 도착역만 바꾼다면서 날짜도 바꿔 되물음: 저장 · 되묻기 횟수 모두 그대로(우진님 #38 12/23)
+        String sid = startGuiding();
+        JsonNode before = goalInDb(sid);
+        ObjectNode ask = modifyAskingDate("울산");
+        ((ObjectNode) ask.path("goal").path("slots")).put("date", "2026-12-30");
+        stubAi("/ai/v1/intent", ask, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "울산으로 바꾸고 날짜도", "41"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+        assertThat(sql("select clarify_count::text from guide.guide_session where id = '" + sid + "'")).isEqualTo("0");
+    }
+
+    @Test
+    void answerAfterClarifyIsCheckedToo() throws Exception {
+        // 맞게 적은 되묻기는 통과. 그 대답(kind new)에서 도착역이 몰래 바뀌면 막고, 날짜만 바뀌면 확인으로
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", modifyAskingDate("울산"), 0);
+        JsonNode ask = call("/v1/guide/intent", voice(sid, "울산으로 바꾸고 날짜도", "41"), ACCOUNT, 200);
+        assertThat(ask.path("ask").path("text").asText()).isEqualTo("며칠로 바꿀까요?");
+        assertThat(goalInDb(sid).path("slots").path("arrival").asText()).isEqualTo("울산");
+
+        ObjectNode answer = (ObjectNode) c2("ok01-intent-new");
+        ObjectNode slots = (ObjectNode) answer.path("goal").path("slots");
+        slots.removeAll();
+        slots.setAll((ObjectNode) goalInDb(sid).path("slots"));
+        String oldDate = slots.path("date").asText();
+        slots.put("date", "2026-12-30").put("arrival", "부산");
+        answer.putArray("changes").addObject().put("slot", "date").put("op", "set").put("value", "2026-12-30")
+                .put("before", oldDate);
+        stubAi("/ai/v1/intent", answer, 0);
+        JsonNode bad = call("/v1/guide/intent", voice(sid, "30일", "42"), ACCOUNT, 200);
+        assertThat(bad.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid).path("slots").path("arrival").asText()).isEqualTo("울산");
+
+        slots.put("arrival", "울산");
+        stubAi("/ai/v1/intent", answer, 0);
+        JsonNode ok = call("/v1/guide/intent", voice(sid, "30일", "43"), ACCOUNT, 200);
+        assertThat(ok.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(goalInDb(sid).path("slots").path("date").asText()).isEqualTo("2026-12-30");
+    }
+
+    @Test
+    void appAnswerWithNewValueAndEmptyChangesPasses() throws Exception {
+        // 앱을 묻던 중 「코레일톡으로 부산」: AI-02는 앱이 채워지면 changes를 비움 → 막으면 안 됨
+        stubAi("/ai/v1/intent", appClarify("book_ticket"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        ObjectNode answer = (ObjectNode) c2("ok01-intent-new");
+        ((ObjectNode) answer.path("goal").path("slots")).put("arrival", "부산");
+        stubAi("/ai/v1/intent", answer, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "코레일톡으로 부산", "44"), ACCOUNT, 200);
+        assertThat(r.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
+    @Test
+    void blankOptionsAreNotButtons() throws Exception {
+        // 한도를 넘었는데 선택지가 빈 글자뿐이면 STOP, 섞여 있으면 글자 있는 것만(우진님 #38 12/23)
+        for (boolean mixed : new boolean[] {false, true}) {
+            ObjectNode task = appClarifyWithOptions(mixed ? new String[] {" ", "기차표 예매", ""} : new String[] {" ", ""});
+            ((ObjectNode) task.path("goal")).put("package", "com.korail.talk");
+            task.putArray("missing").add("task");
+            ((ObjectNode) task.path("clarify")).put("about", "task").put("question", "무엇을 할까요?");
+            stubAi("/ai/v1/intent", task, 0);
+            JsonNode first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+            String sid = first.path("sessionId").asText();
+            assertThat(first.path("ask").path("options").size()).isEqualTo(mixed ? 1 : 0);
+            call("/v1/guide/intent", voice(sid, "글쎄요", "45"), ACCOUNT, 200);
+            JsonNode third = call("/v1/guide/intent", voice(sid, "모르겠어요", "46"), ACCOUNT, 200);
+            assertThat(third.path("reason").asText()).isEqualTo("CLARIFY_LIMIT");
+            assertThat(third.path("status").asText()).isEqualTo(mixed ? "ASK" : "STOP");
+            if (mixed) {
+                assertThat(third.path("ask").path("options")).hasSize(1);
+            }
+        }
+    }
+
     @Test
     void lateResendReturnsOldAnswerAndDoesNotEndSession() throws Exception {
         stubAi("/ai/v1/intent", appClarifyWithOptions("코레일톡"), 0);

@@ -14,7 +14,7 @@
   "scroll": null,
   "say": "이 열차를 누르세요",
   "source": "AI",
-  "confidence": 0.8,
+  "confidence": 0.9,
   "timing": {
     "serverMs": 12,
     "aiMs": 1650

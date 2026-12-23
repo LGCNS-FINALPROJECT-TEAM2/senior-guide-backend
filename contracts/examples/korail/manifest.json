@@ -523,14 +523,14 @@
     "file": "ok26-intent-no-ai-consent.request.json",
     "operationId": "guideIntent",
     "kind": "request",
-    "note": "(0.8.0 → 0.9.0) AI 국외 전송 동의를 안 한 분의 첫 말"
+    "note": "(0.8.0 → 0.17.0) AI 국외 전송 동의를 끈 분의 첫 말"
   },
   {
     "file": "ok26-intent-no-ai-consent.response.json",
     "operationId": "guideIntent",
     "kind": "response",
     "httpStatus": 200,
-    "note": "(0.9.0 뜻 변경) 외부 AI 동의 없음 — STOP 대신 국내 결정 모델로 해석, 못 알아들어 ASK + NO_AI_CONSENT"
+    "note": "(0.17.0 뜻 변경 · 팀장 12/21) 외부 AI 동의가 꺼짐 — STOP + NO_AI_CONSENT, 세션 끝, C2 안 부름. 0.9.0 ~ 0.16.3은 국내 결정 모델로 ASK였음"
   },
   {
     "file": "ok27-next-blocked.response.json",
@@ -596,11 +596,169 @@
     "note": "(0.15.0) 민감한지 애매한 입력 칸(할인 번호): text null + filled, desc엔 칸 이름만(C4 uncertain_input_fields)"
   },
   {
+    "file": "ok31-end-user-reported-done.request.json",
+    "operationId": "guideEnd",
+    "kind": "request",
+    "note": "(0.16.0) 승차권 화면은 못 봤는데 「예매를 마쳤어요」(화면 502) → USER_REPORTED_DONE"
+  },
+  {
+    "file": "ok31-end-user-reported-done.response.json",
+    "operationId": "guideEnd",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.16.0) 세션 끝. 통계에서 COMPLETED와 따로 셈"
+  },
+  {
+    "file": "ok32-health.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.16.0) 앱 켤 때, 출입증 없이"
+  },
+  {
+    "file": "fail17-health-upgrade.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 426,
+    "note": "(0.16.0) X-App-Version이 최소 판 아래 → 업데이트 안내, 다시 안 보냄"
+  },
+  {
     "file": "bad13-next-sensitive-aims.response.json",
     "operationId": "guideNext",
     "kind": "response",
     "httpStatus": 200,
     "note": "틀림: SENSITIVE_SCREEN(source RULE)인데 timing.aiMs 9(AI 안 불렀으니 0, 우진님 #22 리뷰 12/18)",
     "expect": "schema_fail"
+  },
+  {
+    "file": "fail18-health-down.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 503,
+    "note": "(0.16.1) 점검 · 넘침 → 「잠깐만요」, Retry-After 뒤 다시. 503은 DOWN만"
+  },
+  {
+    "file": "ok33-traces-screen-key.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "(0.16.1) 커넥톰으로 알아본 단계는 C3 화면 key, 못 알아본 단계는 null"
+  },
+  {
+    "file": "ok34-intent-installed-apps-unknown.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.16.2) 설치 앱을 확인하지 못한 앱은 installedApps null(정보 없음, 우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad14-health-200-down.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림: 200인데 DOWN(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad15-health-503-up.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 503,
+    "expect": "schema_fail",
+    "note": "틀림: 503인데 UP(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad16-health-detail.response.json",
+    "operationId": "health",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림: 내부 상세(DB 이름) 노출. health 본문은 status만(우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad17-intent-installed-apps-51.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: installedApps 51개(C2 installed_apps 50개 상한과 같게, 우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "bad18-intent-installed-app-bad-package.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: 패키지 이름 대신 앱 이름(C3 package 모양 아님)"
+  },
+  {
+    "file": "bad19-traces-screen-key-lower.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림: screenKey 소문자(C3 ScreenKey 모양 아님, 우진님 #30 리뷰 12/19)"
+  },
+  {
+    "file": "ok35-next-ai-unsure.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.17.0) ok04와 같은 첫 화면, AI 점수가 0.86으로 나온 경우"
+  },
+  {
+    "file": "ok35-next-ai-unsure.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.0 · 12/22 회의) AI 0.86 = 0.9 미만이라 GUIDE가 아니라 PICK_BY_USER + AI_UNSURE, (0.17.3) choices 없이 직접 고르기"
+  },
+  {
+    "file": "bad20-next-guide-below-high.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.0): AI 0.86인데 GUIDE로 강조 — 0.9 미만은 PICK_BY_USER + AI_UNSURE(ok35)"
+  },
+  {
+    "file": "ok36-intent-clarify-limit-buttons.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.5) 되묻기 2번을 넘음, 고를 거리가 있어 버튼만"
+  },
+  {
+    "file": "ok37-intent-clarify-limit-stop.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.17.5) 되묻기 2번을 넘음, 고를 거리가 없거나 버튼 대답도 모호 → 세션 끝"
+  },
+  {
+    "file": "bad21-intent-clarify-limit-pick.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT에 옛 방식 PICK_BY_USER"
+  },
+  {
+    "file": "bad22-intent-clarify-limit-no-options.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT ASK에 options 없음 — 누를 버튼이 없음"
+  },
+  {
+    "file": "bad23-intent-clarify-limit-empty-options.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT ASK의 options가 빈 배열"
+  },
+  {
+    "file": "bad24-intent-clarify-limit-confirm.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.17.5): CLARIFY_LIMIT인데 ask가 CONFIRM"
   }
 ]
