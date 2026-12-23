@@ -5,7 +5,7 @@
   "published_at": "2026-12-17T18:00:00+09:00",
   "app_version_range": {
     "from": "6.3.0",
-    "to": null
+    "to": "7.1.6"
   },
   "match_defaults": {
     "min_overlap": 0.5,

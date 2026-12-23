@@ -1167,12 +1167,13 @@ components:
           then:
             description: |
               intent의 GUIDE는 하던 안내를 이어 가는 신호. ① 안내 밖 요청을 알림 → notices 1개 이상
-              ② (0.18.0 · 우진님 12/23) 안내 중 바꾸기 확인에 「네 / 아니요」 → notices 없이 goal(네 = 바꾼 목표, 아니요 = 바꾸기 전 목표) + say
+              ② (0.18.0 · 우진님 12/23) 안내 중 바꾸기 확인에 「네 / 아니요」 → notices 없이 goal(네 = 바꾼 목표, 아니요 = 바꾸기 전 목표) + say. goal은 null이 아니고 say는 공백만이면 안 됨(준우님 · 석주님 #41)
+              앱이 처리하는 순서(석주님 #41): `goal`이 오면 그 목표로 맞춤 → `notices`가 있으면 `text`를 온 순서대로 읽고, 없으면 `say`를 읽음(둘 다 읽지 않음, ok10처럼 같은 말이 겹침) → 지금 화면으로 `next`
             anyOf:
               - required: [notices]
                 properties: { notices: { minItems: 1 } }
               - required: [goal, say]
-                properties: { say: { minLength: 1 } }
+                properties: { goal: { type: object, additionalProperties: true }, say: { type: string, pattern: '\S' } }
     Notice:
       type: object
       description: 처리하지 않은 부분 하나. 서버가 C2 `notices`를 받아 어르신 말투로 바꿔 넣음
@@ -1185,7 +1186,7 @@ components:
             `UNSUPPORTED_APP` 지원 안 하는 앱 · `UNSUPPORTED_TASK` 지원 앱의 안 하는 일 · `PAYMENT_OR_AUTH` 결제 · 인증 대신 해 달라 ·
             `DEVICE_SETTING` 폰 설정 · `ONE_AT_A_TIME` 여러 일 중 이번에 안 한 나머지(다음에 다시 말해 달라) ·
             (0.18.0 · 준우님 12/22) `NO_INSTALLED_APP` 그 일을 할 지원 앱이 폰에 없음(안내 중 새 요청이면 하던 안내를 이어 감)
-        text: { type: string, maxLength: 200, description: 읽어 줄 말 }
+        text: { type: string, maxLength: 200, pattern: '\S', description: '읽어 줄 말. (0.18.0) 공백만이면 안 됨' }
     Ask:
       type: object
       required: [type, text]

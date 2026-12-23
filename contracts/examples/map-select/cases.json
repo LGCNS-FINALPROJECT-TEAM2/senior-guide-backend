@@ -1,0 +1,192 @@
+{
+  "note": "(C3 0.7.0 · 우진님 · 석주님 #41 · [안]) 설명용 발행 이력. 목록은 철회하지 않은 가장 큰 판, 지도는 앱 버전에 맞는 가장 큰 판. 실제 v7 · v8은 아직 없음",
+  "package": "com.korail.talk",
+  "cases": [
+    {
+      "name": "목록은 8, 7.1.5 폰은 7을 받음",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": true
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": false
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": null,
+      "expect": {
+        "indexVersion": 8,
+        "status": 200,
+        "map_version": 7,
+        "etag": "\"com.korail.talk-v7-7.1.5\""
+      }
+    },
+    {
+      "name": "7.1.6 폰은 8을 받음",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": true
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": false
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.6",
+      "ifNoneMatch": null,
+      "expect": {
+        "indexVersion": 8,
+        "status": 200,
+        "map_version": 8,
+        "etag": "\"com.korail.talk-v8-7.1.6\""
+      }
+    },
+    {
+      "name": "가진 판이 그대로 맞음",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": true
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": false
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": "\"com.korail.talk-v7-7.1.5\"",
+      "expect": {
+        "indexVersion": 8,
+        "status": 304,
+        "map_version": 7,
+        "etag": "\"com.korail.talk-v7-7.1.5\""
+      }
+    },
+    {
+      "name": "7만 철회, 남은 6이 맞음(목록 번호는 그대로 8)",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": false
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": true
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": "\"com.korail.talk-v7-7.1.5\"",
+      "expect": {
+        "indexVersion": 8,
+        "status": 200,
+        "map_version": 6,
+        "etag": "\"com.korail.talk-v6-7.1.5\""
+      }
+    },
+    {
+      "name": "7 철회, 맞는 판 없음(목록 번호는 그대로 8)",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": true
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": true
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": "\"com.korail.talk-v7-7.1.5\"",
+      "expect": {
+        "indexVersion": 8,
+        "status": 404,
+        "map_version": null,
+        "etag": null
+      }
+    },
+    {
+      "name": "아직 확인하지 않은 새 앱 버전",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": true
+        },
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": false
+        },
+        {
+          "map_version": 8,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.7",
+      "ifNoneMatch": null,
+      "expect": {
+        "indexVersion": 8,
+        "status": 404,
+        "map_version": null,
+        "etag": null
+      }
+    }
+  ]
+}

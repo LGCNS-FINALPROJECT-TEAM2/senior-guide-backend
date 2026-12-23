@@ -33,7 +33,8 @@
     "file": "bad03-pick-with-app-name.request.json",
     "operationId": "aiPick",
     "kind": "request",
-    "note": "틀림 짝: pick 입력 goal에 app_name"
+    "note": "틀림 짝: pick 입력 goal에 app_name(0.7.0: package와 둘 다 글자라 모양에서도 걸림)",
+    "expect": "schema_fail"
   },
   {
     "file": "bad03-pick-with-app-name.response.json",
@@ -71,5 +72,29 @@
     "httpStatus": 200,
     "pair": "ok03-intent-open-app-only.request.json",
     "note": "(0.7.0) package만, task null로 ready(할 일 안 되물음). 서버는 「네」 뒤 OPEN_APP만 [안]"
+  },
+  {
+    "file": "bad04-intent-app-name-blank.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0 · 준우님 #41): app_name이 공백뿐"
+  },
+  {
+    "file": "bad05-intent-package-and-app-name.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0 · 준우님 #41): package와 app_name이 둘 다 글자(지원 앱이면 package만)"
+  },
+  {
+    "file": "bad06-intent-modify-no-task.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0 · 준우님 #41): modify인데 task null. 앱 열기만은 new에서만"
   }
 ]

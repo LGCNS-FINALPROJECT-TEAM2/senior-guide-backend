@@ -238,6 +238,30 @@ class AppName(unittest.TestCase):  # S9 · S12 (C2 0.7.0 목록 밖 앱 이름)
         a = {"kind": "new", "status": "out_of_scope", "goal": q["goal"], "missing": []}
         self.assertEqual(check_package_null(q, a), [])
 
+    def test_app_name_does_not_skip_other_status(self):  # 준우님 #41: S9를 통째로 건너뛰지 않음
+        g = self.g(app_name="우리메모")
+        q = {"phase": "idle", "goal": None, "asked": None}
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "clarify", "goal": g, "missing": ["task"]}), [])
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "out_of_scope", "goal": g, "missing": []}), [])
+        q = {"phase": "guiding", "goal": self.g(app_name="다른앱"), "asked": None}
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "out_of_scope", "goal": g, "missing": []}), [])
+
+    def test_package_and_app_name_together_rejected(self):  # 준우님 #41
+        for status in ("ready", "clarify"):
+            a = {"kind": "new", "status": status, "goal": self.g(package="com.korail.talk", app_name="코레일톡"), "missing": []}
+            self.assertNotEqual(check_ready_target(a), [])
+
+    def test_blank_app_name_rejected(self):  # 준우님 #41: 스키마와 같은 기준
+        a = {"kind": "new", "status": "ready", "goal": self.g(app_name="  "), "missing": []}
+        self.assertNotEqual(check_ready_target(a), [])
+
+    def test_add_modify_need_task(self):  # 준우님 #41: 앱 열기만은 new에서만
+        for kind in ("add", "modify"):
+            a = {"kind": kind, "status": "ready", "goal": self.g(package="com.korail.talk"), "missing": []}
+            self.assertNotEqual(check_ready_target(a), [])
+            a["goal"]["task"] = "book_ticket"
+            self.assertEqual(check_ready_target(a), [])
+
     def test_pick_with_app_name_rejected(self):
         q = {"goal": {"package": "com.korail.talk", "task": "book_ticket", "slots": {}, "app_name": "코레일톡"}, "candidates": [{"idx": 0}]}
         self.assertNotEqual(check_pick(q, {"action": "UNKNOWN", "meta": {"latency_ms": 1}}), [])

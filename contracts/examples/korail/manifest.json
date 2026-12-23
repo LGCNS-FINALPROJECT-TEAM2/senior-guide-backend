@@ -802,5 +802,21 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀림(0.18.0): intent GUIDE인데 notices도 goal도 없음(무엇으로 이어 가는지 모름)"
+  },
+  {
+    "file": "bad27-intent-guide-goal-null.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0 · 준우님 #41): intent GUIDE인데 notices가 없고 goal이 null"
+  },
+  {
+    "file": "bad28-intent-guide-blank-say.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0 · 석주님 #41): intent GUIDE인데 say가 공백뿐(읽을 문장이 없음)"
   }
 ]

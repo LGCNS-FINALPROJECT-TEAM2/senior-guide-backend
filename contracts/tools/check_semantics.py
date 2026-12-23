@@ -24,8 +24,9 @@
   S10 (0.6.0) meta.llm_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
   S11 (0.6.7 · 우진님 #30 12/22) 새 요청(kind new) + clarify면 clarify.about과 missing의 모든 값(0.6.8)은 package · task만.
      말하지 않은 slot(날짜 · 인원 · 출발역 등)은 되묻지 않고 화면에서 고름. 이미 정한 값을 바꾸는 modify(ok07)는 예외
-  S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력 ready도, 입력 어느 phase든) ·
-     ready(new · add · modify)는 goal.package 또는 goal.app_name이 글자(task null = 앱 열기만) · pick 입력 goal에는 app_name 없음
+  S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력은 ready이거나 입력 goal 그대로인 out_of_scope만, 입력은 어느 phase든) ·
+     ready(new · add · modify)는 goal.package와 goal.app_name 중 하나만 글자 · task null = 앱 열기만이라 new에서만(add · modify는 글자) ·
+     pick 입력 goal에는 app_name 없음 (둘 중 하나만 · add · modify task · S9 좁히기는 준우님 #41 12/23)
 """
 import datetime
 import json
@@ -73,8 +74,9 @@ def _app_name(goal):
 def check_package_null(q, a):
     """S9 (0.6.0): 앱을 모를 때만 goal.package null. (0.7.0) 목록 밖 앱 이름(app_name)이 있으면 허용"""
     probs = []
-    if _package_null(a.get("goal")) and _app_name(a.get("goal")):
-        pass  # 0.7.0: 목록 밖 앱 이름으로 ready · clarify 모두 됨
+    if _package_null(a.get("goal")) and _app_name(a.get("goal")) and (
+            a.get("status") == "ready" or (a.get("status") == "out_of_scope" and a.get("goal") == q.get("goal"))):
+        pass  # 0.7.0: 목록 밖 앱 이름으로 ready, 또는 하던 goal을 그대로 돌려준 out_of_scope
     elif _package_null(a.get("goal")):
         if a.get("status") == "out_of_scope":
             # 앱을 되묻던 중 범위 밖 말: 입력 goal을 그대로 돌려줄 때만 (우진님 리뷰 12/17)
@@ -91,13 +93,21 @@ def check_package_null(q, a):
 
 
 def check_ready_target(a):
-    """S12 (0.7.0): ready(new · add · modify)는 앱(package 또는 app_name)이 있어야 함. task null = 앱 열기만"""
-    if a.get("status") != "ready" or a.get("kind") not in ("new", "add", "modify"):
-        return []
+    """S12 (0.7.0): 앱은 package · app_name 중 하나만. ready(new · add · modify)는 앱이 있어야 하고, task null(앱 열기만)은 new에서만"""
+    probs = []
     g = a.get("goal")
-    if isinstance(g, dict) and (isinstance(g.get("package"), str) or _app_name(g)):
-        return []
-    return ["S12 ready인데 앱이 없음: goal.package도 goal.app_name도 없음 (task는 null이어도 됨 = 앱 열기만)"]
+    named = isinstance(g, dict) and isinstance(g.get("app_name"), str)
+    if named and not g["app_name"].strip():
+        probs.append("S12 goal.app_name이 공백뿐")
+    if named and isinstance(g.get("package"), str):
+        probs.append("S12 goal.package와 goal.app_name이 둘 다 있음 (지원 앱이면 package만)")
+    if a.get("status") != "ready" or a.get("kind") not in ("new", "add", "modify"):
+        return probs
+    if not isinstance(g, dict) or not (isinstance(g.get("package"), str) or _app_name(g)):
+        probs.append("S12 ready인데 앱이 없음: goal.package도 goal.app_name도 없음 (task는 new면 null이어도 됨 = 앱 열기만)")
+    if a.get("kind") in ("add", "modify") and not (isinstance(g, dict) and isinstance(g.get("task"), str)):
+        probs.append(f"S12 kind {a.get('kind')} + ready인데 goal.task가 글자가 아님 (앱 열기만은 new에서만)")
+    return probs
 
 
 def check_meta(a):

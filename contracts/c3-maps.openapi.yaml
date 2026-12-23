@@ -10,7 +10,7 @@ info:
     | 언제 | 무엇 |
     |---|---|
     | 앱을 켤 때 · 하루 한 번 | `GET /v1/maps` 지원 앱 목록 + 앱별 판 번호 |
-    | 목록의 판 번호가 **지난번 목록에서 본 값**과 다를 때 | `GET /v1/maps/{package}?appVersion=` + `If-None-Match`(가진 판의 `ETag`) → 같으면 304 |
+    | **안내를 새로 시작하기 전마다**(0.7.0 · 우진님 · 석주님 #41 · [안] 12/24 확정). 목록의 판 번호가 지난번과 같아도 부름 | `GET /v1/maps/{package}?appVersion=` + `If-None-Match`(가진 판의 `ETag`) → 304 · 200 · 404(아래 「철회를 알아채기」) |
     | 어르신이 쓰는 앱의 버전이 지도 범위 밖일 때 | 지도 없이 AI로(안전한 쪽). 서버도 같은 규칙 |
 
     ## 판 번호
@@ -19,14 +19,26 @@ info:
     - 서버는 쿼리에서 한 번 디코딩한 버전 원문으로 지도 범위를 판정해요. `ETag`에 넣을 때만 영문자·숫자·`-._~`를 그대로 두고 나머지는 UTF-8 바이트별로 `%HH`(대문자 16진수)로 적어요. 원문 `%`도 `%25`로 바꿔요. 실제 버전명이 `any`이면 `%61ny`로 적어 생략한 경우와 구분해요.
     - 예를 들어 버전명 `7.1.4 "beta"`는 `"com.korail.talk-v3-7.1.4%20%22beta%22"`가 돼요. 앱은 받은 `ETag`를 따옴표까지 그대로 보관하고, 같은 버전을 다시 조회할 때 `If-None-Match`로 보내요.
     - (0.4.0) 앱은 **대상 앱 버전이 바뀌면 `If-None-Match` 없이** 다시 받아요. 서버도 ETag에 버전이 들어가 같은 경우를 막아요(두 겹)
-    - 안내 서버도 같은 판을 메모리에 두고 1분마다 판 번호를 확인, **검사를 통과한 판만** 교체(실패면 옛 판 유지)
+    - 안내 서버는 앱마다 **쓸 수 있는 판을 여러 개** 메모리에 두고 1분마다 새 판과 철회를 확인해요. **검사를 통과한 판만** 새 안내에 쓰고(실패면 그 판만 빼고 나머지 유지), 진행 중 세션이 고른 판은 새 판이 오거나 철회돼도 그 세션이 끝날 때까지 함께 들고 있어요(0.7.0 · 준우님 #41, 0.6.x는 판 하나를 바꿔 끼움)
     - (0.7.0) **진행 중 안내는 시작할 때 고른 판을 끝까지 써요.** 새 판은 다음 안내를 시작할 때부터예요(앱 · 안내 서버 같음). 0.6.x의 「진행 중 안내는 새 판으로 이어져요」를 바꿈
 
     ## (0.7.0 · 우진님 12/23) 앱 버전에 맞는 발행본 고르기
     - 서버는 `appVersion`이 지도의 `app_version_range`에 드는 발행본 중 **`map_version`이 가장 큰 것**을 줘요. 쓰지 않기로 한(철회한) 판은 빼고 골라요. 맞는 판이 없으면 404 `MAP_NOT_FOUND`. `appVersion`을 안 보내면 철회하지 않은 가장 큰 판
     - 그래서 목록의 `map_version`(가장 최근 판)과 실제로 받는 지도의 `map_version`은 **다를 수 있어요**. 예: v7이 7.1.5까지, v8이 7.1.6부터면 목록은 8, 7.1.5 폰이 받는 지도는 7. 받은 지도의 번호를 목록과 견줘 틀렸다고 보지 않아요
-    - 404를 받으면 앱은 그 앱의 **저장본과 내장본을 모두 쓰지 않고** AI로 안내해요(지원 범위 밖 = 화면이 같아 보여도 지도 전체를 안 씀). 네트워크 실패 · 503은 404가 아니에요
-    - 새로 발행하는 지도는 `app_version_range.to`를 **확인한 버전까지** 적어요. `to`가 null인 옛 판(코레일 v6)은 새 버전에도 맞는 것으로 골라지니, 상한이 있는 판을 올릴 때 철회해요
+    - 404를 받으면 앱은 그 앱의 **저장본과 내장본을 모두 쓰지 않고** AI로 안내해요(지원 범위 밖 = 화면이 같아 보여도 지도 전체를 안 씀)
+    - 503 · 통신 실패는 404가 아니에요. 이때는 **설치된 앱 버전이 범위에 들고, 철회됐다고 알게 된 적이 없는** 저장본 · 내장본만 써요. 그런 사본이 없으면 AI로(석주님 #41)
+    - 새로 발행하는 지도는 `app_version_range.to`를 **확인한 버전까지** 꼭 적어요(지도 파일 맨 위 범위만 필수, 화면 · 선의 `valid.to`는 그대로 선택). `to`가 null인 옛 판(코레일 v6)은 새 버전에도 맞는 것으로 골라지니, 상한이 있는 판을 올릴 때 철회해요
+
+    ## (0.7.0 · 우진님 · 석주님 #41 · [안] 12/24 확정) 철회를 알아채기
+    - 목록의 `map_version`은 가장 최근 판이라, 목록이 8인 채로 7.1.5용 7판만 철회되면 **번호가 그대로**예요. 그래서 번호 비교 말고 안내를 시작하기 전에 조건부로 다시 물어요
+    - 서버는 `If-None-Match`만 보고 304를 주지 않아요. **철회와 앱 버전을 따져 판을 다시 고른 뒤**, 고른 판의 `ETag`가 받은 것과 같을 때만 304예요
+
+    | 다시 고른 결과 | 응답 | 앱 |
+    |---|---|---|
+    | 가진 판 그대로 | 304 | 가진 판으로 시작 |
+    | 다른 판(새 판, 또는 철회 뒤 남은 판) | 200 + 지도 | 받은 판으로 바꿔 시작 |
+    | 맞는 판 없음 | 404 `MAP_NOT_FOUND` | 저장본 · 내장본을 빼고 AI로 |
+    - 예시는 `examples/map-select/cases.json`(`tools/check_map_select.py`가 검사). 이미 시작한 안내는 철회돼도 시작한 판을 끝까지 써요
     - 안내 서버도 같은 기준으로 골라요(대상 앱 버전 = C1 `next`의 `versionName`)
 
     ## (0.3.0) 처음 보는 앱 — `GET /v1/apps/{package}` (ADR-18 · ADR-09)
@@ -64,6 +76,7 @@ paths:
               schema: { $ref: '#/components/schemas/MapIndex' }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '426': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Busy' }
         '500': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Busy' }
@@ -94,7 +107,7 @@ paths:
             application/json:
               schema: { $ref: './c3-connectome.schema.json' }
         '304':
-          description: 가진 판이 최신(본문 없음)
+          description: 가진 판이 그대로 맞음(본문 없음). (0.7.0 · [안]) 철회와 앱 버전을 따져 다시 고른 판의 `ETag`가 `If-None-Match`와 같을 때만
           headers: { X-Trace-Id: { $ref: '#/components/headers/TraceId' } }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
@@ -104,6 +117,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Busy' }
         '500': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Busy' }
@@ -148,7 +162,8 @@ components:
       description: 요청 추적 번호
       schema: { type: string }
     RetryAfter:
-      description: (0.7.0) 몇 초 뒤 다시 해도 되는지. 없으면 앱은 10초
+      description: (0.7.0) 몇 초 뒤 다시 해도 되는지. 서버는 꼭 붙임. 그래도 없으면 앱은 10초
+      required: true
       schema: { type: integer, minimum: 1 }
   responses:
     Busy:
@@ -191,7 +206,7 @@ components:
       additionalProperties: false
       required: [package, category, support]
       properties:
-        package: { type: string }
+        package: { type: string, pattern: '^[a-zA-Z][\w.]*$', maxLength: 200, description: '(0.7.0) 경로 · 지도 파일 `package`와 같은 모양' }
         category: { enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: '모르면 null. (0.7.0 · 12/22 회의) 값 또는 명시적 null만, 칸 생략은 틀림(목록 · 지도 파일과 같음). 비어 있어도 지원 여부는 `support`로만 판단' }
         support:
           type: string

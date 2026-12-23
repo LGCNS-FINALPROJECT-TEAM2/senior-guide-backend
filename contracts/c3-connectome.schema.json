@@ -8,11 +8,11 @@
   "required": ["schema_version", "package", "category", "map_version", "published_at", "app_version_range", "match_defaults", "features", "screens", "edges"],
   "properties": {
     "schema_version": { "const": "c3/0.5.0", "description": "(C3 0.6.0) risk WAIT가 생겨 c3/0.3.0 → c3/0.4.0. (C3 0.7.0 · 12/22 회의) category 칸을 꼭 두게 해 c3/0.4.0 → c3/0.5.0" },
-    "package": { "type": "string", "pattern": "^[a-zA-Z][\\w.]*$", "description": "안드로이드 패키지 이름" },
+    "package": { "type": "string", "pattern": "^[a-zA-Z][\\w.]*$", "maxLength": 200, "description": "안드로이드 패키지 이름. (C3 0.7.0) 200자까지" },
     "category": { "enum": ["COMMUNICATION", "TRAVEL_AND_LOCAL", "FOOD_AND_DRINK", null], "description": "(C3 0.7.0 · 12/22 회의) **값 또는 명시적 null만, 칸 생략은 틀림**(목록 `GET /v1/maps` · `AppSupport`와 같은 규칙). 모르면 null. 지원 여부는 이 값으로 정하지 않고 `GET /v1/apps/{package}`의 `support`로만 봐요. 지원 앱 카테고리(ADR-03 · ADR-18). 0.3.0부터 구글 플레이 카테고리 이름 그대로(옛 MESSENGER · TRANSPORT_BOOKING · FOOD_ORDER)" },
     "map_version": { "type": "integer", "minimum": 1, "description": "앱별 판 번호. 발행할 때마다 +1" },
     "published_at": { "type": "string", "format": "date-time" },
-    "app_version_range": { "$ref": "#/$defs/VersionRange", "description": "이 판이 맞는 앱 버전 전체 범위. 선 · 화면마다 더 좁은 범위를 둘 수 있음" },
+    "app_version_range": { "$ref": "#/$defs/VersionRange", "required": ["from", "to"], "properties": { "to": { "type": "string", "minLength": 1 } }, "description": "이 판이 맞는 앱 버전 전체 범위. 선 · 화면마다 더 좁은 범위를 둘 수 있음. (C3 0.7.0 · 우진님 #41) 여기서는 to가 꼭 있어야 함 = 확인한 버전까지(null · 생략은 틀림). 선 · 화면의 valid.to는 그대로 선택" },
     "match_defaults": {
       "type": "object",
       "additionalProperties": false,
@@ -120,7 +120,7 @@
       "type": "object", "additionalProperties": false,
       "required": ["id", "from", "to", "action", "say", "status", "source"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+        "id": { "type": "string", "pattern": "^[a-z0-9_-]+$", "maxLength": 64, "description": "(C3 0.7.0 · 준우님 #41) 64자까지, C1 TraceBatch edgeId와 같은 모양" },
         "feature": { "type": "string", "description": "이 업무에서만 쓰는 선이면 업무 key" },
         "from": { "$ref": "#/$defs/ScreenKey" },
         "to": { "$ref": "#/$defs/ScreenKey" },

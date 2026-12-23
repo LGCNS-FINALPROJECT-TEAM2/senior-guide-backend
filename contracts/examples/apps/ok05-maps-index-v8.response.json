@@ -1,0 +1,14 @@
+{
+  "apps": [
+    {
+      "package": "com.korail.talk",
+      "name": "코레일톡",
+      "category": "TRAVEL_AND_LOCAL",
+      "map_version": 8,
+      "app_version_range": {
+        "from": "7.1.6",
+        "to": "7.1.6"
+      }
+    }
+  ]
+}

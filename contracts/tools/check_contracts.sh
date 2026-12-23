@@ -39,9 +39,11 @@ done
   contracts/examples/korail contracts/examples/baemin contracts/examples/kakao
 
 "$contract_python" contracts/tools/test_check_semantics.py
+"$contract_python" contracts/tools/test_intent_change.py
 
 "$contract_python" contracts/tools/check_common.py contracts
 "$contract_python" contracts/tools/check_map.py contracts/c3-connectome.schema.json contracts/examples/korail-map
+"$contract_python" contracts/tools/check_map_select.py contracts/examples/map-select/cases.json
 # (12/22) 없앤 문구가 다시 나오면 실패. 목록 contracts/retired-phrases.yaml
 "$contract_python" contracts/tools/check_retired.py --selftest
 "$contract_python" contracts/tools/check_retired.py contracts
