@@ -43,8 +43,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest(properties = {
         "dotori.ai.wait-budget=1s",
         "dotori.ai.job-deadline=4s",
-        "dotori.ai.retry-after=3s",
-        "dotori.apps.send-installed-apps=true"
+        "dotori.ai.retry-after=3s"
 })
 @AutoConfigureMockMvc
 class GuideApiTest {
@@ -1035,6 +1034,26 @@ class GuideApiTest {
                 .withRequestBody(matchingJsonPath("$.installed_apps.length()", equalTo("1")))
                 .withRequestBody(matchingJsonPath("$.installed_apps[0].package", equalTo("com.korail.talk")))
                 .withRequestBody(matchingJsonPath("$.installed_apps[0].name", equalTo("코레일톡"))));
+    }
+
+    /** 앱 이름만 고른 대답에도 깔린 앱을 실어, AI가 또 되물을 때 깔리지 않은 앱을 보기로 내지 않게 한다. */
+    @Test
+    void appAnswerAlsoCarriesInstalledApps() throws Exception {
+        stubAi("/ai/v1/intent", appClarify("cancel_order"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        AI.resetAll();
+        ObjectNode ready = (ObjectNode) c2("ok01-intent-new");
+        ((ObjectNode) ready.path("goal")).put("package", "com.sampleapp").put("task", "cancel_order");
+        stubAi("/ai/v1/intent", ready, 0);
+        ObjectNode button = (ObjectNode) voice(sid, "", "23");
+        button.putObject("input").put("type", "BUTTON").put("value", "배달의민족");
+        button.putArray("installedApps").add("com.korail.talk").add("com.sampleapp");
+        JsonNode r = call("/v1/guide/intent", button, ACCOUNT, 200);
+        assertThat(r.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(r.path("goal").path("task").asText()).isEqualTo("cancel_order");
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(matchingJsonPath("$.goal.task", equalTo("cancel_order")))
+                .withRequestBody(matchingJsonPath("$.installed_apps[1].name", equalTo("배달의민족"))));
     }
 
     @Test
