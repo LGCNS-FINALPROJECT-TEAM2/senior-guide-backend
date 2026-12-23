@@ -471,6 +471,64 @@ class GuideApiTest {
     }
 
     @Test
+    void askedDateAlreadyChangedIsNotSaved() throws Exception {
+        // 「며칠로 바꿀까요?」라고 물으면서 목표와 changes 양쪽에 새 날짜를 넣음: 아직 말 안 한 값이라 저장 안 함(우진님 #38 12/23)
+        String sid = startGuiding();
+        JsonNode before = goalInDb(sid);
+        ObjectNode ask = modifyAskingDate("울산");
+        ObjectNode slots = (ObjectNode) ask.path("goal").path("slots");
+        String oldDate = slots.path("date").asText();
+        slots.put("date", "2026-12-30");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) ask.path("changes")).addObject().put("slot", "date")
+                .put("op", "set").put("value", "2026-12-30").put("before", oldDate);
+        stubAi("/ai/v1/intent", ask, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "울산으로 바꾸고 날짜도", "41"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+        assertThat(sql("select clarify_count::text from guide.guide_session where id = '" + sid + "'")).isEqualTo("0");
+    }
+
+    @Test
+    void askedDateChangedWhileClarifyingIsNotSaved() throws Exception {
+        // 날짜를 묻는 중의 답(kind new)이 또 날짜를 물으면서 날짜를 바꿔 옴: 저장 안 함
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", modifyAskingDate("울산"), 0);
+        call("/v1/guide/intent", voice(sid, "울산으로 바꾸고 날짜도", "41"), ACCOUNT, 200);
+        JsonNode before = goalInDb(sid);
+        ObjectNode again = modifyAskingDate("울산");
+        again.put("kind", "new");
+        ObjectNode slots = (ObjectNode) again.path("goal").path("slots");
+        String oldDate = slots.path("date").asText();
+        slots.put("date", "2026-12-30");
+        again.putArray("changes").addObject().put("slot", "date").put("op", "set").put("value", "2026-12-30")
+                .put("before", oldDate);
+        stubAi("/ai/v1/intent", again, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "글쎄", "42"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+    }
+
+    @Test
+    void newRequestMissingWithSlotsIsRejected() throws Exception {
+        // 앱 · 할 일을 물으면서 missing에 날짜 · 인원 · 출발역을 같이 적음(C2 S11): 쓰지 않음. 앱 · 할 일만이면 그대로 물음
+        for (String about : new String[] {"package", "task"}) {
+            for (String slot : new String[] {"date", "passengers", "departure"}) {
+                ObjectNode bad = appClarify(null);
+                ((ObjectNode) bad.path("clarify")).put("about", about);
+                bad.putArray("missing").add("package").add("task").add(slot);
+                stubAi("/ai/v1/intent", bad, 0);
+                JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+                assertThat(r.path("reason").asText()).as(about + "+" + slot).isEqualTo("AI_RETRY_EXHAUSTED");
+            }
+        }
+        ObjectNode good = appClarify(null);
+        good.putArray("missing").add("package").add("task");
+        stubAi("/ai/v1/intent", good, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("ask").path("text").asText()).isEqualTo("어느 앱으로 하실까요?");
+    }
+
+    @Test
     void answerAfterClarifyIsCheckedToo() throws Exception {
         // 맞게 적은 되묻기는 통과. 그 대답(kind new)에서 도착역이 몰래 바뀌면 막고, 날짜만 바뀌면 확인으로
         String sid = startGuiding();
