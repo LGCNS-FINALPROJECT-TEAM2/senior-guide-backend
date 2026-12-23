@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -355,15 +356,7 @@ public class IntentFlow {
                     new Ask("QUESTION", q, null), null, null, q, null);
         }
         String kind = out.path("kind").asText();
-        // 바꾸기 · 더하기면 AI가 적은 changes(칸 · op · 전 값 · 새 값)와 목표의 실제 차이가 같아야 함(C2 뜻 검사 S5, 우진님 #38 12/22).
-        // 다르면 말하지 않은 값까지 바뀐 것일 수 있어 쓰지 않고 다시 말해 달라고 함
-        if (checkChanges && s.getGoal() != null && ("modify".equals(kind) || "add".equals(kind))) {
-            String wrong = GoalChanges.mismatch(mapper, Goals.slotsOf(s.getGoal()), Goals.slotsOf(goal),
-                    out.path("changes"));
-            if (wrong != null) {
-                throw new InvalidAiOutput(wrong);
-            }
-        }
+        requireChangesMatch(s, goal, out);
         boolean sameApp = Goals.packageOf(goal).equals(Goals.packageOf(s.getGoal()));
         // 안내 중 같은 앱에서 바꾸기 · 더하기면 바꾸기 전 목표를 두고 확인만 받음(「네」 뒤 OPEN_APP으로 가지 않음)
         s.setResumeGoal(s.getPhase() == Phase.GUIDING && sameApp && ("modify".equals(kind) || "add".equals(kind))
@@ -375,6 +368,31 @@ public class IntentFlow {
         store.save(s);
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
+    }
+
+    /**
+     * AI가 적은 changes(칸 · op · 전 값 · 새 값)와 저장할 목표의 실제 차이가 같아야 함(C2 뜻 검사 S5, 우진님 #38 12/22 · 12/23).
+     * 다르면 말하지 않은 값까지 바뀐 것일 수 있어 저장하지 않고 다시 말해 달라고 함. ready · clarify 둘 다 본다.
+     * 바꾸기 · 더하기는 늘, 그 밖(되묻기 대답은 kind new)은 앱 · 할 일이 그대로일 때만: AI-02는 앱이나 할 일이 달라지면
+     * changes를 비워 보내서, 그때까지 보면 「어느 앱에서 할까요?」에 한 정상 대답을 막게 됨.
+     */
+    private void requireChangesMatch(GuideSession s, Map<String, Object> goal, JsonNode out) {
+        Map<String, Object> before = s.getGoal();
+        if (!checkChanges || before == null || goal == null) {
+            return;
+        }
+        String kind = out.path("kind").asText();
+        boolean edit = "modify".equals(kind) || "add".equals(kind);
+        boolean sentToAi = s.getPhase() == Phase.CLARIFYING || s.getPhase() == Phase.GUIDING;
+        boolean sameJob = Objects.equals(before.get("package"), goal.get("package"))
+                && Objects.equals(before.get("task"), goal.get("task"));
+        if (!edit && !(sentToAi && sameJob)) {
+            return;
+        }
+        String wrong = GoalChanges.mismatch(mapper, Goals.slotsOf(before), Goals.slotsOf(goal), out.path("changes"));
+        if (wrong != null) {
+            throw new InvalidAiOutput(wrong);
+        }
     }
 
     private IntentResponse clarify(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices,
@@ -390,6 +408,8 @@ public class IntentFlow {
                 ? Goals.keepKnown(s.getGoal(), aiGoal, out.path("changes"),
                         stopOnTaskChange && "package".equals(s.getAsked()))
                 : aiGoal;
+        // 횟수를 세거나 저장하기 전에 본다: 도착역을 바꾸다 되묻는 사이 날짜까지 바뀌면 쓰지 않음(우진님 #38 12/23)
+        requireChangesMatch(s, goal, out);
         // 새 요청에서는 앱 · 할 일만 되묻고, 말하지 않은 값(날짜 · 인원 · 출발역)은 화면에서 고름(C2 0.6.7 S11 · 우진님 #30).
         // AI가 그런 값을 되물어도 어르신께 전하지 않고, 앱 · 할 일이 있으면 바로 시작 확인으로
         if (newAsksAppTaskOnly && "new".equals(out.path("kind").asText())
@@ -402,7 +422,12 @@ public class IntentFlow {
         }
         s.setClarifyCount(count);
         List<String> raw = new ArrayList<>();
-        c.path("options").forEach(o -> raw.add(o.asText()));
+        c.path("options").forEach(o -> {
+            // 글자 없는 버튼은 누를 수 없어 뺌. 남는 게 없으면 고를 거리가 없는 것(우진님 #38 12/23)
+            if (o.isTextual() && !o.asText().isBlank()) {
+                raw.add(o.asText());
+            }
+        });
         List<String> options = "package".equals(about)
                 ? apps.appOptions(raw, installed) : (raw.isEmpty() ? null : raw);
         if (count > clarifyLimit) {
