@@ -35,7 +35,7 @@ info:
     ## 결과 상태 `status`
     | 값 | 앱이 할 일 |
     |---|---|
-    | `GUIDE` | **`next`의 GUIDE**: `target`(누를 칸) 또는 `scroll`(넘기기) 중 **정확히 하나**가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기기(`scroll.mode` `AUTO` = 도토리가 천천히 밀어 찾음 · 어르신이 만지면 바로 멈춤, `USER` = 「아래로 밀어 주세요」만, 0.9.0)를 하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」). **`intent`의 GUIDE**: 안내 중 안내 밖 말에만 오는 「이어 가기」 신호 — `target` · `scroll` 없이 `notices`만 옴 → 알림을 읽고 지금 화면으로 `next` |
+    | `GUIDE` | **`next`의 GUIDE**: `target`(누를 칸) 또는 `scroll`(넘기기) 중 **정확히 하나**가 값으로 옴. `target`이면 그 칸을 강조하고 `say`를 읽어 줌(**누르는 건 어르신**), `scroll`이면 넘기기(`scroll.mode` `AUTO` = 도토리가 천천히 밀어 찾음 · 어르신이 만지면 바로 멈춤, `USER` = 「아래로 밀어 주세요」만, 0.9.0)를 하고 화면이 바뀌면 새 `next`. `tapPolicy`로 짚는 방식을 알려 줌(아래 「짚기 단계」). **`intent`의 GUIDE**: 안내 중 「이어 가기」 신호 — `target` · `scroll` 없이 옴 → `notices`가 있으면 알림을, 없으면 `say`를 읽고 지금 화면으로 `next`. 오는 때는 둘: ① 안내 밖 말(`notices` 있음) ② (0.18.0) 안내 중 바꾸기 확인에 「네 / 아니요」 한 뒤(`notices` 없이 `goal` + `say`, 앱을 다시 열지 않음) |
     | `CONFIRM` | (`next`에서만) **확인 뒤 짚기.** `target`은 짚을 칸이지만 **아직 강조하지 않음.** `confirm.say`(예: 「28,600원 예매 버튼이에요. 누르면 결제 화면이고, 거기서는 직접 해 주세요. 누를까요?」)를 읽고 「네 / 아니요」를 받아 **지금 화면을 다시 읽어** `next`(새 `snapshotId` · 새 `requestId` + `confirmation`)로 보냄 |
     | `ASK` | `ask`를 보여 주고 대답을 `intent`로 보냄(`intent` · `next` 둘 다, `next`의 `ask`는 0.8.0). 시작 전 「맞으세요?」(`ask.type: CONFIRM`)에 **「아니요」(BUTTON `NO`)면 `ASK` QUESTION 「어떻게 바꿀까요?」**(같은 세션 · AI 안 부름, 0.8.0). `reason`이 `AI_RETRY_EXHAUSTED`면 「다시 한 번 말씀해 주세요」(말을 못 알아들음) |
     | `OPEN_APP` | `app.package` 앱을 엶(`intent` · `next` 둘 다). `next`에서는 **목표 앱으로 돌아가기**(0.8.0, 아래 「다른 앱이 앞에 있을 때」): 이미 떠 있는 앱을 앞으로 가져오기(처음부터 다시 열지 않음) |
@@ -590,6 +590,7 @@ paths:
         - `input.type: BUTTON`의 네 · 아니요는 **AI를 부르지 않고** 서버가 처리. (0.16.2 · [안], 12/24 계약 확정 때 다시) 되묻기 고르기(`ask.options` 중 하나)는 서버가 그 글자를 어르신 대답으로 C2 의도 파악에 넘겨요(`phase: clarifying`). C2 `clarify.options`가 글자뿐이고 앱을 되물을 땐 `goal.task`도 비어 있어, 서버 혼자서는 목표를 채우거나 확인 문장을 만들 수 없어서예요. 대답을 넘기는 것은 되묻기 횟수를 늘리지 않고, AI가 또 되물을 때만 늘어요. 고르기에 값을 붙여 서버가 직접 처리할지는 AI 파트 취합(12/22) 뒤 C2와 같이 정해요
         - 되묻기 횟수는 서버가 셈. (0.17.4 · 12/22 회의 2-01 · 우진님) 같은 목표에서 **말로 2번까지**(C4 `clarify_limit`). 서버가 **새 되묻기 질문을 보낼 때만** 1을 더해요 — 되묻기 대답 · 같은 `utteranceId` 재전송 · `WAIT` 재조회는 안 셈
         - 2번을 넘으면(두 번째 대답도 모호하면) 이미 알아낸 앱 · 할 일은 그대로 두고: AI가 고를 거리(`clarify.options`)를 줬으면 `ASK`(`type: QUESTION`, 「눌러서 골라 주세요」, `options`) + `reason: CLARIFY_LIMIT` — 앱은 **버튼만** 보여 주고 고른 글자는 지금처럼 `intent`로. 고를 거리가 없거나 버튼 대답도 모호하면 `STOP` + `CLARIFY_LIMIT`(「잘 알아듣지 못했어요. 처음부터 다시 말씀해 주세요」), 세션 끝. 0.17.3까지는 `PICK_BY_USER`
+        - (0.18.0) 안내 중 바꾸기(「부산으로 바꿔 줘」)는 `ASK` CONFIRM으로 확인받고, 「네」면 바꾼 목표 · 「아니요」면 바꾸기 전 목표로 `GUIDE`(`goal` + `say`, `target` 없음) → 앱은 `say`를 읽고 지금 화면으로 `next`. 시작 전 확인의 「네」(`OPEN_APP`) · 「아니요」(`ASK` 「어떻게 바꿀까요?」)는 그대로
         - 「그만할래」를 말로 하면 이 API로 → `DONE` + `USER_CANCELLED`. 그 뒤 폰은 `end`
         - 안내 밖 요청은 진행 단계에 따라(위 표): 목표가 없을 때만 `STOP` + `OUT_OF_SCOPE`, 되묻는 중 · 안내 중엔 `notices`로 알리고 이어감
         - 15초 안에 해석을 못 하면 `ASK` + `AI_RETRY_EXHAUSTED`(「다시 한 번 말씀해 주세요」). 새 말은 새 `utteranceId`
@@ -1164,9 +1165,14 @@ components:
                       options: { minItems: 1 }
         - if: { properties: { status: { const: GUIDE } } }
           then:
-            description: intent의 GUIDE는 안내 중 안내 밖 요청을 알리고 이어가는 경우뿐 → notices 필수
-            required: [notices]
-            properties: { notices: { minItems: 1 } }
+            description: |
+              intent의 GUIDE는 하던 안내를 이어 가는 신호. ① 안내 밖 요청을 알림 → notices 1개 이상
+              ② (0.18.0 · 우진님 12/23) 안내 중 바꾸기 확인에 「네 / 아니요」 → notices 없이 goal(네 = 바꾼 목표, 아니요 = 바꾸기 전 목표) + say
+            anyOf:
+              - required: [notices]
+                properties: { notices: { minItems: 1 } }
+              - required: [goal, say]
+                properties: { say: { minLength: 1 } }
     Notice:
       type: object
       description: 처리하지 않은 부분 하나. 서버가 C2 `notices`를 받아 어르신 말투로 바꿔 넣음

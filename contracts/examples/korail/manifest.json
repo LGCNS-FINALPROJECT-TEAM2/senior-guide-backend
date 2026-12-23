@@ -760,5 +760,47 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀림(0.17.5): CLARIFY_LIMIT인데 ask가 CONFIRM"
+  },
+  {
+    "file": "ok38-intent-change-yes.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "안내 중 「부산으로 바꿔 줘」 확인에 「네」"
+  },
+  {
+    "file": "ok38-intent-change-yes.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "GUIDE(target · notices 없음) + 바꾼 목표 + say, 앱을 다시 열지 않음(0.18.0)"
+  },
+  {
+    "file": "ok39-intent-change-no.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "안내 중 바꾸기 확인에 「아니요」"
+  },
+  {
+    "file": "ok39-intent-change-no.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "GUIDE + 바꾸기 전 목표 + say(0.18.0)"
+  },
+  {
+    "file": "bad25-intent-guide-no-notices-no-say.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): intent GUIDE인데 notices도 say도 없음(어르신께 들려줄 말이 없음)"
+  },
+  {
+    "file": "bad26-intent-guide-no-notices-no-goal.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): intent GUIDE인데 notices도 goal도 없음(무엇으로 이어 가는지 모름)"
   }
 ]
