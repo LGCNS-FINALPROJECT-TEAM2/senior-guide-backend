@@ -1,0 +1,142 @@
+{
+  "sessionId": "gs_b001",
+  "requestId": "b0000000-0010",
+  "snapshotId": "snap_b010",
+  "app": {
+    "package": "com.sampleapp",
+    "versionName": "16.33.1",
+    "versionCode": 26001179
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "검색",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          40,
+          180,
+          1040,
+          300
+        ],
+        "src": "A11Y",
+        "isPopup": false
+      },
+      {
+        "idx": 1,
+        "text": "오늘의 할인",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          120,
+          820,
+          960,
+          900
+        ],
+        "src": "A11Y",
+        "isPopup": true
+      },
+      {
+        "idx": 2,
+        "text": null,
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          840,
+          700,
+          960,
+          820
+        ],
+        "src": "A11Y",
+        "desc": "닫기",
+        "isPopup": true
+      },
+      {
+        "idx": 3,
+        "text": "닫기",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          860,
+          730,
+          940,
+          790
+        ],
+        "src": "OCR",
+        "parentIdx": 2,
+        "isPopup": true
+      },
+      {
+        "idx": 4,
+        "text": null,
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          960,
+          2000,
+          1060,
+          2100
+        ],
+        "src": "A11Y",
+        "desc": "닫기",
+        "isPopup": false
+      },
+      {
+        "idx": 5,
+        "text": "장바구니",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          900,
+          60,
+          1040,
+          170
+        ],
+        "src": "A11Y",
+        "isPopup": null
+      },
+      {
+        "idx": 6,
+        "text": "찜",
+        "role": "TAB",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          430,
+          2220,
+          650,
+          2380
+        ],
+        "src": "A11Y"
+      }
+    ]
+  },
+  "stuck": "NONE"
+}

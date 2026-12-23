@@ -1328,6 +1328,13 @@ components:
         scrollable:
           type: boolean
           description: (0.8.0) 넘겨서 더 볼 수 있는 목록이면 true. 없으면 false
+        isPopup:
+          type: [boolean, 'null']
+          description: |
+            (0.18.0 · [안] · 석주님 · 우진님 12/23) 화면을 덮은 창(팝업) 안의 칸이면 true, 창 밖의 칸이면 false. 앱이 판별하지 못하면 null이거나 보내지 않음.
+            **창 소속만 나타내요. true라고 닫아도 된다는 뜻이 아니에요**(옵션 · 날짜 · 권한 창도 true).
+            글자 칸(OCR 포함)은 `parentIdx`로 누를 수 있는 칸과 확실히 이어지면 그 칸과 같은 값. 이어지는지 불확실하면 추측하지 않고 보내지 않음.
+            서버는 true · false만 C2 `Candidate.is_popup`으로 넘기고, null · 없음이면 그 칸을 빼요
         parentIdx:
           type: [integer, 'null']
           minimum: 0

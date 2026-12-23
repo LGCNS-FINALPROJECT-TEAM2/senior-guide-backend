@@ -37,5 +37,18 @@
     "kind": "response",
     "httpStatus": 200,
     "note": "CONFIRM REMOVE(확인 창 없이 지워지니 먼저 물음)"
+  },
+  {
+    "file": "ok04-next-popup-close.request.json",
+    "operationId": "guideNext",
+    "kind": "request",
+    "note": "(0.18.0 [안]) 닫기가 둘: 팝업 안(true) · 하단 배너(false). OCR 글자는 부모와 같은 값, 모르면 null이거나 없음. 만든 화면"
+  },
+  {
+    "file": "ok04-next-popup-close.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "팝업 안의 닫기를 target으로"
   }
 ]

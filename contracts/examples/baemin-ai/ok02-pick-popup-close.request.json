@@ -1,0 +1,114 @@
+{
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {
+      "menu": [
+        "에그마요 (15cm)"
+      ]
+    }
+  },
+  "step": "other",
+  "candidates": [
+    {
+      "idx": 0,
+      "text": "검색",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        180,
+        1040,
+        300
+      ],
+      "src": "A11Y",
+      "is_popup": false
+    },
+    {
+      "idx": 2,
+      "text": null,
+      "desc": "닫기",
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        840,
+        700,
+        960,
+        820
+      ],
+      "src": "A11Y",
+      "is_popup": true
+    },
+    {
+      "idx": 3,
+      "text": "닫기",
+      "desc": null,
+      "role": "TEXT",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        860,
+        730,
+        940,
+        790
+      ],
+      "src": "OCR",
+      "parent_idx": 2,
+      "is_popup": true
+    },
+    {
+      "idx": 4,
+      "text": null,
+      "desc": "닫기",
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        960,
+        2000,
+        1060,
+        2100
+      ],
+      "src": "A11Y",
+      "is_popup": false
+    },
+    {
+      "idx": 5,
+      "text": "장바구니",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        900,
+        60,
+        1040,
+        170
+      ],
+      "src": "A11Y"
+    },
+    {
+      "idx": 6,
+      "text": "찜",
+      "desc": null,
+      "role": "TAB",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        430,
+        2220,
+        650,
+        2380
+      ],
+      "src": "A11Y"
+    }
+  ],
+  "info": [
+    "오늘의 할인"
+  ],
+  "history": []
+}
