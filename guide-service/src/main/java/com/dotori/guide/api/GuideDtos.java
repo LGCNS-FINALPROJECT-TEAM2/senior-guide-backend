@@ -59,6 +59,12 @@ public final class GuideDtos {
             Goal goal,
             String say,
             String reason) {
+
+        /** 같은 답을 다른 요청 번호로(WAIT 재조회 재전송). */
+        public IntentResponse withRequestId(String id) {
+            return new IntentResponse(sessionId, id, utteranceId, status, notices, retryAfterMs, ask, app, goal, say,
+                    reason);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
