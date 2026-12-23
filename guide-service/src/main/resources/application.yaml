@@ -64,8 +64,9 @@ dotori:
     # account.consent_current 의 외부 AI 전송 동의 kind 이름
     ai-kind: AI_OVERSEAS_TRANSFER
   apps:
-    # 켜면 C1 installedApps에 이름을 붙여 C2 intent의 installed_apps로 넘김(C1 0.16.3 · C2 0.6.5). 새 동작이라 기본 끔
-    send-installed-apps: ${GUIDE_SEND_INSTALLED_APPS:false}
+    # 켜면 C1 installedApps에 이름을 붙여 C2 intent의 installed_apps로 넘김(C1 0.16.3 · C2 0.6.5). AI가 앱 보기를 깔린 앱으로 거름(12/22 켬).
+    # AI와 앱이 아직 옛 판이면 GUIDE_SEND_INSTALLED_APPS=false로 끔
+    send-installed-apps: ${GUIDE_SEND_INSTALLED_APPS:true}
     # 앱을 되물을 때 고르기 후보를 등록 앱(아래 names)으로, 폰이 installedApps를 보냈으면 깔린 앱으로만 거름.
     # 끄면 AI 후보 그대로(12/22 실기기 시험에서 등록 안 한 쿠팡이 나와 켬)
     registered-options-only: ${GUIDE_APP_OPTIONS_REGISTERED_ONLY:true}
