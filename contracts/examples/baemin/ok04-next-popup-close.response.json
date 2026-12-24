@@ -1,0 +1,16 @@
+{
+  "requestId": "b0000000-0010",
+  "snapshotId": "snap_b010",
+  "status": "GUIDE",
+  "target": {
+    "idx": 2,
+    "text": "닫기"
+  },
+  "say": "표시한 닫기를 눌러 주세요",
+  "source": "AI",
+  "confidence": 0.93,
+  "timing": {
+    "serverMs": 2200,
+    "aiMs": 2000
+  }
+}

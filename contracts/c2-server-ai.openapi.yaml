@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.6.8
+  version: 0.7.0
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -24,7 +24,8 @@ info:
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
-    | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
+    | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `/pick`에서는 늘 글자. (0.7.0) `ready`에서도 글자이고, 목록 밖 앱을 `app_name`으로 말했을 때만 null |
+    | 목록 밖 앱 이름 (0.7.0) | 어르신이 **지원 앱 목록(C3 `GET /v1/maps`)에 없는 앱**을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). 지원 앱인데 이 폰에 안 깔린 것(`installed_apps`에 없음)은 `package` 그대로. `ready` 조건은 **앱(`package` 또는 `app_name`, 둘 중 하나만)**이고 `kind: new`면 `task`는 null이어도 됨(앱 열기만, 할 일을 되묻지 않음 · AI PR #23). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
     ## 시간 (판단 작업 하나 기준)
@@ -67,9 +68,10 @@ info:
     | 502 | `MODEL_REFUSED` | 모델이 안전 이유로 거절 | false | 다시 안 함, 직접 고르기 | F7 |
     | 502 | `UPSTREAM_CONFIG` | 모델 API 400 · 401 · 403 · 404 · **비용 한도** | false | 다시 안 함, 운영 경보 | F7 |
     | 400 | `BAD_REQUEST` | 서버가 보낸 요청 모양이 틀림 | false | 다시 안 함, 개발 오류 확인 | F7 |
-    | 503 | `AI_BUSY` | AI 서비스 동시 처리 한도가 꽉 참(모델 호출 전 거절) | true | 폰에 `WAIT`(`AI_BUSY`), 전체 마감 안에서 자리 다시 잡기 | F12 |
+    | 503 | `AI_BUSY` | AI 서비스 동시 처리 한도가 꽉 참(모델 호출 전 거절). (0.7.0 · 12/22 회의) **AI 서비스 안 httpx `PoolTimeout`**(모델 API 연결 자리를 못 얻어 모델을 부르기 전에 멈춤)도 새 코드 없이 이 값 | true | 폰에 `WAIT`(`AI_BUSY`), 전체 마감 안에서 자리 다시 잡기 | F12 |
     | 500 | `INTERNAL_ERROR` | AI 서비스 코드의 예상 못 한 예외 | false | 다시 안 함(같은 입력이면 같은 오류), 경보, 회로 차단 횟수에 셈 → 직접 고르기 · 다시 말해 달라기 | F7 · F8 |
     - **모델 API 오류는 HTTP 숫자와 오류 내용을 같이 보고** 나눠요. 같은 429라도 **비용 한도 · 설정 문제는 `UPSTREAM_CONFIG`**(일시적 요청 한도로 보지 않음). 모델 API의 HTTP 숫자는 `upstream_status`에 적어요
+    - (0.7.0) httpx `PoolTimeout`은 `UPSTREAM_CONNECTION`(연결 시간 초과 · 끊김 = 모델 API까지 가다 실패)이 아니에요. 모델 API에 요청을 보내기 전이라 토큰을 안 썼고(`meta` 사용량 `0`), `AI_BUSY`처럼 모델 호출 다시 하기 1번에 세지 않아요. `upstream_status`는 null
     - 서버 → AI 연결 자체가 안 되면(AI 서비스가 죽음) 서버가 F8(회로 차단)로 처리 — 이 파일 밖
     - `meta`는 **호출 1건 기준**이에요. 첫 호출과 다시 한 호출의 합계는 서버가 `X-Job-Id`로 모아요. 모델을 부르기 전에 거절해 토큰을 안 썼으면 `0`, 부른 뒤 사용량을 알 수 없으면 `null`
 servers:
@@ -248,15 +250,29 @@ components:
           type: [string, 'null']
           examples: [com.korail.talk]
           description: |
-            (0.6.0) 대상 앱. **null은 `IntentOutput.status`가 `clarify`이고 `missing`에 `package`가 있을 때만**(어느 앱인지 되물음).
-            그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `PickInput`에서는 늘 글자(스키마 · 뜻 검사 S9).
+            (0.6.0) 대상 앱. **null은 `IntentOutput.status`가 `clarify`이고 `missing`에 `package`가 있을 때만**(어느 앱인지 되물음). (0.7.0) 또는 `app_name`이 글자일 때(목록 밖 앱).
+            그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `PickInput`에서는 늘 글자, `ready`에서는 `app_name`이 글자일 때만 null(0.7.0, 스키마 · 뜻 검사 S9 · S12).
             예외 하나: 앱을 되묻는 중(`clarifying` + `asked: package`) 범위 밖 말이 오면 `out_of_scope`가 입력 goal을 그대로 돌려줘요(S3). 이때만 `out_of_scope`에서 null(다음 말에서 앱 이름을 마저 받으려고. 우진님 리뷰 12/17, S9가 입력과 같은지 대조)
         version: { type: [string, 'null'], description: '앱 버전. 모르면 null (AI-02 미확정 10)' }
-        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task"' }
+        task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task". (0.7.0) 앱 열기만 하는 요청이면 null이어도 ready(앱은 `package` 또는 `app_name`). 서버는 C1 확인 「네」 뒤 `OPEN_APP`만 보내고 안내할 일은 없음 [안]' }
+        app_name:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 50
+          pattern: '\S'
+          description: |
+            (0.7.0 · 준우님 초안 · AI WBS v0.3 「C2 app_name 칸만 12/24 계약 때」) **지원 앱 목록(C3 `GET /v1/maps`)에 없는 앱**을 어르신이 이름으로 말했을 때 그 이름(예: 「우리메모」). 이때 `package`는 null이에요(AI는 패키지 이름을 모름).
+            `ready`는 앱(`package` **또는** `app_name`)만 정해지면 돼요. `task`는 null이어도 됨 = 앱 열기만(「코레일톡 열어 줘」 · 「카카오 T 열어 줘」, 할 일을 되묻지 않음, AI PR #23 서현님 12/22). 폰이 기기 안에서 이름으로 앱을 찾아 하나일 때만 열어요(C1 쪽 모양은 1월 앱 이름 찾기 때 정함, 아래 ⚠).
+            지원 앱이면 쓰지 않고(칸을 빼거나 null) 늘 `package`로(`installed_apps`에 없어도, 서현님 12/24). `package`와 `app_name`이 둘 다 글자이거나 이름이 공백만이면 틀림(준우님 #41). `/pick` 입력에는 오지 않음(`package`가 늘 글자)
+            ⚠ 확인 필요: C1에서 이 이름을 폰에 넘기는 칸(`OPEN_APP` `package` 필수와 충돌, 앱 파트 3-04) · 폰이 찾은 package를 서버에 돌려주는 길은 이 판에 없음. 서버는 그 전까지 `ready` + `app_name`을 받으면 C1 `STOP` + `OUT_OF_SCOPE`(지원 안 하는 앱)로 바꿔요. 「카카오 T 열어 줘」(앱만 열기)와 「카카오택시 불러 줘」(연 뒤 안내)가 둘 다 `app_name` + `task: null`이라 구분이 안 되는 것도 1월에 앱 이름으로 여는 기능과 함께 정함(서현님 12/24)
         slots:
           type: object
           description: 할 일별 값. 날짜는 YYYY-MM-DD, 시간은 HH:MM
           additionalProperties: true
+      not:
+        description: (0.7.0 · 준우님 #41) 앱은 package와 app_name 중 하나로만
+        required: [package, app_name]
+        properties: { package: { type: string }, app_name: { type: string } }
     Meta:
       type: object
       description: |
@@ -283,16 +299,17 @@ components:
     OutOfScope:
       type: object
       description: |
-        이번 말 전체를 처리할 수 없는 이유. `reason`은 4개(`one_at_a_time`은 여기 못 씀).
-        이유가 겹치면 `payment_or_auth` → `device_setting` → `unsupported_app` → `unsupported_task` 순으로 더 구체적인 것
+        이번 말 전체를 처리할 수 없는 이유. `reason`은 5개(`one_at_a_time`은 여기 못 씀).
+        이유가 겹치면 `payment_or_auth` → `device_setting` → `unsupported_app` → `no_installed_app` → `unsupported_task` 순으로 더 구체적인 것
       required: [reason, message]
       properties:
         reason:
           type: string
           description: |
             `unsupported_app` 지원 안 하는 앱 · `unsupported_task` 지원 앱이지만 안 하는 일 ·
-            `payment_or_auth` 결제 · 인증을 대신 해 달라는 요청 · `device_setting` 글자 크기 · 와이파이 같은 폰 설정
-          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting]
+            `payment_or_auth` 결제 · 인증을 대신 해 달라는 요청 · `device_setting` 글자 크기 · 와이파이 같은 폰 설정 ·
+            (0.7.0 · 준우님 12/22 · SFR-055) `no_installed_app` 지원하는 일인데 `installed_apps`(`[]` 포함)에 그 일을 할 앱이 없음. `installed_apps`가 null이면 쓰지 않음(지금처럼 앱을 물음), 앱 이름을 직접 말하면 쓰지 않음(`app_name`). 서버는 되묻는 중이면 세션을 끝내고(C1 `STOP`), 안내 중이면 알리고 이어 감
+          enum: [unsupported_app, unsupported_task, payment_or_auth, device_setting, no_installed_app]
         message: { type: string, maxLength: 200 }
         alternative: { $ref: '#/components/schemas/Alternative' }
     Blocked:
@@ -364,7 +381,7 @@ components:
         installed_apps:
           type: [array, 'null']
           maxItems: 50
-          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 그대로, 아니면 지금처럼 out_of_scope). null · 없음 = 정보 없음(옛 앱), 제한하지 않음'
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 `package` 그대로, 지원 앱이 아니면 0.7.0부터 `app_name`). null · 없음 = 정보 없음(옛 앱 · 서버가 보내지 않는 설정), 제한하지 않음. (0.7.0 · 준우님 12/22) `[]` = 지원 앱 중 깔린 것을 확인했고 0개 → 할 일을 할 앱이 없으면 `out_of_scope` + `no_installed_app`. 서버가 이름을 몰라 뺀 앱은 지원 앱이 아니라 따로 알리지 않음'
           items:
             type: object
             required: [package, name]
@@ -380,18 +397,22 @@ components:
         - if: { properties: { phase: { const: guiding } } }
           then: { properties: { goal: { type: object }, step: { type: string }, asked: { type: 'null' } } }
         # (0.6.0) 앱을 되묻던 goal(package null)은 clarifying + asked package일 때만 다시 들어옴
+        # (0.7.0) 또는 goal.app_name이 글자일 때(목록 밖 앱 이름)
         - if:
             required: [goal]
             properties: { goal: { type: object, required: [package], properties: { package: { type: 'null' } }, additionalProperties: true } }
           then:
-            required: [phase, asked]
-            properties: { phase: { const: clarifying }, asked: { const: package } }
+            anyOf:
+              - required: [phase, asked]
+                properties: { phase: { const: clarifying }, asked: { const: package } }
+              - properties: { goal: { required: [app_name], properties: { app_name: { type: string } } } }
     Change:
       type: object
       description: |
         입력 · 출력 `goal`의 slot 차이 하나(AI-02 규칙 14). `value` · `before`의 실제 타입 · null 허용은 그 slot 정의로 검사.
         **목록 slot**(예: `recipient: ["손녀"]`)은 항목마다 `add`(`value` = 더한 항목 하나) · `remove`(`before` = 뺀 항목 하나)로 적고 목록 전체 `set`은 금지.
-        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만
+        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만.
+        (0.7.0 · 준우님 #41) 항목이 하나일 때는 글자, 여럿이면 목록으로 와도 돼요. 한쪽만 목록이면 한 값을 항목 하나짜리 목록으로 보고 견줘요. 예: `menu` 「짜장면」 → `["짜장면", "탕수육"]`이면 `add` 「탕수육」 하나
       required: [slot, op]
       properties:
         slot: { type: string, description: 'slot 이름. package · task는 적지 않음' }
@@ -418,7 +439,9 @@ components:
         changes:
           type: array
           description: |
-            입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상.
+            입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상(0.7.0 예외: `reselect_seat: true`면 비어도 됨).
+            (0.7.0 · 준우님 #41) 안내 중(`guiding`) 다른 앱이나 다른 할 일을 새로 요청하면(`kind: new`) 바꾸기가 아니라 새 목표라 `[]`(뜻 검사 S5 예외). 이 예외들은 나중에 예외 없이 표현하도록 정리할 예정
+            되묻는 중(`clarifying`)에는 예외가 없어요. 앱이나 할 일이 바뀌어도 입력 `goal`과 달라진 slot을 모두 적어요(바뀐 값 `set` · 사라진 값 `remove` · 새 값 `add`, 우진님 12/24). 예시 v070-ai ok10 · ok11
             「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
           items: { $ref: '#/components/schemas/Change' }
         unresolved:
@@ -435,11 +458,14 @@ components:
                 question: { type: string }
                 options: { type: array, items: { type: string } }
             - { type: 'null' }
-        confirm: { type: [string, 'null'], description: ready일 때 필수 — 시작 전 확인 문장 }
+        confirm: { type: [string, 'null'], description: 'ready일 때 필수 — 시작 전 확인 문장. (0.7.0 · 우진님 · 준우님 12/23) `add` · `modify`면 `changes`에 있는 **바뀐 것을 모두** 문장에 넣어요(지운 값도). 예: 도착역과 날짜가 같이 바뀌면 「대전으로, 12월 25일로 바꿀게요. 맞으세요?」. 빠지면 어르신이 모르는 값까지 「네」로 확정돼요' }
         out_of_scope:
           oneOf:
             - { $ref: '#/components/schemas/OutOfScope' }
             - { type: 'null' }
+        reselect_seat:
+          type: boolean
+          description: '(0.7.0 · 서현님 · 우진님 12/24 · AI 구현과 평가는 1월, 그 전에는 오지 않음) 선택 칸. 안내 중(`guiding`) 기차표 예매에서 「자리 바꿀래요」처럼 좌석을 다시 고르겠다는 말이면 `true`. `kind: modify` · `ready`이고 `package` · `task`는 하던 그대로. 좌석만이면 `goal`도 그대로이고 `confirm`은 「좌석을 다시 고르시겠어요?」, 이때만 `changes`가 비어도 됨(좌석은 slot이 아님). 「자리랑 날짜 바꿔 줘」처럼 섞이면 날짜는 `goal`과 `changes`에 넣고 이 칸도 `true`, `confirm`에 두 변경을 모두 담음(준우님 12/24). 뜻 검사 S13. 서버가 C1 `reselectSeat`로 옮김'
         notices: { type: array, items: { $ref: '#/components/schemas/Notice' } }
         meta: { $ref: '#/components/schemas/Meta' }
       allOf:
@@ -448,11 +474,31 @@ components:
         - if:
             properties: { status: { const: ready }, kind: { enum: [new, add, modify] } }
           then:
+            description: (0.7.0) ready면 앱이 정해져 있어야 함 = package 또는 app_name이 글자. task는 `new`에서만 null이어도 됨(「앱만 열어 줘」 · AI PR #23 서현님 12/22, `add` · `modify`는 바로 아래)
+            properties:
+              goal:
+                type: object
+                anyOf:
+                  - { required: [package], properties: { package: { type: string } } }
+                  - { required: [app_name], properties: { app_name: { type: string } } }
+                additionalProperties: true
+        - if:
+            properties: { status: { const: ready }, kind: { enum: [add, modify] } }
+          then:
+            description: (0.7.0 · 준우님 #41) 바꾸기 · 더하기는 하던 할 일이 있을 때라 task가 늘 글자. task null(앱 열기만)은 new에서만
             properties:
               goal: { type: object, required: [task], properties: { task: { type: string } }, additionalProperties: true }
         - if:
             properties: { status: { const: ready }, kind: { enum: [add, modify] } }
+            not: { required: [reselect_seat], properties: { reselect_seat: { const: true } } }
           then: { properties: { changes: { minItems: 1 } } }
+        - if: { required: [reselect_seat], properties: { reselect_seat: { const: true } } }
+          then:
+            description: (0.7.0) 좌석 다시 고르기는 기차표 예매를 바꾸는 ready에서만
+            properties:
+              kind: { const: modify }
+              status: { const: ready }
+              goal: { type: object, required: [task], properties: { task: { const: book_ticket } }, additionalProperties: true }
         - if: { properties: { status: { const: clarify } } }
           then: { properties: { clarify: { type: object }, missing: { minItems: 1 } } }
         - if: { properties: { status: { const: out_of_scope } } }
@@ -469,6 +515,8 @@ components:
               - required: [missing]
                 properties: { status: { const: clarify }, missing: { contains: { const: package } } }
               - properties: { status: { const: out_of_scope } }
+              - description: (0.7.0) 목록 밖 앱 이름으로 ready
+                properties: { status: { const: ready }, goal: { required: [app_name], properties: { app_name: { type: string } } } }
 
     # ---------- pick ----------
     PickInput:
@@ -476,7 +524,7 @@ components:
       required: [goal, step, candidates]
       properties:
         goal:
-          description: (0.6.0) `package`는 늘 글자(null 안 됨). slot은 모두 선택
+          description: (0.6.0) `package`는 늘 글자(null 안 됨). slot은 모두 선택. (0.7.0) `app_name`은 오지 않음
           allOf:
             - { $ref: '#/components/schemas/Goal' }
             - { type: object, properties: { package: { type: string } }, additionalProperties: true }
@@ -516,6 +564,7 @@ components:
         enabled: { type: boolean, default: true, description: '(0.3.0) C1 Element.enabled 그대로. false인 칸은 pick으로 고르지 않음(회색 버튼)' }
         checked: { type: [boolean, 'null'], description: '(0.3.0) C1 Element.checked 그대로. 체크 칸이 아니면 없음' }
         scrollable: { type: boolean, description: '(0.3.0) C1 Element.scrollable 그대로' }
+        is_popup: { type: [boolean, 'null'], description: '(0.7.0 · [안] · 12/23) C1 Element.isPopup. true = 화면을 덮은 창 안의 칸, false = 창 밖의 칸. 앱이 모르면(null · 없음) 서버가 이 칸을 뺌. 창 소속만 나타내고 닫아도 된다는 뜻이 아님' }
         src: { type: string, enum: [A11Y, OCR], description: '(0.3.0) C1 Element.src 그대로' }
         parent_idx: { type: [integer, 'null'], minimum: 0, description: '(0.3.0) C1 Element.parentIdx 그대로. (0.6.1) OCR 칸 + 누를 수 없는 A11Y 글자 칸(C1 0.12.0). AI는 그 칸 idx를 pick해도 되고, 서버가 parent_idx로 바꿔 짚음' }
         rid: { type: [string, 'null'], maxLength: 200, description: '(0.4.0 · ADR-12) C1 Element.rid 그대로' }
@@ -548,6 +597,20 @@ components:
               properties:
                 dir: { type: string, enum: [NEXT, PREV] }
             - { type: 'null' }
+        pick_mode:
+          type: string
+          enum: [UNSURE, EACH, AREA]
+          description: |
+            (0.7.0 · 12/24 · `EACH` · `AREA` 구현은 1월, 준우님) `PICK_BY_USER`일 때만. 없으면 `UNSURE`.
+            `UNSURE` 모름 · `EACH` 항목마다 테두리 · `AREA` 항목들을 감싸는 테두리 하나. 어느 쪽인지와 대상 번호는 AI가 정하고, 서버는 번호를 확인해 C1 `pickMode` · `pickTargets`로 옮김.
+            `confidence`가 0.9 미만이거나 번호가 틀리면 서버가 `UNSURE`로 바꿈
+        pick_targets:
+          type: array
+          minItems: 1
+          maxItems: 150
+          uniqueItems: true
+          items: { type: integer, minimum: 0 }
+          description: '(0.7.0 · 12/24) `EACH` · `AREA`일 때만 꼭. `candidates[].idx` 중에서만(뜻 검사 S14). `pick`은 비워 둠. `AREA`는 같은 영역의 항목 번호를 **빠짐없이** 줌. 다 못 찾거나 다른 영역이 섞이면 추측하지 말고 `UNSURE`. `parent_idx`가 있는 칸은 서버가 부모 칸으로 바꾸고 겹치면 하나로'
         say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
         confidence: { type: number, minimum: 0, maximum: 1, description: '(0.6.6 · 12/22 회의) AI 판단 점수. 서버는 0.9 이상 `TAP`만 바로 짚고(C1 `GUIDE`), 0.9 미만은 직접 고르기(C1 `PICK_BY_USER` + `AI_UNSURE`, C4 `confidence`. C1 0.17.3부터 `choices` 없음). 점수 기준은 AI 판단에만 쓰고 지도 · 규칙 답에는 쓰지 않음' }
         expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
@@ -581,6 +644,13 @@ components:
           then: { properties: { alt_pick: { type: 'null' } } }
         - if: { properties: { action: { const: ASK } } }
           then: { required: [ask], properties: { ask: { type: object } } }
+        - if: { required: [pick_mode] }
+          then:
+            description: (0.7.0) pick_mode는 PICK_BY_USER일 때만
+            properties: { action: { const: PICK_BY_USER } }
+        - if: { required: [pick_mode], properties: { pick_mode: { enum: [EACH, AREA] } } }
+          then: { required: [pick_targets] }
+          else: { properties: { pick_targets: false } }
 
     # ---------- analyze (0.4.0) ----------
     AnalyzeInput:
@@ -597,11 +667,12 @@ components:
             version_name: { type: string }
             version_code: { type: integer }
             category: { type: [string, 'null'], enum: [COMMUNICATION, TRAVEL_AND_LOCAL, FOOD_AND_DRINK, null], description: C3 category. 모르면 null }
-        frame_sig: { type: string, maxLength: 64, description: 'C4 frame_sig' }
+        frame_sig: { type: string, maxLength: 64, pattern: '^[0-9a-f]{64}$', description: 'C4 frame_sig (0.7.0 · 옛 PR #17: 소문자 hex 정확히 64자)' }
         image:
           type: object
           description: C1 next.image와 같은 모양(snake 그대로 — 칸 이름이 한 단어라 같음)
           required: [format, data, width, height, masked]
+          additionalProperties: false   # (0.7.0 · 옛 PR #17) 개인정보 필드라 모르는 칸은 거절(C4 naming.privacy_closed)
           properties:
             format: { type: string, enum: [jpeg, webp] }
             data: { type: string, contentEncoding: base64 }

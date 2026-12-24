@@ -16,8 +16,11 @@ done
 # 기존 C2 예시 폴더가 통째로 빠져도 검사가 조용히 생략되지 않게 한다.
 required_c2=(korail-ai kakao-list-ai baemin-ai v040-ai)
 c2_version=$("$contract_python" -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["info"]["version"])' "$c2")
-if [[ "$c2_version" == 0.6.* ]]; then
+if [[ "$c2_version" == 0.6.* || "$c2_version" == 0.7.* ]]; then
   required_c2+=(v060-ai)
+fi
+if [[ "$c2_version" == 0.7.* ]]; then
+  required_c2+=(v070-ai)
 fi
 for suite in "${required_c2[@]}"; do
   if [[ ! -f "contracts/examples/$suite/manifest.json" ]]; then
@@ -36,9 +39,11 @@ done
   contracts/examples/korail contracts/examples/baemin contracts/examples/kakao
 
 "$contract_python" contracts/tools/test_check_semantics.py
+"$contract_python" contracts/tools/test_intent_change.py
 
 "$contract_python" contracts/tools/check_common.py contracts
 "$contract_python" contracts/tools/check_map.py contracts/c3-connectome.schema.json contracts/examples/korail-map
+"$contract_python" contracts/tools/check_map_select.py contracts/examples/map-select/cases.json
 # (12/22) 없앤 문구가 다시 나오면 실패. 목록 contracts/retired-phrases.yaml
 "$contract_python" contracts/tools/check_retired.py --selftest
 "$contract_python" contracts/tools/check_retired.py contracts

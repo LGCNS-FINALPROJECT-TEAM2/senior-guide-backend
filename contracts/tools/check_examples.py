@@ -21,7 +21,10 @@ METHODS = ("get", "post", "put", "patch", "delete")
 def strict(node):
     """속성이 정해진 객체 스키마에 additionalProperties: false를 붙임 (예시 오타 잡기용)."""
     if isinstance(node, dict):
-        if node.get("type") == "object" and "properties" in node and "additionalProperties" not in node:
+        t = node.get("type")
+        # (옛 PR #17) type: [object, null]인 칸도 닫음
+        is_obj = t == "object" or (isinstance(t, list) and "object" in t)
+        if is_obj and "properties" in node and "additionalProperties" not in node:
             node["additionalProperties"] = False
         for v in node.values():
             strict(v)

@@ -1,0 +1,30 @@
+{
+  "kind": "modify",
+  "status": "ready",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "changes": [],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "좌석을 다시 고르시겠어요?",
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 2300,
+    "output_tokens": 120,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  },
+  "reselect_seat": true
+}

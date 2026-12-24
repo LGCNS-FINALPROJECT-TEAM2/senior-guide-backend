@@ -5,6 +5,10 @@
 
 | 계약 | 판 | 날짜 | 바뀐 것 | 쓴 사람 | 승인 |
 |---|---|---|---|---|---|
+| C1 앱 ↔ 서버 | 0.18.0 | 2026-12-22 | **12/24 계약 확정 초안**(+ 석주님 · 우진님 12/23 [안] 선택 칸 `Element.isPopup`(팝업 안의 칸인지, 창 소속만 · 닫기 허용 아님), 예시 baemin ok04 · 우진님 12/23 `intent` GUIDE: 안내 중 바꾸기 확인 「네 / 아니요」 뒤에는 `notices` 없이 `goal` + `say`, 예시 korail ok38 · ok39 · bad25 · bad26 · 우진님 3:56 `traces`에 `mapVersion` · `steps[].edgeId` [안] · 준우님 `Notice` `NO_INSTALLED_APP` · 되묻는 중 깔린 앱 없으면 STOP, 0.17.3 위, 옛 PR #17(해원님 12/9)에만 있던 것 옮김): C1-15 발화 원문 · 사용 기록은 운영 정리 작업이 지움(계정 서비스는 지울 일만 넣음) · `next.image` · `traces` · steps · element 닫음(`additionalProperties: false`) · `frameSig` 소문자 hex 64자 pattern · `image`+`imageUnavailable` 함께 금지(`not`) · 429 출처 = 서비스 안 IP 필터(V-67, 본문 · `Retry-After` 늘 붙음). ⚠ 모르는 칸 거절 · pattern은 보내는 쪽(앱)에 새 제약. 아래 「12/24 계약 확정 초안」 | 김우석 | 송석주 · 김우진 (대기) |
+| C2 서버 ↔ AI | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(+ 12/23 [안] 선택 칸 `Candidate.is_popup`(C1 `isPopup`의 true · false만, null · 없음은 뺌), 예시 baemin-ai ok02 · bad02 · 준우님 12/22 `out_of_scope.reason` `no_installed_app` · `installed_apps` `[]`/null 뜻, 예시 v070-ai ok02, 0.6.6 위): ① httpx `PoolTimeout`(모델 호출 전 연결 자리 없음) = 새 코드 없이 503 `AI_BUSY` ② 새 칸 `goal.app_name`(목록 밖 앱 이름, 준우님 초안): `package` null 허용 · `ready` = `package` 또는 `app_name`(둘 중 하나만, `task` null은 `new`에서만) · `/pick`엔 없음 — 뜻 검사 S9 고침 · S12 추가, 예시 `v070-ai/` ③ `frame_sig` 64자 pattern · `analyze.image` 닫음(옛 PR #17). 더하기라 받는 쪽 깨짐 없음 | 김우석 | 박준우 · 김우진 (대기) |
+| C3 커넥톰 | 0.7.0 | 2026-12-22 | **12/24 계약 확정 초안**(12/22 회의 · 앱 파트 3-05 · 우진님 2:33): 세 조회 공통 = 경로 `package` 200자 · 400 · 429 · 503 `Retry-After` · `X-App-Version`(C1과 같음). `category`는 `GET /v1/maps` 목록 · 지도 파일 · `AppSupport` 세 곳 모두 **값 또는 명시적 null만, 칸 생략은 틀림**. 지원 여부는 `support`로만. ⚠ 지도 파일은 `category`가 필수가 되어 모양 판 `c3/0.4.0` → `c3/0.5.0`(옛 판 파일은 다시 발행). 틀린 예시 `korail-map/bad11-category-omitted` | 김우석 | 김우진 · 송석주 · 박준우 (대기) |
+| C4 공통 | 0.4.0 | 2026-12-22 | **12/24 계약 확정 초안**(0.3.3 위): `c2_errors` `AI_BUSY`에 PoolTimeout · `naming.privacy_closed` · `frame_sig.pattern` | 김우석 | 송석주 · 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.17.5 | 2026-12-23 | 우진님 #30 12/23, 검사만 좁힘(칸 · 뜻 그대로): `intent` 응답의 `CLARIFY_LIMIT`은 `STOP` 또는 `ASK` + `QUESTION` + 비어 있지 않은 `options`만. `PICK_BY_USER` · 선택지 없는 `ASK` · `CONFIRM`은 틀림. 예시 korail ok36 · ok37, 틀린 예시 bad21 ~ bad24 | 김우석 | 김우진 · 송석주 (대기) |
 | C2 서버 ↔ AI | 0.6.8 | 2026-12-23 | 우진님 #30 12/23, 검사 S11만 좁힘: 새 요청 `clarify`는 `about`뿐 아니라 `missing`의 모든 값도 `package` · `task`만. 예시 korail-ai ok12, 틀린 예시 bad13 · bad14. `modify`의 날짜 질문(ok07)은 그대로 | 김우석 | 박준우 · 김우진 (대기) |
 | C1 앱 ↔ 서버 | 0.17.4 | 2026-12-22 | 우진님 #30 12/22 · 회의 2-01: ⚠ **뜻 변경** 되묻기 **2번까지**(서버가 새 질문을 보낼 때만 셈). 넘으면 앱 · 할 일은 그대로, 고를 거리가 있으면 `ASK` + `CLARIFY_LIMIT` 버튼만, 없으면 `STOP` + `CLARIFY_LIMIT`(「잘 알아듣지 못했어요」). 0.17.3까지는 `PICK_BY_USER`. `installedApps`로 좁히는 건 앱을 말하지 않았을 때만(준우님 #30) | 김우석 | 김우진 · 송석주 (대기) |
@@ -83,6 +87,46 @@
 | C2 서버 ↔ AI | 0.2.0 | 2026-12-03 | 준우님 PR #9 리뷰 10개 반영. 아래 「C2 0.2.0」 | 김우석 | 박준우 (대기) |
 | C1 앱 ↔ 서버 | 0.4.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 2절에서 옮김). 아래 「v0.3에서 바뀐 점」 | 김우석 | 송석주 (대기) |
 | C2 서버 ↔ AI | 0.1.0 | 2026-12-03 | 첫 계약 파일(API 명세 v0.3 3절 + AI-02 v1.0). 아래 「C2 0.1.0」 | 김우석 | 박준우 (대기) |
+
+## 12/24 계약 확정 초안: C1 0.18.0 · C2 0.7.0 · C3 0.7.0 · C4 0.4.0 (12/22, #30 51dbdbd 위)
+12/22 회의 · 디코에서 「12/24 계약에 넣자」고 한 것 중 정해진 것을 모았어요. 동의 멈춤 · 0.9 강조 · choices 없앰 · 429 출처는 이미 #30(C1 0.17.0 ~ 0.17.3)에 들어가 있어 여기엔 다시 넣지 않았어요.
+
+| # | 정한 것 | 바뀐 곳 |
+|---|---|---|
+| 1 | AI 서버 httpx `PoolTimeout`(모델 호출 전 연결 자리 없음)은 새 코드 없이 503 `AI_BUSY` | C2 실패 코드 표 · C4 `c2_errors` |
+| 2 | `category`는 목록 · 지도 파일 · `AppSupport` 모두 값 또는 명시적 null, 생략 금지. 지원 여부는 `support`로만 | C3 두 파일 · `c3/0.5.0` · 예시 `korail-map/bad11` |
+| 3 | 옛 PR #17(해원님, `fix/5.4.3-review-1209` 671be2d)에만 있던 4가지 | C1-15(발화 원문 · 사용 기록 = 운영 정리 작업이 지움) · `privacy_closed`(C1 `next.image` · `traces` · steps · element, C2 `analyze.image`) · 429 출처 · `frameSig` 64자 pattern + `image`와 `imageUnavailable` 함께 금지(`not`). 예시 frameSig · frame_sig 63자 15곳(파일 11개)을 64자로, 틀린 예시 v090 bad06 · bad07. 검사기 `strict()`가 `type: [object, null]`도 닫음 |
+| 4 | 준우님 C2 `app_name`: `goal.package` null + `app_name` 허용, ready = `package` 또는 `app_name`(10번에서 고침) | C2 `Goal` · `IntentInput` · `IntentOutput` · 뜻 검사 S9 · S12 · 단위 시험 5개 · 예시 `v070-ai/` 6개 |
+| 5 | 준우님 12/22: 그 일을 할 지원 앱이 폰에 없음 = `no_installed_app`(SFR-055). `installed_apps` `[]`(확인했고 0개)와 null(모름)을 나눔. 되묻는 중이면 서버가 `STOP` + `OUT_OF_SCOPE`로 세션 끝, 안내 중이면 알리고 이어 감 | C2 `OutOfScope.reason` · `installed_apps` 설명 · C1 안내 밖 요청 표 · `Notice.reason` `NO_INSTALLED_APP` · 예시 `v070-ai/ok02` |
+| 6 | 우진님 12/22 2:33: C3 세 조회 공통 = 경로 `package` 200자 · 모양 검사 · 400 · 429 · 503에 `Retry-After` · `X-App-Version`은 C1과 같은 규칙 | C3 `c3-maps` 경로 · 응답 · 설명 |
+| 8 | 서현님 · 우진님 12/22: 날짜 빈칸을 둘로 나눔. `{date_say}` = 읽어 주는 말(「2027년 1월 5일」), `{date_md}` = 달력 칸 찾기(「1월 5일」, 연도 없음). slot `date`에서 엔진이 만듦(AI slot 추가 없음). 이 빈칸 규칙만으로는 지도 v6이 걸리지 않지만, `c3/0.5.0`(2번) 때문에 **v6은 새 검사를 통과하지 못함**. 다음 판(map_version 7)을 `c3/0.5.0`으로 발행 | `check_map.py` RESERVED · DATE_RESERVED |
+| 9 | 우진님 · 수경님 12/22: 선마다 어느 목표 항목용인지 `target_slot`(선택, [안]). 출발 · 도착이 같은 역 화면을 쓸 때 화면 글자 없이 고름. 그 업무 slots에 있는 이름만(M10). 예시 ok01 도착 · 날짜 선 7개에 넣음 | C3 Edge `target_slot` · `check_map.py` M10 · 예시 `korail-map/bad12` |
+| 7 | 우진님 12/22 3:56: 경로 기록(`traces`)은 성공한 안내도 같이 보내고, 커넥톰 판 번호 · 선 id를 실음(운영이 성공 · 실패율과 「서로 다른 3명」을 셈, PLT-64 · 83) | C1 `TraceBatch.mapVersion` · `steps[].edgeId` [안] |
+| 10 | 서현님 12/22 #플랫폼(AI PR #23): 「앱만 열어 줘」 = `package`만 있고 `task` null로 ready. S12를 「ready면 앱(package 또는 app_name)」으로 고침(전엔 task 또는 app_name), 예시 v070 ok03 · bad01 바꿈. 서버는 「네」 뒤 `OPEN_APP`만 보내고 안내할 일 없음 [안] | C2 `Goal.task` · `IntentOutput` ready 조건 · 뜻 검사 S12 · 단위 시험 · 예시 v070-ai ok03 |
+| 11 | 우진님 · 준우님 12/23: 확인 문장은 `changes`의 바뀐 것을 모두 담고, 앱은 화면과 음성 둘 다로 알림. 도착역만 말해 놓고 날짜까지 「네」로 바뀌던 일 때문. 문장 안의 값은 표현이 여러 가지라(「12월 25일」 · 「모레」) 자동 검사는 넣지 않음 | C2 `IntentOutput.confirm` 설명 · C1 `intent` 설명 |
+| 12 | 우진님 12/23(#필기방): 앱 버전에 맞는 발행본 고르기. 범위에 드는 판 중 `map_version`이 가장 큰 것, 없으면 404 → 앱은 저장본 · 내장본도 안 씀. 목록의 판 번호와 받은 판 번호가 다를 수 있음. ⚠ **뜻 변경**: 진행 중 안내는 새 판이 아니라 시작한 판을 끝까지. 구현은 1월(12/24 시험은 지금 발행본 그대로) | C3 `c3-maps` 설명 · `getMap` · `MapIndex.map_version` |
+| 13 | 우석 12/23(5.1.2.1): 민감 화면 단서 더하기 [안]. 「N원 결제」 버튼 + 「결제 … 동의」가 함께 있으면 PAYMENT(코레일 실제 결제 화면에 「결제수단」 · 「카드 번호」가 없음). 결제 앱 이름 규칙은 그 앱이 목표 앱이 아닐 때만. 앱 · 서버가 같은 규칙을 써요. 실기기 확인은 아직 | C4 `sensitive.wait_screens.detect` · `packages` |
+| 14 | #41 리뷰(준우님 · 우진님 · 석주님 12/23) C1: `intent` GUIDE ②의 `goal`은 null 금지 · `say`와 알림 글은 공백만 금지 · 앱 처리 순서(목표 → 알림, 없으면 say → `next`) | C1 `IntentResponse` · `Notice.text` · 틀린 예시 korail bad27 · bad28 · `test_intent_change.py` |
+| 15 | #41 리뷰(준우님) C2: `add` · `modify`의 ready는 `task` 글자 필수 · `package`와 `app_name`은 하나만 · 공백 이름 금지 · S9는 ready와 입력 그대로인 out_of_scope만 예외 | C2 `Goal` · `IntentOutput` · 뜻 검사 S9 · S12 · 단위 시험 4개 · 틀린 예시 v070-ai bad04 ~ bad06 |
+| 16 | #41 리뷰(우진님 · 준우님 · 석주님) C3: 새 지도는 맨 위 `app_version_range.to` 필수(화면 · 선의 `valid.to`는 선택) · 지도 파일과 `AppSupport.package` 200자 · 선 id 64자 · 지도 조회 두 개에도 426 · `Retry-After` 필수 표시 · 안내 서버는 여러 판을 함께 들고 있음 · 503 · 통신 실패 때 쓸 수 있는 사본 | C3 두 파일 · 예시 `korail-map/bad13` ~ `bad15`, `apps/ok05` · `fail01` · `fail02` |
+| 17 | #41 리뷰(우진님 · 석주님) [안], 12/24 확정: 목록 번호가 같아도 **안내를 새로 시작하기 전마다 조건부 재조회**. 서버는 철회와 앱 버전을 따져 다시 고른 뒤 304 · 200 · 404 | C3 「철회를 알아채기」 · `examples/map-select/cases.json`(20번에서 8개로) · `check_map_select.py` |
+| 18 | 발행 도구(우진님 #41): 새 DB와 새 발행은 `c3/0.5.0`만 받음. ⚠ 0.4.0 이력이 있는 DB에는 `c3-ops.sql`을 다시 돌리지 않고 별도 이행이 필요(우진님). v7 발행 준비 전까지 이 PR은 병합하지 않음 | `dev/spring/c3-ops.sql` · `publish_c3.py` · `test_c3_stage.py` |
+| 19 | 석주님 · 우진님 12/24: 「네 / 아니요」 뒤 `WAIT`이 와도 대답을 버리지 않음. `stuck: WAITING`만 예외, 같은 화면 · 대상 · 목표 · 금액 · 유효 시간 안에서만 | C1 「확인 뒤 짚기 흐름」 · `stuck` · 예시 korail ok40 |
+| 20 | 우진님 12/24: 상한(`to`)이 없는 옛 판은 철회하지 않았어도 목록 번호 · 파일에서 빼고, 남는 판이 없으면 404. ⚠ 17번의 「7이 철회되면 6을 줌」 예시를 404로 바꿈. v7 발행 뒤 켬 | C3 「발행본 고르기」 · `check_map_select.py` · `map-select` 예시 8개 |
+| 21 | 수경님 · 우진님 12/24: 화면 점수 차이가 `min_margin`보다 작을 때만 `required_text`를 보고, 모두 맞는 후보가 하나일 때만 정함. 0.6.x의 「있으면 먼저 봄」을 바꿈. 실기기 확인 전 | C3 `min_margin` · `required_text` 설명 |
+| 22 | 우진님 12/24: `edgeId`에 값이 있으면 `mapVersion`도 꼭(없으면 400). null을 보내는 것은 그대로 받음 | C1 `TraceBatch` · 예시 v090 ok13 · bad08 |
+| 23 | 서현님 · 우진님 12/24 [안]: 화면 307 설명 글 `help`(선택, 120자). 없으면 앱 기본 안내. 석주님 12/24 동의 | C3 Edge `help` · C1 `next` 응답 `help` · 예시 `korail-map/bad16` |
+| 24 | 우진님 · 석주님 · 서현님 12/24: 직접 고르기를 셋으로 나눔. `pickMode`(`UNSURE` · `EACH` · `AREA`)와 테두리를 그릴 번호 `pickTargets`. 판단과 대상은 AI, 번호 확인은 서버, 위치 계산과 테두리는 앱. 화면이 바뀌거나 번호가 안 맞으면 강조 없이 직접 고르기. 12/30은 `UNSURE`만, 나머지는 1월(준우님). [안] `EACH` · `AREA`에는 `reason`을 넣지 않음. 커넥톰(C3)에는 아직 안 넣음 | C1 `next` 응답 · C2 `PickOutput.pick_mode` · `pick_targets` · 뜻 검사 S14 · 예시 korail ok42 · ok43 · bad30 ~ bad33, baemin ok05, v070-ai ok05 · ok06 · bad09 ~ bad11 |
+| 25 | 서현님 · 우진님 12/24: 「자리 바꿀래요」 신호. C2 `reselect_seat`(안내 중 기차표 예매의 modify, 목표 그대로, 이때만 `changes`가 비어도 됨) → 「네」 뒤 C1 `reselectSeat`. `seat` 칸은 만들지 않음. AI 구현과 평가는 1월 | C1 `IntentResponse` · C2 `IntentOutput` · 뜻 검사 S13 · 예시 korail ok41 · bad29, v070-ai ok04 · bad07 · bad08 |
+| 26 | 준우님 12/24(#41): S5를 지금 AI · 서버 동작에 맞춤. ① 메뉴 하나는 글자, 더하면 목록이어도 됨(한 값 = 항목 하나짜리 목록) ② 안내 중 다른 앱 · 할 일을 새로 요청하면(`kind: new`) `changes`는 `[]`. 예외는 나중에 없애는 쪽으로 정리 | C2 `Change` · `changes` 설명 · 뜻 검사 S5 · 단위 시험 · 예시 v070-ai ok08 · ok09 |
+| 27 | 준우님 12/24(#41): 「자리랑 날짜 바꿔 줘」는 날짜를 `changes`에 넣고 `reselect_seat`도 `true`, 확인 문장에 둘 다. `goal.package`의 「ready에서는 늘 글자」 문구를 `app_name` 규칙에 맞춤 | C2 `reselect_seat` · `Goal.package` · 「앱을 모를 때」 표 · C1 `reselectSeat` 설명 · 예시 v070-ai ok07 · bad12 |
+| 28 | 석주님 · 우진님 12/24(12/22 회의 2-04) [안]: 넘겨도 목록이 그대로면 앱이 `stuck: NO_MOVE`로 알림. 서버는 목록 끝으로 보고 AI를 부르지 않음. ⚠ 옛 서버는 모르는 값이라 서버를 먼저 배포 | C1 `next` `stuck` · 「긴 목록」 · C4 `list_scroll` · `ids.snapshotId`(같은 번호를 쓰는 예외에 더함, 우진님) · 예시 korail ok44 |
+| 29 | 서현님 12/24(#41): `app_name`은 「깔린 앱에 없는 앱」이 아니라 **지원 앱 목록에 없는 앱**. 지원 앱이면 안 깔려 있어도 `package` 그대로. `installed_apps` 설명의 옛 「지금처럼 out_of_scope」도 `app_name`으로 고침. 앱만 열기와 연 뒤 안내의 구분은 1월에 | C2 「목록 밖 앱 이름」 표 · `Goal.app_name` · `installed_apps` 설명(글만, 모양은 그대로) |
+| 30 | 우진님 12/24: 되묻는 중에는 앱이나 할 일이 바뀌어도 달라진 값을 `changes`에 모두 적음. S5 규칙은 그대로이고 설명과 예시만 더함. 서버는 이 경우 `changes`가 비어 있는 옛 답도 받음 | C2 `changes` 설명 · 예시 v070-ai ok10 · ok11 · bad13 |
+
+- ⚠ **`traces` · 사진 칸은 「모르는 칸 무시」(C4 `unknown_fields`)의 예외**예요(C4 `privacy_closed`). 여기에 칸을 더할 때는 서버를 먼저 배포하고 앱을 나중에 배포해요. 순서가 바뀌면 옛 서버가 400을 돌려줘요(준우님 #41)
+- ⚠ 확인 필요: ① `X-App-Version` 필수 여부. 우진님께는 「C1처럼 필수」라고 했지만 C1도 필수가 아니에요(없으면 막지 않음). 필수로 하려면 C1 · C3 같이 바꿔야 해서 12/24에 정함 ② `no_installed_app` 이름(준우님 초안)
+- 아직 정하는 중(이 초안에 없음, 12/24 회의 대신 #플랫폼 글로): 이어서 하기 7일 기한(화면 504) · 깔린 앱 목록을 AI에 보낼지(`GUIDE_SEND_INSTALLED_APPS`) · 「등록 안 한 앱」 범위 밖 · 313 확인 뒤 짚기(석주님)
 
 ## C1 0.13.0 · C4 0.2.5: 바뀐 점 (12/16 밤, 휴대폰 문자 인증 · 기능 명세 대조)
 근거 = 결정 기록 12/16 「자체 회원가입: 휴대폰 문자 인증번호만(비밀번호 없음)」 · 기능 명세 PLT-54 · 55 · 59 · 46 · 48 · APP-01-13(워크스페이스 A-03) · 우석 PC 검토 「기능명세 꼼꼼 검토 12/16」. 명세는 주소 · 오류 코드를 「[안] · C1에 없음, 계약 PR」로 적어 두고 기다리고 있었음.

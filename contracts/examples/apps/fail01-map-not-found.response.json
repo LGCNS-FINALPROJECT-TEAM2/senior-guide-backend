@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "MAP_NOT_FOUND",
+    "message": "이 앱 버전에 맞는 지도가 없음"
+  },
+  "traceId": "tr_map_0001"
+}

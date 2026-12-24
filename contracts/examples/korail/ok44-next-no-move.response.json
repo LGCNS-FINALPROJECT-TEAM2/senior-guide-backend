@@ -1,0 +1,14 @@
+{
+  "requestId": "6f0d2c1e-0044",
+  "snapshotId": "snap_0044",
+  "status": "PICK_BY_USER",
+  "reason": "AI_UNSURE",
+  "target": null,
+  "scroll": null,
+  "say": "목록 끝까지 봤어요. 화면에서 직접 골라 주세요",
+  "source": "RULE",
+  "timing": {
+    "serverMs": 12,
+    "aiMs": 0
+  }
+}

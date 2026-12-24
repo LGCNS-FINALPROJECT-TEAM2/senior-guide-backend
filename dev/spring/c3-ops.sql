@@ -31,7 +31,7 @@ CREATE TABLE ops.map_release (
     UNIQUE (package,map_version),
     CHECK (jsonb_typeof(body)='object' AND
            body ?& ARRAY['schema_version','package','map_version','app_version_range','screens','edges','features','category','published_at']
-           AND (body->>'schema_version'='c3/0.4.0') IS TRUE AND (body->>'package'=package) IS TRUE
+           AND (body->>'schema_version'='c3/0.5.0') IS TRUE AND (body->>'package'=package) IS TRUE
            AND (body->'map_version'=to_jsonb(map_version)) IS TRUE
            AND (jsonb_typeof(body->'screens')='array') IS TRUE AND (jsonb_typeof(body->'edges')='array') IS TRUE)
 );

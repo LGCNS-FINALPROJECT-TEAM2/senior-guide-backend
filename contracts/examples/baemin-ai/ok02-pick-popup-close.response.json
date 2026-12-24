@@ -1,0 +1,15 @@
+{
+  "action": "TAP",
+  "pick": 2,
+  "scroll": null,
+  "say": "표시한 닫기를 눌러 주세요",
+  "confidence": 0.93,
+  "expect_next": null,
+  "meta": {
+    "latency_ms": 2000,
+    "input_tokens": 950,
+    "output_tokens": 70,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai04-v0.2"
+  }
+}
