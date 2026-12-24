@@ -120,6 +120,7 @@
 | 25 | 서현님 · 우진님 12/24: 「자리 바꿀래요」 신호. C2 `reselect_seat`(안내 중 기차표 예매의 modify, 목표 그대로, 이때만 `changes`가 비어도 됨) → 「네」 뒤 C1 `reselectSeat`. `seat` 칸은 만들지 않음. AI 구현과 평가는 1월 | C1 `IntentResponse` · C2 `IntentOutput` · 뜻 검사 S13 · 예시 korail ok41 · bad29, v070-ai ok04 · bad07 · bad08 |
 | 26 | 준우님 12/24(#41): S5를 지금 AI · 서버 동작에 맞춤. ① 메뉴 하나는 글자, 더하면 목록이어도 됨(한 값 = 항목 하나짜리 목록) ② 안내 중 다른 앱 · 할 일을 새로 요청하면(`kind: new`) `changes`는 `[]`. 예외는 나중에 없애는 쪽으로 정리 | C2 `Change` · `changes` 설명 · 뜻 검사 S5 · 단위 시험 · 예시 v070-ai ok08 · ok09 |
 | 27 | 준우님 12/24(#41): 「자리랑 날짜 바꿔 줘」는 날짜를 `changes`에 넣고 `reselect_seat`도 `true`, 확인 문장에 둘 다. `goal.package`의 「ready에서는 늘 글자」 문구를 `app_name` 규칙에 맞춤 | C2 `reselect_seat` · `Goal.package` · 「앱을 모를 때」 표 · C1 `reselectSeat` 설명 · 예시 v070-ai ok07 · bad12 |
+| 28 | 석주님 · 우진님 12/24(12/22 회의 2-04) [안]: 넘겨도 목록이 그대로면 앱이 `stuck: NO_MOVE`로 알림. 서버는 목록 끝으로 보고 AI를 부르지 않음. ⚠ 옛 서버는 모르는 값이라 서버를 먼저 배포 | C1 `next` `stuck` · 「긴 목록」 · C4 `list_scroll` · `ids.snapshotId`(같은 번호를 쓰는 예외에 더함, 우진님) · 예시 korail ok44 |
 
 - ⚠ **`traces` · 사진 칸은 「모르는 칸 무시」(C4 `unknown_fields`)의 예외**예요(C4 `privacy_closed`). 여기에 칸을 더할 때는 서버를 먼저 배포하고 앱을 나중에 배포해요. 순서가 바뀌면 옛 서버가 400을 돌려줘요(준우님 #41)
 - ⚠ 확인 필요: ① `X-App-Version` 필수 여부. 우진님께는 「C1처럼 필수」라고 했지만 C1도 필수가 아니에요(없으면 막지 않음). 필수로 하려면 C1 · C3 같이 바꿔야 해서 12/24에 정함 ② `no_installed_app` 이름(준우님 초안)

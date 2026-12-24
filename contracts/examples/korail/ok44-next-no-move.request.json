@@ -1,0 +1,69 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0044",
+  "snapshotId": "snap_0044",
+  "app": {
+    "package": "com.korail.talk",
+    "versionName": "6.3.1",
+    "versionCode": 631
+  },
+  "device": {
+    "fontScale": 1.3,
+    "screenW": 1080,
+    "screenH": 2400
+  },
+  "screen": {
+    "activity": null,
+    "elements": [
+      {
+        "idx": 0,
+        "text": "12월 5일 (토) 서울 → 대전",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          40,
+          300,
+          1040,
+          420
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 1,
+        "text": "13:00 KTX 매진",
+        "role": "TEXT",
+        "clickable": false,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          40,
+          440,
+          1040,
+          520
+        ],
+        "src": "A11Y"
+      },
+      {
+        "idx": 2,
+        "text": "14:00 KTX 일반실",
+        "role": "BUTTON",
+        "clickable": true,
+        "selected": false,
+        "editable": false,
+        "password": false,
+        "bounds": [
+          40,
+          600,
+          1040,
+          760
+        ],
+        "src": "A11Y"
+      }
+    ]
+  },
+  "stuck": "NO_MOVE"
+}

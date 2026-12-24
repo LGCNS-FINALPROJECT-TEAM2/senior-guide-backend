@@ -23,7 +23,7 @@ naming:
 ids:
   sessionId:  { where: C1 본문, made_by: 서버, meaning: 안내 한 건 }
   requestId:  { where: C1 본문, made_by: 폰, meaning: 요청마다 UUID }
-  snapshotId: { where: C1 본문, made_by: 폰, meaning: "새로 물을 때마다 새 UUID(서명 값 아님). WAIT 뒤 다시 묻기 · NEED_IMAGE 뒤 사진 붙여 다시 보내기만 같은 값. 늦은 응답 버리기(ADR-02 F10)의 키 (0.2.0, ADR-07 확인 12/7)" }
+  snapshotId: { where: C1 본문, made_by: 폰, meaning: "새로 물을 때마다 새 UUID(서명 값 아님). WAIT 뒤 다시 묻기 · NEED_IMAGE 뒤 사진 붙여 다시 보내기 · (0.4.0) 넘겨도 목록이 그대로인 NO_MOVE만 같은 값. 늦은 응답 버리기(ADR-02 F10)의 키 (0.2.0, ADR-07 확인 12/7)" }
   frameSig:   { where: "C1 next 본문 · C2 frame_sig", made_by: 폰, meaning: "틀 서명 (아래 frame_sig)" }
   utteranceId: { where: C1 본문, made_by: 폰, meaning: 어르신 발언 하나 }
 app_restart:                         # (0.2.7 · 석주님 #10 의견) 앱 프로세스가 꺼졌다 켜졌을 때. 「응답 못 받아 같은 요청 다시 보내기」(같은 requestId)와 구분
@@ -82,7 +82,7 @@ confidence:
 # 5-2. 긴 목록 넘기기 (C1 0.8.0, 12/4 카톡 친구 목록 = 보이는 칸만 노드) -----------------
 list_scroll:
   max_per_search: 5                    # 같은 것을 찾으며 scroll을 준 횟수(서버가 세션에서 셈, 찾으면 0으로)
-  end_when: "scroll 뒤 화면의 글자가 넘기기 전과 같음(목록 끝)"
+  end_when: "scroll 뒤 화면의 글자가 넘기기 전과 같음(목록 끝). 앱이 비교해 C1 stuck: NO_MOVE로 알림 (0.4.0 · 12/22 회의 2-04 · [안]), 서버는 AI를 부르지 않음"
   then_list_slot: { c1_status: ASK, ask: "「○○」님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?" }   # 받는 사람처럼 이름으로 찾는 경우
   then_other: { c1_status: PICK_BY_USER, c1_reason: AI_UNSURE }
 

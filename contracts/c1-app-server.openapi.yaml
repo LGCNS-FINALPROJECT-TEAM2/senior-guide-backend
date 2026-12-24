@@ -22,7 +22,7 @@ info:
     | 로그인 · 출입증 | **로그인 필수**(가입 없이 시작 없음). 방식 4가지(SFR-006): 카카오 `POST /v1/auth/kakao` · 네이버 `POST /v1/auth/naver` · 구글 `POST /v1/auth/google`(0.10.0) · (0.13.0) 휴대폰 문자 인증 `POST /v1/auth/phone/code` → `/verify` → `/signup` 또는 `/login`. 간편 로그인은 앱이 각 SDK로 받은 토큰을 보내면 ② 계정 서비스가 같은 모양(`AuthTokenResponse`)으로 출입증(`accessToken`) · 새로 받기 표(`refreshToken`)를 줌. 그 뒤 모든 요청에 `Authorization: Bearer <accessToken>`. 예외(출입증 없이 부름): 위 로그인 주소들(`/v1/auth/phone/*` 네 개 포함) · `POST /v1/auth/refresh` · `POST /v1/auth/logout`. **방식이 다르면 다른 계정**(같은 사람 잇기는 미정 TBD-60). **가입 때 받는 이름(「이름 + 님」 호칭)은 폰에만 저장하고 서버로 보내지 않아요**(12/9 우석님) |
     | 출입증 만료 | 401 `AUTH_EXPIRED` → 앱이 `POST /v1/auth/refresh` 뒤 **같은 `requestId`로 같은 동작을 다시**(처리 전에 막힌 요청이라 두 번 처리 아님). refresh가 401 `REFRESH_INVALID`면 로그인 화면부터 다시(그 사람이 쓰던 방식으로). 기간(출입증 · 새로 받기 표)은 설정값이라 계약엔 `expiresIn`(초)만 |
     | 미리 갱신 | (0.8.0) 앱은 **켤 때 · 안내를 시작하기 전에** 출입증 남은 시간이 **10분 이하**(C4 `access_refresh_before`)면 먼저 `POST /v1/auth/refresh`를 불러요. 어르신은 앱을 가끔 켜서 켤 때마다 출입증이 끝나 있으므로, 안내 중간에 401 → 갱신을 거치지 않게 하려는 것. 남은 시간은 받은 `expiresIn`과 받은 시각으로 앱이 셈. 미리 갱신이 실패해도(429 · 503) 안내는 그대로 시작하고, 401이 오면 위 「출입증 만료」대로 |
-    | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(판단 작업 하나, 폰이 만든 UUID — (0.9.0) **폰이 서버에 새로 물을 때마다 새 값**, 같은 판단을 이어 묻는 `WAIT` · `NEED_IMAGE` 뒤 다시 보내기에서만 같은 값. C4 `ids.snapshotId`) |
+    | 공통 번호 3개 | `sessionId`(안내 한 건, 서버가 만듦) · `requestId`(요청마다, 폰이 만든 UUID) · `snapshotId`(판단 작업 하나, 폰이 만든 UUID — (0.9.0) **폰이 서버에 새로 물을 때마다 새 값**, 같은 판단을 이어 묻는 `WAIT` · `NEED_IMAGE` 뒤 다시 보내기와 (0.18.0) 넘겨도 목록이 그대로인 `NO_MOVE`에서만 같은 값. C4 `ids.snapshotId`) |
     | 틀 서명 | (0.9.0) `frameSig` = 화면 **틀**(늘 같은 자리의 고정 칸)의 서명(SHA-256 hex, C4 `frame_sig`). 「AI에 새로 물을지」는 폰이 틀 변화로 정하고, 서버는 이 값으로 학습 캐시 · 사용 기록을 찾아요. `snapshotId`와 따로 보냄 |
     | 다시 보내기 · 중복 | 응답을 못 받아 **같은 요청을 다시 보낼 땐 같은 `requestId`**. 서버는 같은 `sessionId` + `requestId`를 세션 동안 기억해서 **이미 답했으면 그 답을 그대로**, 아직 처리 중이면 `WAIT`(`retryAfterMs`)로 답해요(두 번 처리 안 함). 새로 묻는 것(WAIT 뒤 다시 묻기 포함)은 새 `requestId`. `feedback`은 다시 보내지 않음. (0.15.0 · 석주님 #10 의견) **앱이 꺼졌다 켜지면 다시 보내기가 아님**: 앱은 `requestId` · `confirmId`를 저장하지 않고, 켜진 뒤 화면을 새로 읽어 새 `requestId` · `snapshotId`로 물어요. 그 전에 보낸 요청의 답은 버려요(C4 `app_restart`) |
     | 크기 | (0.8.0) 본문 256KB까지(넘으면 413 `PAYLOAD_TOO_LARGE`) · 화면 칸 300개 · 칸 글자 300자 · 말 500자. (0.9.0) **`image`가 실린 `next`만 2MB**(C4 `request_limits.image_body_kb`, 후보 값) |
@@ -79,6 +79,10 @@ info:
     |---|---|---|
     | 결제 실패 화면(「결제가 정상적으로 완료되지 않았습니다」 등) | `ASK`「결제가 안 됐어요. 다시 해 볼까요?」[다시 하기 · 그만하기], `source: RULE` | 대답을 `intent`로. 「다시 하기」면 서버가 실패 창 「확인」부터 짚고 결제는 `CONFIRM`부터 다시(저절로 다시 결제 안 함), 「그만하기」면 `end` |
     | 긴 목록에서 못 찾음(넘겨도 같은 화면 = 끝, 또는 `scroll` 5번) | 이름으로 찾던 것(받는 사람 등)이면 `ASK`「○○님을 못 찾았어요. 다른 이름으로 저장해 두셨나요?」, 아니면 `PICK_BY_USER` + `AI_UNSURE` | 대답을 `intent`로 · 직접 고르기 |
+    - (0.18.0 · 12/22 회의 2-04 · [안]) **목록 끝은 앱이 `stuck: NO_MOVE`로 알려요.** 목록이 바뀌면 새 `snapshotId` · 새 `requestId` + `NONE`으로, 그대로면 같은 `snapshotId` · 새 `requestId` + `NO_MOVE`로 `next`를 한 번만 보내요
+    - 서버는 `NO_MOVE`를 받으면 목록 끝으로 보고 AI를 부르지 않고 위 줄대로 답해요. 같은 세션에서 바로 앞에 `scroll`을 준 화면 · 대상일 때만 인정하고, 아니면 `PICK_BY_USER` + `AI_UNSURE`. 같은 `snapshotId`로 기억해 둔 답을 찾거나 AI를 부르기 **전에** 처리해요(우진님 12/24, 앞의 `scroll` 답이 다시 나가지 않게)
+    - `scroll` 5번은 서버가 새 `scroll`을 줄 때만 세요. 같은 요청의 재전송 · `WAITING` 재조회 · `NO_MOVE`는 세지 않아요
+    - ⚠ 옛 서버는 이 값을 모르니 서버를 먼저 배포한 뒤 앱에서 보내요
 
     **막힌 화면** (0.11.0 · TBD-42 · SFR-052 · C2 0.5.0 `blocked`)
     대상 앱이 진행을 막은 화면(품절 · 매진 · 마감 · 조건 안 맞음 · 지역 밖)은 어르신이 말하지 않아도 화면에서 생겨요. AI가 `/pick`에서 찾아 C2 `blocked`로 알려 주면 서버가 이렇게 넘겨요.
@@ -1292,12 +1296,13 @@ components:
             answer: { type: string, enum: ['YES', 'NO'], description: '「네」 · 「아니요」(말 · 버튼 모두 앱이 둘 중 하나로 바꿈)' }
         stuck:
           type: string
-          enum: [NONE, USER, TIMEOUT, WAITING]
+          enum: [NONE, USER, TIMEOUT, WAITING, NO_MOVE]
           description: |
             - `NONE`: 새 화면
             - `USER`: 어르신이 「안 돼요」 · [다시 해 볼게요]
             - `TIMEOUT`: 같은 화면 45초 그대로
             - `WAITING`: `WAIT` 뒤 같은 화면으로 다시 묻기 (새 AI 호출 안 함). (0.18.0) `confirmation` 대답 뒤의 `WAIT`이면 `confirmation` 없이 보내도 대답이 살아 있음
+            - `NO_MOVE`: (0.18.0 · 12/22 회의 2-04 · [안]) `scroll` 안내를 받고 넘겼는데 **목록이 그대로**(목록 끝). 같은 `snapshotId` · 새 `requestId`로 한 번. 서버는 AI를 부르지 않고 `source: RULE`로 답함(위 「긴 목록」). 목록이 바뀌었으면 이 값이 아니라 새 `snapshotId` + `NONE`
     Element:
       type: object
       description: 화면 칸 하나. 폰에서 개인정보를 가린 뒤 보냄(가린 값은 `[가림]`)
