@@ -487,6 +487,10 @@ public class IntentFlow {
                 ? Goals.keepKnown(s.getGoal(), aiGoal, out.path("changes"),
                         stopOnTaskChange && "package".equals(s.getAsked()))
                 : aiGoal;
+        // AI 답은 aiGoal이 봤지만, 이어 붙인 목표도 저장하기 전에 다시 봄(우진님 #39 12/24)
+        if (Goals.twoApps(goal)) {
+            throw new InvalidAiOutput("merged goal has package and app_name");
+        }
         // 횟수를 세거나 저장하기 전에 본다: 도착역을 바꾸다 되묻는 사이 날짜까지 바뀌면 쓰지 않음(우진님 #38 12/23)
         requireChangesMatch(s, goal, out);
         requireAskedKept(s, goal, out, askedSlots);

@@ -1054,6 +1054,86 @@ class GuideApiTest {
         assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
     }
 
+    /**
+     * 처음엔 코레일톡만 알아 할 일을 되묻고, 다음 답에서 목록 밖 앱 이름과 할 일이 오면 앞의 앱을 이어 붙이지 않음
+     * (C2 S12: package와 app_name은 하나만, 우진님 #39 12/24). 앱을 정하기 전에는 AI를 부르지 않음.
+     */
+    @Test
+    void newAppNameWhileAskingDropsOldPackage() throws Exception {
+        String sid = askedTaskForKorail();
+        ObjectNode second = appClarify("book_ticket");
+        ((ObjectNode) second.path("goal")).put("app_name", "우리기차");
+        stubAi("/ai/v1/intent", second, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "우리기차로 기차표 예매해 줘", "81"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        JsonNode saved = goalInDb(sid);
+        assertThat(saved.path("package").isTextual()).isFalse();
+        assertThat(saved.path("app_name").asText()).isEqualTo("우리기차");
+        assertThat(saved.path("task").asText()).isEqualTo("book_ticket");
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode n = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(n.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(n.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(sid, "코레일톡으로 해 줘", "82"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(goalInDb(sid).path("app_name").isTextual()).isFalse();
+    }
+
+    /** 반대로 앱 이름만 알다가 지원 앱이 정해지면 옛 앱 이름을 이어 붙이지 않음. */
+    @Test
+    void newPackageWhileAskingDropsOldAppName() throws Exception {
+        ObjectNode first = appClarify(null);
+        ((ObjectNode) first.path("goal")).put("app_name", "우리기차").putObject("slots");
+        stubAi("/ai/v1/intent", first, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        stubAi("/ai/v1/intent", taskClarify(), 0);
+        call("/v1/guide/intent", voice(sid, "코레일톡", "83"), ACCOUNT, 200);
+        JsonNode saved = goalInDb(sid);
+        assertThat(saved.path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(saved.path("app_name").isTextual()).isFalse();
+    }
+
+    /** 되묻는 답에 앱이 둘 다 오거나 앱 이름이 공백뿐이면 쓰지 않고, 앞에서 안 목표를 지킴(C2 S12). */
+    @ParameterizedTest
+    @ValueSource(strings = {"우리기차", " "})
+    void clarifyWithWrongAppNameIsRejected(String appName) throws Exception {
+        String sid = askedTaskForKorail();
+        JsonNode before = goalInDb(sid);
+        ObjectNode bad = taskClarify();
+        ((ObjectNode) bad.path("goal")).put("app_name", appName);
+        if (appName.isBlank()) {
+            ((ObjectNode) bad.path("goal")).putNull("package");
+        }
+        stubAi("/ai/v1/intent", bad, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "예매", "84"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+    }
+
+    /** 코레일톡은 정해졌고 할 일(task)을 되묻는 AI 답. */
+    private ObjectNode taskClarify() throws IOException {
+        ObjectNode clarify = appClarify(null);
+        ((ObjectNode) clarify.path("goal")).put("package", "com.korail.talk").putObject("slots");
+        clarify.putArray("missing").add("task");
+        clarify.putObject("clarify").put("about", "task").put("question", "코레일톡에서 무엇을 할까요?");
+        return clarify;
+    }
+
+    private String askedTaskForKorail() throws Exception {
+        stubAi("/ai/v1/intent", taskClarify(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        assertThat(goalInDb(sid).path("package").asText()).isEqualTo("com.korail.talk");
+        return sid;
+    }
+
     /** 안내 중에 목록 밖 앱을 말하면 알리고 하던 안내를 이어 감. */
     @Test
     void unknownAppNameWhileGuidingKeepsGuiding() throws Exception {

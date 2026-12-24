@@ -116,7 +116,8 @@ public class NextFlow {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
         // 앱을 되묻는 중(package 없음)이면 앱 이름을 알든 모르든 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
-        if (Goals.packageOf(s.getGoal()) == null) {
+        // 앱이 둘로 저장된 목표도 어느 앱인지 모르는 것이라 같음
+        if (Goals.packageOf(s.getGoal()) == null || Goals.twoApps(s.getGoal())) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "어떤 앱인지 먼저 말씀해 주세요", t0);
         }
 

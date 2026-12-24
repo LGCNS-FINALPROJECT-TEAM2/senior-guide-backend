@@ -42,7 +42,7 @@ final class Goals {
             return null;
         }
         // 앱은 package와 app_name 중 하나로만(C2 0.7.0 · 우진님 #39 12/23): 둘 다 저장하면 /pick에 app_name까지 감
-        return name.isTextual() && goal.get("package").isNull() ? null : "goal.app_name";
+        return name.isTextual() && !name.asText().isBlank() && goal.get("package").isNull() ? null : "goal.app_name";
     }
 
     @SuppressWarnings("unchecked")
@@ -65,7 +65,8 @@ final class Goals {
 
     /**
      * 되묻는 중에 온 AI 목표에 앞에서 알아낸 앱 · 할 일 · 값을 이어 붙인다. AI가 새로 준 값이 먼저고, 비운 칸만 채운다.
-     * 앱이나 할 일이 다른 것으로 바뀌었으면 다른 요청이라 AI 목표 그대로.
+     * 앱이나 할 일이 다른 것으로 바뀌었으면 다른 요청이라 AI 목표 그대로. 목록 밖 앱 이름(app_name)이 새로 온 것도
+     * 앱이 바뀐 것: 앞의 package를 이어 붙이면 앱이 둘이 됨(C2 S12, 우진님 #39 12/24).
      * keepTask면(앱만 되묻던 중) 할 일이 달라져도 앞의 할 일을 지킨다: 다음 ready에서 할 일 바뀜 검사가 잡게(실기기 시험 09-A).
      */
     static Map<String, Object> keepKnown(Map<String, Object> known, Map<String, Object> ai, JsonNode changes,
@@ -74,7 +75,9 @@ final class Goals {
             return ai == null ? known : ai;
         }
         boolean taskChanged = differs(known.get("task"), ai.get("task"));
-        if (differs(known.get("package"), ai.get("package")) || (taskChanged && !keepTask)) {
+        boolean otherApp = differs(known.get("package"), ai.get("package"))
+                || (known.get("package") != null && ai.get("app_name") != null);
+        if (otherApp || (taskChanged && !keepTask)) {
             return ai;
         }
         Map<String, Object> goal = new LinkedHashMap<>(ai);
@@ -106,6 +109,11 @@ final class Goals {
 
     private static boolean differs(Object a, Object b) {
         return a != null && b != null && !a.equals(b);
+    }
+
+    /** 앱 주소(package)와 목록 밖 앱 이름(app_name)이 같이 있음. 하나만 있어야 함(C2 S12). */
+    static boolean twoApps(Map<String, Object> goal) {
+        return goal != null && goal.get("package") != null && goal.get("app_name") != null;
     }
 
     static String packageOf(Map<String, Object> goal) {
