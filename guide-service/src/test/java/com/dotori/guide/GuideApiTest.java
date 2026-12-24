@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -1014,17 +1015,25 @@ class GuideApiTest {
     }
 
     /**
-     * 목록 밖 앱 이름만 알고 앱을 되묻는 중에 next가 먼저 와도 지금 화면의 앱으로 대신하지 않음(우진님 #39 12/24).
+     * 앱을 되묻는 중에 next가 먼저 와도 지금 화면의 앱으로 대신하지 않음(우진님 #39 12/24).
+     * 목록 밖 앱 이름(app_name)을 알 때도, 그 칸이 null이거나 아예 없을 때도 같음.
      * AI를 부르지 않고 강조도 없음. 목표와 단계는 그대로라 대답을 이어 받을 수 있음.
      */
-    @Test
-    void nextWhileAskingAppWithOnlyAppNameDoesNotPick() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"우리기차", "null", "missing"})
+    void nextWhileAskingAppDoesNotPick(String appName) throws Exception {
         ObjectNode clarify = appClarify("book_ticket");
-        ((ObjectNode) clarify.path("goal")).put("app_name", "우리기차");
+        ObjectNode asked = (ObjectNode) clarify.path("goal");
+        switch (appName) {
+            case "null" -> asked.putNull("app_name");
+            case "missing" -> asked.remove("app_name");
+            default -> asked.put("app_name", appName);
+        }
         stubAi("/ai/v1/intent", clarify, 0);
         String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
         JsonNode goalBefore = goalInDb(sid);
-        assertThat(goalBefore.path("app_name").asText()).isEqualTo("우리기차");
+        assertThat(goalBefore.path("task").asText()).isEqualTo("book_ticket");
+        assertThat(goalBefore.path("package").isTextual()).isFalse();
         String phaseBefore = phaseInDb(sid);
 
         stubAi("/ai/v1/pick", tap(), 0);

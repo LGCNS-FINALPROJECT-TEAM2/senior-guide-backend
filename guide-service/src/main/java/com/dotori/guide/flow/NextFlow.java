@@ -115,8 +115,8 @@ public class NextFlow {
         if (s.getGoal() == null || s.getGoal().get("task") == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
-        // 목록 밖 앱 이름만 있고 앱이 아직 안 정해졌으면 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
-        if (s.getGoal().get("package") == null && s.getGoal().get("app_name") != null) {
+        // 앱을 되묻는 중(package 없음)이면 앱 이름을 알든 모르든 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
+        if (Goals.packageOf(s.getGoal()) == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "어떤 앱인지 먼저 말씀해 주세요", t0);
         }
 
@@ -196,9 +196,6 @@ public class NextFlow {
     private static Map<String, Object> pickInput(GuideSession s, NextRequest req, List<Map<String, Object>> candidates,
                                                  List<Map<String, Object>> past, boolean externalAi) {
         Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
-        if (goal.get("package") == null) {
-            goal.put("package", req.app().packageName());
-        }
         List<String> info = new ArrayList<>();
         for (Element e : req.screen().elements()) {
             if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
