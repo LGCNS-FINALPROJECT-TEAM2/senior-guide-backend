@@ -25,7 +25,7 @@ info:
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
     | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `/pick`에서는 늘 글자. (0.7.0) `ready`에서도 글자이고, 목록 밖 앱을 `app_name`으로 말했을 때만 null |
-    | 목록 밖 앱 이름 (0.7.0) | 어르신이 `installed_apps`에 없는 앱을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). `ready` 조건은 **앱(`package` 또는 `app_name`, 둘 중 하나만)**이고 `kind: new`면 `task`는 null이어도 됨(앱 열기만, 할 일을 되묻지 않음 · AI PR #23). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
+    | 목록 밖 앱 이름 (0.7.0) | 어르신이 **지원 앱 목록(C3 `GET /v1/maps`)에 없는 앱**을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). 지원 앱인데 이 폰에 안 깔린 것(`installed_apps`에 없음)은 `package` 그대로. `ready` 조건은 **앱(`package` 또는 `app_name`, 둘 중 하나만)**이고 `kind: new`면 `task`는 null이어도 됨(앱 열기만, 할 일을 되묻지 않음 · AI PR #23). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
     ## 시간 (판단 작업 하나 기준)
@@ -261,10 +261,10 @@ components:
           maxLength: 50
           pattern: '\S'
           description: |
-            (0.7.0 · 준우님 초안 · AI WBS v0.3 「C2 app_name 칸만 12/24 계약 때」) **지원 앱 목록(`installed_apps`)에 없는 앱**을 어르신이 이름으로 말했을 때 그 이름(예: 「우리메모」). 이때 `package`는 null이에요(AI는 패키지 이름을 모름).
+            (0.7.0 · 준우님 초안 · AI WBS v0.3 「C2 app_name 칸만 12/24 계약 때」) **지원 앱 목록(C3 `GET /v1/maps`)에 없는 앱**을 어르신이 이름으로 말했을 때 그 이름(예: 「우리메모」). 이때 `package`는 null이에요(AI는 패키지 이름을 모름).
             `ready`는 앱(`package` **또는** `app_name`)만 정해지면 돼요. `task`는 null이어도 됨 = 앱 열기만(「코레일톡 열어 줘」 · 「카카오 T 열어 줘」, 할 일을 되묻지 않음, AI PR #23 서현님 12/22). 폰이 기기 안에서 이름으로 앱을 찾아 하나일 때만 열어요(C1 쪽 모양은 1월 앱 이름 찾기 때 정함, 아래 ⚠).
-            지원 앱이면 쓰지 않고(칸을 빼거나 null) 늘 `package`로. `package`와 `app_name`이 둘 다 글자이거나 이름이 공백만이면 틀림(준우님 #41). `/pick` 입력에는 오지 않음(`package`가 늘 글자)
-            ⚠ 확인 필요: C1에서 이 이름을 폰에 넘기는 칸(`OPEN_APP` `package` 필수와 충돌, 앱 파트 3-04) · 폰이 찾은 package를 서버에 돌려주는 길은 이 판에 없음. 서버는 그 전까지 `ready` + `app_name`을 받으면 C1 `STOP` + `OUT_OF_SCOPE`(지원 안 하는 앱)로 바꿔요
+            지원 앱이면 쓰지 않고(칸을 빼거나 null) 늘 `package`로(`installed_apps`에 없어도, 서현님 12/24). `package`와 `app_name`이 둘 다 글자이거나 이름이 공백만이면 틀림(준우님 #41). `/pick` 입력에는 오지 않음(`package`가 늘 글자)
+            ⚠ 확인 필요: C1에서 이 이름을 폰에 넘기는 칸(`OPEN_APP` `package` 필수와 충돌, 앱 파트 3-04) · 폰이 찾은 package를 서버에 돌려주는 길은 이 판에 없음. 서버는 그 전까지 `ready` + `app_name`을 받으면 C1 `STOP` + `OUT_OF_SCOPE`(지원 안 하는 앱)로 바꿔요. 「카카오 T 열어 줘」(앱만 열기)와 「카카오택시 불러 줘」(연 뒤 안내)가 둘 다 `app_name` + `task: null`이라 구분이 안 되는 것도 1월에 앱 이름으로 여는 기능과 함께 정함(서현님 12/24)
         slots:
           type: object
           description: 할 일별 값. 날짜는 YYYY-MM-DD, 시간은 HH:MM
@@ -381,7 +381,7 @@ components:
         installed_apps:
           type: [array, 'null']
           maxItems: 50
-          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 그대로, 아니면 지금처럼 out_of_scope). null · 없음 = 정보 없음(옛 앱 · 서버가 보내지 않는 설정), 제한하지 않음. (0.7.0 · 준우님 12/22) `[]` = 지원 앱 중 깔린 것을 확인했고 0개 → 할 일을 할 앱이 없으면 `out_of_scope` + `no_installed_app`. 서버가 이름을 몰라 뺀 앱은 지원 앱이 아니라 따로 알리지 않음'
+          description: '(0.6.3 · SFR-055 · 12/18 결정) 이 폰에 깔린 지원 앱. 폰이 지원 앱 목록(C3 `GET /v1/maps`, 0.6.5에서 바로잡음) 중 설치된 것만 C1 `installedApps`(package)로 보내고, 서버가 같은 목록에서 이름을 붙여 넘겨요(0.6.5: 서버가 이름을 모르는 앱은 빼고 넘김, `name`은 늘 있음). 앱을 되묻거나 고를 때 이 목록 안에서만 골라요(설치 안 된 앱을 선택지로 내지 않음). (0.6.7 · 준우님 #30) 좁히는 건 **어르신이 앱을 말하지 않았을 때만**: 직접 말한 앱은 목록에 없어도 빼지 않아요(그 앱이 지원 앱이면 `package` 그대로, 지원 앱이 아니면 0.7.0부터 `app_name`). null · 없음 = 정보 없음(옛 앱 · 서버가 보내지 않는 설정), 제한하지 않음. (0.7.0 · 준우님 12/22) `[]` = 지원 앱 중 깔린 것을 확인했고 0개 → 할 일을 할 앱이 없으면 `out_of_scope` + `no_installed_app`. 서버가 이름을 몰라 뺀 앱은 지원 앱이 아니라 따로 알리지 않음'
           items:
             type: object
             required: [package, name]

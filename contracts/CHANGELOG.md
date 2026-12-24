@@ -121,6 +121,7 @@
 | 26 | 준우님 12/24(#41): S5를 지금 AI · 서버 동작에 맞춤. ① 메뉴 하나는 글자, 더하면 목록이어도 됨(한 값 = 항목 하나짜리 목록) ② 안내 중 다른 앱 · 할 일을 새로 요청하면(`kind: new`) `changes`는 `[]`. 예외는 나중에 없애는 쪽으로 정리 | C2 `Change` · `changes` 설명 · 뜻 검사 S5 · 단위 시험 · 예시 v070-ai ok08 · ok09 |
 | 27 | 준우님 12/24(#41): 「자리랑 날짜 바꿔 줘」는 날짜를 `changes`에 넣고 `reselect_seat`도 `true`, 확인 문장에 둘 다. `goal.package`의 「ready에서는 늘 글자」 문구를 `app_name` 규칙에 맞춤 | C2 `reselect_seat` · `Goal.package` · 「앱을 모를 때」 표 · C1 `reselectSeat` 설명 · 예시 v070-ai ok07 · bad12 |
 | 28 | 석주님 · 우진님 12/24(12/22 회의 2-04) [안]: 넘겨도 목록이 그대로면 앱이 `stuck: NO_MOVE`로 알림. 서버는 목록 끝으로 보고 AI를 부르지 않음. ⚠ 옛 서버는 모르는 값이라 서버를 먼저 배포 | C1 `next` `stuck` · 「긴 목록」 · C4 `list_scroll` · `ids.snapshotId`(같은 번호를 쓰는 예외에 더함, 우진님) · 예시 korail ok44 |
+| 29 | 서현님 12/24(#41): `app_name`은 「깔린 앱에 없는 앱」이 아니라 **지원 앱 목록에 없는 앱**. 지원 앱이면 안 깔려 있어도 `package` 그대로. `installed_apps` 설명의 옛 「지금처럼 out_of_scope」도 `app_name`으로 고침. 앱만 열기와 연 뒤 안내의 구분은 1월에 | C2 「목록 밖 앱 이름」 표 · `Goal.app_name` · `installed_apps` 설명(글만, 모양은 그대로) |
 
 - ⚠ **`traces` · 사진 칸은 「모르는 칸 무시」(C4 `unknown_fields`)의 예외**예요(C4 `privacy_closed`). 여기에 칸을 더할 때는 서버를 먼저 배포하고 앱을 나중에 배포해요. 순서가 바뀌면 옛 서버가 400을 돌려줘요(준우님 #41)
 - ⚠ 확인 필요: ① `X-App-Version` 필수 여부. 우진님께는 「C1처럼 필수」라고 했지만 C1도 필수가 아니에요(없으면 막지 않음). 필수로 하려면 C1 · C3 같이 바꿔야 해서 12/24에 정함 ② `no_installed_app` 이름(준우님 초안)
