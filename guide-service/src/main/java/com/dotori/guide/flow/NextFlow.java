@@ -111,8 +111,20 @@ public class NextFlow {
             noConsent.end(s);
             return stopNoConsent(req, null, t0);
         }
-        if (s.getGoal() == null) {
+        // 할 일(task)이 없는 목표(앱 열기만 확인 중 · 할 일을 되묻는 중)도 후보를 AI에 보내지 않음(우진님 #39 12/23)
+        if (s.getGoal() == null || s.getGoal().get("task") == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
+        }
+        // 앱을 되묻는 중(package 없음)이면 앱 이름을 알든 모르든 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
+        // 앱이 둘로 저장된 목표도 어느 앱인지 모르는 것이라 같음
+        if (Goals.packageOf(s.getGoal()) == null || Goals.twoApps(s.getGoal())) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "어떤 앱인지 먼저 말씀해 주세요", t0);
+        }
+        // 앱 · 할 일을 이미 알아도 그것을 되묻는 중이면 답을 듣기 전에 짚지 않음: 서버가 앞의 앱을 이어 두어 둘 다 차 있을 수 있음.
+        // 날짜 등 다른 값을 되묻는 중은 그대로 안내함(우진님 #39 12/24)
+        if (s.getPhase() == Phase.CLARIFYING && ("package".equals(s.getAsked()) || "task".equals(s.getAsked()))) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "package".equals(s.getAsked())
+                    ? "어떤 앱인지 먼저 말씀해 주세요" : "무엇을 할지 먼저 말씀해 주세요", t0);
         }
 
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
@@ -191,9 +203,6 @@ public class NextFlow {
     private static Map<String, Object> pickInput(GuideSession s, NextRequest req, List<Map<String, Object>> candidates,
                                                  List<Map<String, Object>> past, boolean externalAi) {
         Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
-        if (goal.get("package") == null) {
-            goal.put("package", req.app().packageName());
-        }
         List<String> info = new ArrayList<>();
         for (Element e : req.screen().elements()) {
             if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
