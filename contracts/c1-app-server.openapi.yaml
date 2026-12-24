@@ -1439,7 +1439,7 @@ components:
         # (0.17.3 · 해원님 12/22) choices(두 곳)는 없앰: 어떤 응답에도 넣지 않음(0.9.0 ~ 0.17.2엔 PICK_BY_USER + AI_UNSURE에만 있었음)
         choices: false
         source: { type: string, enum: [MAP, AI, RULE, LEARN], description: 'MAP 공용 지도 · AI · RULE 위험 화면 · 로딩 규칙 · LEARN (0.9.0) 발행 전 학습 캐시 후보로 짚음(앱은 확신 기준을 보수적으로). 「배우는 중」 표시는 `GET /v1/apps` `support: LEARNING`일 때만' }
-        confidence: { type: number, minimum: 0, maximum: 1, description: '(0.17.0 · 12/22 회의) **AI 판단(`source: AI`)의 점수만 뜻이 있어요.** 강조(`GUIDE` · `CONFIRM` + `target`)는 0.9 이상만(C4 `confidence.high` · `applies_to`). 0.9 미만은 `PICK_BY_USER` + `AI_UNSURE`(`choices` 없음, 0.17.3). 지도(`MAP`) · 규칙(`RULE`)은 점수가 없어 기준을 보지 않고 늘 1로 채움(칸 모양 그대로)' }
+        confidence: { type: number, minimum: 0, maximum: 1, description: '(0.17.0 · 12/22 회의) **AI 판단(`source: AI`)의 점수만 뜻이 있어요.** AI가 고른 대상(`GUIDE` · `CONFIRM`의 `target`)은 0.9 이상만(C4 `confidence.high` · `applies_to`). `CONFIRM`에서는 강조하지 않고 「네」 뒤에 오는 `GUIDE`에서만 강조(화면 313). 0.9 미만은 `PICK_BY_USER` + `AI_UNSURE`(`choices` 없음, 0.17.3). 지도(`MAP`) · 규칙(`RULE`)은 점수가 없어 기준을 보지 않고 늘 1로 채움(칸 모양 그대로)' }
         expectNext: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
         pickMode:
           type: string
@@ -1487,7 +1487,7 @@ components:
             properties: { status: { const: STOP }, source: { const: RULE }, target: { type: 'null' }, scroll: { type: 'null' } }
         - if: { required: [source, target], properties: { source: { const: AI }, status: { enum: [GUIDE, CONFIRM] }, target: { type: object } } }
           then:
-            description: (0.17.0 · 12/22 회의) AI가 고른 칸을 강조(GUIDE · CONFIRM + target)하는 건 확신도 0.9 이상만(C4 confidence.high). 0.9 미만은 PICK_BY_USER + AI_UNSURE
+            description: (0.17.0 · 12/22 회의) AI가 고른 대상(GUIDE · CONFIRM의 target)은 확신도 0.9 이상만(C4 confidence.high). CONFIRM에서는 강조하지 않고 「네」 뒤에 오는 GUIDE에서만 강조(화면 313). 0.9 미만은 PICK_BY_USER + AI_UNSURE
             required: [confidence]
             properties: { confidence: { minimum: 0.9 } }
         - if: { required: [source], properties: { source: { enum: [MAP, RULE] } } }
