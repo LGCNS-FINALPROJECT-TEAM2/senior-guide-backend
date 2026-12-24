@@ -37,6 +37,44 @@ def denied(conn,stmt):
         return
     raise RuntimeError("unexpected privilege")
 
+def existing_permissions(connect, ops, guide):
+    migration = (ROOT / "dev/spring/restrict_guide_reads.sql").read_text()
+    # Recreate the old direct grant and verify that a failed migration rolls back.
+    ops.execute("GRANT SELECT ON ops.app_category TO dotori_guide")
+    def expect_rollback():
+        try:
+            ops.execute(migration)
+        except psycopg.errors.RaiseException:
+            ops.execute("ROLLBACK")
+        else:
+            raise RuntimeError("unsafe permissions accepted")
+        require(ops.execute("""
+            SELECT EXISTS (SELECT FROM information_schema.role_table_grants
+             WHERE grantee='dotori_guide' AND table_schema='ops'
+               AND table_name='app_category' AND privilege_type='SELECT')
+        """).fetchone()[0])
+
+    ops.execute("GRANT SELECT(category) ON ops.app_category TO PUBLIC")
+    expect_rollback()
+    ops.execute("REVOKE SELECT(category) ON ops.app_category FROM PUBLIC")
+    with connect("postgres") as db:
+        db.execute("CREATE ROLE dotori_ops_reader NOLOGIN")
+        db.execute("CREATE ROLE dotori_c3_publisher NOLOGIN")
+        db.execute("CREATE ROLE c3_test_member NOLOGIN")
+        db.execute("GRANT c3_test_member TO dotori_guide WITH INHERIT FALSE")
+        for role in ("dotori_ops_reader", "dotori_c3_publisher"):
+            db.execute("GRANT " + role + " TO c3_test_member")
+            expect_rollback()
+            db.execute("REVOKE " + role + " FROM c3_test_member")
+        db.execute("REVOKE c3_test_member FROM dotori_guide")
+    for _ in range(2):
+        ops.execute(migration)
+        denied(guide, "SELECT * FROM ops.app_category")
+        denied(guide, "SELECT * FROM ops.application")
+        require(guide.execute("SELECT support FROM ops.app_support").fetchone()==("SUPPORTED",))
+    print("Existing permissions: 3 unsafe grants rolled back, restricted twice")
+
+
 def run(connect):
     with connect("postgres") as db:
         for service in ["account","guide","ops"]:
@@ -55,8 +93,13 @@ def run(connect):
         require(publish(ops,good,0)==1)
         first=head()
         require(first[0]==1 and first[1]["map_version"]==1 and good["map_version"]==4)
-        require(guide.execute("SELECT support,classified_by FROM ops.app_category").fetchone()==("LEARNING","MANUAL"))
-        require(guide.execute("SELECT support FROM ops.app_support").fetchone()[0]=="SUPPORTED")
+        require(ops.execute("SELECT support,classified_by FROM ops.app_category").fetchone()==("LEARNING","MANUAL"))
+        require(guide.execute("SELECT package,category,support,reason FROM ops.app_support WHERE package=%s",
+                              (PKG,)).fetchone()==(PKG,good["category"],"SUPPORTED",None))
+        denied(guide,"SELECT * FROM ops.app_category")
+        require(not guide.execute("SELECT has_any_column_privilege(current_user,'ops.app_category','SELECT')").fetchone()[0])
+        existing_permissions(connect, ops, guide)
+        require(head() == first)
         denied(guide,"SELECT ops.publish_korail(NULL,1,NULL)")
         require(not guide.execute("SELECT consent FROM account.consent_current").fetchone()[0])
         for conn,cmd in [(guide,"SELECT * FROM ops.application"),(guide,"DELETE FROM ops.map_release"),(guide,"UPDATE ops.app_category SET reason='test', support='BLOCKED'"),
@@ -64,7 +107,7 @@ def run(connect):
                          (account,"SELECT * FROM ops.map_release"),(account,"SELECT * FROM guide.sentinel"),
                          (ops,"SELECT * FROM guide.sentinel"),(ops,"SELECT * FROM account.sentinel")]:
             denied(conn,cmd)
-        print("Roles: 4 permitted reads, 11 denials")
+        print("Roles: 3 guide reads, 1 owner read, 12 denials")
         bad=[load_file(f) for f in sorted(examples.glob("bad*.json"))]
         require(len(bad)==10)
         old=dict(good,schema_version="c3/0.3.0")
