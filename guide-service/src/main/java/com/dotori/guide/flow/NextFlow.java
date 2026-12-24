@@ -120,6 +120,12 @@ public class NextFlow {
         if (Goals.packageOf(s.getGoal()) == null || Goals.twoApps(s.getGoal())) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "어떤 앱인지 먼저 말씀해 주세요", t0);
         }
+        // 앱 · 할 일을 이미 알아도 그것을 되묻는 중이면 답을 듣기 전에 짚지 않음: 서버가 앞의 앱을 이어 두어 둘 다 차 있을 수 있음.
+        // 날짜 등 다른 값을 되묻는 중은 그대로 안내함(우진님 #39 12/24)
+        if (s.getPhase() == Phase.CLARIFYING && ("package".equals(s.getAsked()) || "task".equals(s.getAsked()))) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "package".equals(s.getAsked())
+                    ? "어떤 앱인지 먼저 말씀해 주세요" : "무엇을 할지 먼저 말씀해 주세요", t0);
+        }
 
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());
