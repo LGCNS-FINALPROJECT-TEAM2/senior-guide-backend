@@ -78,5 +78,10 @@
     "file": "bad15-edge-id-too-long.json",
     "expect": "fail",
     "note": "(C3 0.7.0 · 준우님 #41) 선 id 65자 → 틀림(64자까지, C1 edgeId와 같음)"
+  },
+  {
+    "file": "bad16-help-too-long.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/24) help 121자 → 틀림(120자까지)"
   }
 ]

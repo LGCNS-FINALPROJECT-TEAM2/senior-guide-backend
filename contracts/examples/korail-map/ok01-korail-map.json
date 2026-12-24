@@ -229,7 +229,8 @@
       },
       "say": "출발역을 바꾸시려면 '출발역'을 누르세요",
       "status": "ACTIVE",
-      "source": "manual"
+      "source": "manual",
+      "help": "기차를 탈 역을 고르는 칸이에요. 지금 적힌 역에서 타시면 바꾸지 않아도 돼요."
     },
     {
       "id": "e03-pick-departure",

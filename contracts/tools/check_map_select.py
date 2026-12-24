@@ -14,15 +14,20 @@ def ver(text):
     return parts + (0,) * (8 - len(parts))
 
 
+def usable(releases):
+    """철회한 판과 상한(to)이 없는 옛 판은 목록에서도 파일에서도 뺌(우진님 12/24)"""
+    return [r for r in releases if not r["revoked"] and r["to"] is not None]
+
+
 def choose(releases, app_version):
-    """철회하지 않은 판 중 앱 버전이 범위에 드는 가장 큰 판. 없으면 None"""
+    """쓸 수 있는 판 중 앱 버전이 범위에 드는 가장 큰 판. 없으면 None"""
     v = ver(app_version)
-    fit = [r for r in releases if not r["revoked"] and ver(r["from"]) <= v and (r["to"] is None or v <= ver(r["to"]))]
+    fit = [r for r in usable(releases) if ver(r["from"]) <= v <= ver(r["to"])]
     return max(fit, key=lambda r: r["map_version"], default=None)
 
 
 def respond(package, releases, app_version, if_none_match):
-    live = [r["map_version"] for r in releases if not r["revoked"]]
+    live = [r["map_version"] for r in usable(releases)]
     out = {"indexVersion": max(live, default=None), "status": 404, "map_version": None, "etag": None}
     r = choose(releases, app_version)  # 304도 다시 고른 뒤에만
     if r:

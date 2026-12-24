@@ -169,5 +169,18 @@
     "kind": "request",
     "expect": "schema_fail",
     "note": "틀림(0.18.0 · 옛 PR #17): 사진(image)과 못 보낸 이유(imageUnavailable)를 함께 보냄"
+  },
+  {
+    "file": "ok13-traces-edge.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "note": "(0.18.0 · 12/24) 커넥톰 선으로 안내한 단계의 edgeId + 맨 위 mapVersion"
+  },
+  {
+    "file": "bad08-traces-edge-no-map.request.json",
+    "operationId": "guideTraces",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0 · 우진님 12/24): edgeId가 있는데 mapVersion이 없음"
   }
 ]

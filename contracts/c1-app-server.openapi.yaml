@@ -125,7 +125,9 @@ info:
     6. `confirmId`가 없거나 · 이미 썼거나 · 만료(확인 유효 시간, 아래 표)면 → 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음)
     - `confirmId`는 한 번만 씀(GUIDE를 준 뒤 같은 값이 다시 오면 6번). 다시 보내기(같은 `requestId`)는 공통 규칙대로 같은 답
     - (0.14.0 · PLT-04 우진님 지적) 2번의 대답 요청은 **새 화면 요청**이에요. 서버는 `snapshotId`가 앞 작업과 다르다고 409를 주지 않고, 이 값을 세션의 마지막 화면으로 바꿔요. 「네」가 맞는지는 `confirmId` + 3 · 4번 대조가 봐요
-    - (0.15.0 · 석주님 #10 의견) **앱이 꺼졌다 켜지면 확인을 다시 받아요.** 앱은 `confirmId`를 저장하지 않으니 켜진 뒤 `next`에 `confirmation`이 없어요. 서버는 `confirmation` 없는 `next`가 오면 기억하던 확인을 버리고, 여전히 확인할 칸이면 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음, 예시 ok29). 꺼지기 전에 들은 「네」는 쓰지 않아요
+    - (0.15.0 · 석주님 #10 의견) **앱이 꺼졌다 켜지면 확인을 다시 받아요.** 앱은 `confirmId`를 저장하지 않으니 켜진 뒤 `next`에 `confirmation`이 없어요. 서버는 `confirmation` 없는 `next`가 오면(`stuck: WAITING`은 예외, 바로 아래) 기억하던 확인을 버리고, 여전히 확인할 칸이면 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음, 예시 ok29). 꺼지기 전에 들은 「네」는 쓰지 않아요
+    - (0.18.0 · 석주님 · 우진님 12/24) **대답 뒤 `WAIT`이 오면 확인은 버리지 않아요.** 앱은 같은 `snapshotId` + `stuck: WAITING`으로 `confirmation` 없이 다시 물어요. 서버는 이 요청만 위 규칙의 예외로 보고 처음 받은 대답의 결과를 줘요: 「네」면 `GUIDE`(또는 4번), 「아니요」면 `STOP` + `USER_DECLINED`(세션 유지). 대답을 두 번 받지 않아요
+    - (0.18.0) 이 예외는 같은 화면 · 대상 칸 · 목표 · 금액 · 확인 유효 시간 안에서만이에요. 하나라도 바뀌거나 시간이 지나면 대답을 버리고 새 `CONFIRM`부터 해요
     - 서버는 「네」를 들었다고 누르지 않아요. **누르는 건 언제나 어르신**
 
     ## 시간 (모두 서버 · 앱 설정값, 12/9 측정 뒤 고침)
@@ -1284,7 +1286,7 @@ components:
             - `NONE`: 새 화면
             - `USER`: 어르신이 「안 돼요」 · [다시 해 볼게요]
             - `TIMEOUT`: 같은 화면 45초 그대로
-            - `WAITING`: `WAIT` 뒤 같은 화면으로 다시 묻기 (새 AI 호출 안 함)
+            - `WAITING`: `WAIT` 뒤 같은 화면으로 다시 묻기 (새 AI 호출 안 함). (0.18.0) `confirmation` 대답 뒤의 `WAIT`이면 `confirmation` 없이 보내도 대답이 살아 있음
     Element:
       type: object
       description: 화면 칸 하나. 폰에서 개인정보를 가린 뒤 보냄(가린 값은 `[가림]`)
@@ -1423,6 +1425,7 @@ components:
         source: { type: string, enum: [MAP, AI, RULE, LEARN], description: 'MAP 공용 지도 · AI · RULE 위험 화면 · 로딩 규칙 · LEARN (0.9.0) 발행 전 학습 캐시 후보로 짚음(앱은 확신 기준을 보수적으로). 「배우는 중」 표시는 `GET /v1/apps` `support: LEARNING`일 때만' }
         confidence: { type: number, minimum: 0, maximum: 1, description: '(0.17.0 · 12/22 회의) **AI 판단(`source: AI`)의 점수만 뜻이 있어요.** 강조(`GUIDE` · `CONFIRM` + `target`)는 0.9 이상만(C4 `confidence.high` · `applies_to`). 0.9 미만은 `PICK_BY_USER` + `AI_UNSURE`(`choices` 없음, 0.17.3). 지도(`MAP`) · 규칙(`RULE`)은 점수가 없어 기준을 보지 않고 늘 1로 채움(칸 모양 그대로)' }
         expectNext: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
+        help: { type: string, minLength: 1, maxLength: 120, pattern: '\S', description: '(0.18.0 · 12/24 · [안]) 화면 307에 보여 줄 설명 글. 서버가 커넥톰으로 안내할 때 그 선의 `help`(C3)를 그대로 옮김. 없으면 칸을 뺌 → 앱은 기본 안내를 보여 줌' }
         timing:
           type: object
           description: 측정용. source MAP · RULE이면 aiMs 0
@@ -1526,7 +1529,7 @@ components:
         package: { type: string }
         versionName: { type: string }
         task: { type: string, examples: [book_ticket] }
-        mapVersion: { type: [integer, 'null'], minimum: 1, description: '(0.18.0 · 우진님 12/22 · [안]) 이번 안내에 쓴 커넥톰 판 번호(C3 `map_version`). 지도 없이 안내했으면 null. 운영이 판별 성공 · 실패율을 셀 때 씀' }
+        mapVersion: { type: [integer, 'null'], minimum: 1, description: '(0.18.0 · 우진님 12/22 · [안]) 이번 안내에 쓴 커넥톰 판 번호(C3 `map_version`). 지도 없이 안내했으면 null. 운영이 판별 성공 · 실패율을 셀 때 씀. (12/24) 어느 단계든 `edgeId`에 값이 있으면 이 값도 꼭 있어야 함(없으면 400): 선 id만으로는 어느 판의 선인지 모름' }
         endType: { type: string, enum: [COMPLETED, USER_REPORTED_DONE, USER_STOP, LEFT_APP, OUT_OF_SCOPE], description: '`end`의 endType과 같은 값(0.16.0 `USER_REPORTED_DONE` 추가)' }
         steps:
           type: array
@@ -1549,8 +1552,16 @@ components:
                   region: { type: string, enum: [TOP, MIDDLE, BOTTOM], description: 화면 세 칸 중 어디(좌표 대신) }
               result: { type: string, enum: [MOVED, WRONG_TAP, SAME_SCREEN, NOT_WORKING, LEFT_APP, ASKED, GAVE_UP], description: 'feedback 결과 값 + `ASKED` 되묻기 답 · `GAVE_UP` 포기(ADR-08)' }
               ms: { type: integer, minimum: 0, description: 이 단계에 걸린 시간 }
-              edgeId: { type: [string, 'null'], maxLength: 64, pattern: '^[a-z0-9_-]+$', description: '(0.18.0 · 우진님 12/22 · [안]) 커넥톰 선으로 안내한 단계면 그 선 id(C3 `edges[].id`). 지도 밖 · AI 판단 단계는 null' }
+              edgeId: { type: [string, 'null'], maxLength: 64, pattern: '^[a-z0-9_-]+$', description: '(0.18.0 · 우진님 12/22 · [안]) 커넥톰 선으로 안내한 단계면 그 선 id(C3 `edges[].id`). 지도 밖 · AI 판단 단계는 null. (12/24) 값이 있으면 맨 위 `mapVersion`도 꼭' }
               screenKey: { type: [string, 'null'], maxLength: 64, pattern: '^[A-Z][A-Z0-9_]*$', description: '(0.16.0 · AI 파트 12/18) 커넥톰으로 알아본 화면이면 그 화면 key(C3 `screens[].key`), 지도에 없거나 못 알아보면 null. 칸이 없는 옛 앱 기록은 화면별 집계에서 뺌. (0.16.1 · 우진님 #30 리뷰) 모양 · 길이는 C3 `ScreenKey`와 같음(대문자로 시작, 대문자 · 숫자 · `_`, 64자까지)' }
+
+      # (0.18.0 · 우진님 12/24) edgeId에 값이 있는 단계가 하나라도 있으면 mapVersion(정수)이 꼭 있어야 함
+      if:
+        required: [steps]
+        properties: { steps: { contains: { required: [edgeId], properties: { edgeId: { type: string } } } } }
+      then:
+        required: [mapVersion]
+        properties: { mapVersion: { type: integer } }
 
     # ---------- feedback ----------
     FeedbackRequest:

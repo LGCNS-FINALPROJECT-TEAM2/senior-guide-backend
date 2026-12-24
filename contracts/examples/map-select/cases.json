@@ -1,5 +1,5 @@
 {
-  "note": "(C3 0.7.0 · 우진님 · 석주님 #41 · [안]) 설명용 발행 이력. 목록은 철회하지 않은 가장 큰 판, 지도는 앱 버전에 맞는 가장 큰 판. 실제 v7 · v8은 아직 없음",
+  "note": "(C3 0.7.0 · 우진님 · 석주님 #41 · [안]) 설명용 발행 이력. 목록은 철회하지 않고 상한(to)이 있는 가장 큰 판, 지도는 앱 버전에 맞는 가장 큰 판. 실제 v7 · v8은 아직 없음",
   "package": "com.korail.talk",
   "cases": [
     {
@@ -96,7 +96,7 @@
       }
     },
     {
-      "name": "7만 철회, 남은 6이 맞음(목록 번호는 그대로 8)",
+      "name": "7 철회, 상한 없는 옛 6은 철회 전이어도 안 고름(목록 번호는 그대로 8)",
       "releases": [
         {
           "map_version": 6,
@@ -121,9 +121,9 @@
       "ifNoneMatch": "\"com.korail.talk-v7-7.1.5\"",
       "expect": {
         "indexVersion": 8,
-        "status": 200,
-        "map_version": 6,
-        "etag": "\"com.korail.talk-v6-7.1.5\""
+        "status": 404,
+        "map_version": null,
+        "etag": null
       }
     },
     {
@@ -183,6 +183,56 @@
       "ifNoneMatch": null,
       "expect": {
         "indexVersion": 8,
+        "status": 404,
+        "map_version": null,
+        "etag": null
+      }
+    },
+    {
+      "name": "7만 철회, 상한 있는 다른 판이 남음(목록 번호는 그대로 9)",
+      "releases": [
+        {
+          "map_version": 7,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": true
+        },
+        {
+          "map_version": 8,
+          "from": "6.3.0",
+          "to": "7.1.5",
+          "revoked": false
+        },
+        {
+          "map_version": 9,
+          "from": "7.1.6",
+          "to": "7.1.6",
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": "\"com.korail.talk-v7-7.1.5\"",
+      "expect": {
+        "indexVersion": 9,
+        "status": 200,
+        "map_version": 8,
+        "etag": "\"com.korail.talk-v8-7.1.5\""
+      }
+    },
+    {
+      "name": "상한 없는 옛 판뿐이면 목록 번호도 없음",
+      "releases": [
+        {
+          "map_version": 6,
+          "from": "6.3.0",
+          "to": null,
+          "revoked": false
+        }
+      ],
+      "appVersion": "7.1.5",
+      "ifNoneMatch": null,
+      "expect": {
+        "indexVersion": null,
         "status": 404,
         "map_version": null,
         "etag": null
