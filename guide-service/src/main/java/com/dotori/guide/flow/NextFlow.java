@@ -322,7 +322,7 @@ public class NextFlow {
                 if (holdMoneyButtons && (isMoneyButton(picked) || isMoneyButton(target))) {
                     log.info("money button held session={}", C2CallLog.hashJobId(req.sessionId()));
                     return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
-                            MONEY_SAY, "RULE", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
+                            MONEY_SAY, "AI", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
                 }
                 int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;

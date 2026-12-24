@@ -336,6 +336,8 @@ class SafetyRulesTest {
         JsonNode r = call("/v1/guide/next", req);
         assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
         assertThat(r.path("say").asText()).contains("직접 눌러 주세요");
+        // AI를 부른 답이라 AI. RULE이면 aiMs가 0이어야 함(C1 0.14.0)
+        assertThat(r.path("source").asText()).isEqualTo("AI");
         assertThat(r.has("target")).isFalse();
     }
 
