@@ -73,7 +73,7 @@ retries:
 
 # 5-0. (0.2.5 · TBD-58 · SFR-034) 확신도 기준. 안내 서버 설정값, AI · 앱도 같은 값을 보게 여기 적음
 confidence:
-  high: 0.9     # 이 이상이면 바로 짚기 (AI가 판단한 강조는 이 값 이상 GUIDE · CONFIRM만. 0.4.0: PICK_BY_USER의 EACH · AREA 테두리도 이 값 이상만. C1 스키마로 검사)
+  high: 0.9     # 이 이상이면 바로 짚기 (AI가 판단한 GUIDE · CONFIRM은 이 값 이상만. CONFIRM은 아직 강조하지 않고 「네」 뒤 GUIDE에서 강조. 0.4.0: PICK_BY_USER의 EACH · AREA 테두리도 이 값 이상만. C1 스키마로 검사)
   owner: 안내 서버
   measure: "V-19 (골든 데이터셋에서 기준별 맞힌 비율)"
   applies_to: [AI]   # (0.3.0 · 12/22 회의) 점수 기준은 AI 판단(C1 source AI)에만. 지도(MAP) · 규칙(RULE)은 점수가 없어 기준을 보지 않음(C1 confidence는 늘 1로 채움, 칸 모양 그대로)
