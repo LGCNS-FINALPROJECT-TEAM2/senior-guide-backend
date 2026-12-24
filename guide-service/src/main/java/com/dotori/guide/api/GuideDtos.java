@@ -95,10 +95,21 @@ public final class GuideDtos {
             @NotNull @Valid AppInfo app,
             @NotNull @Valid Screen screen,
             @NotBlank String stuck,
-            Map<String, Object> goal) {
+            Map<String, Object> goal,
+            @Valid Confirmation confirmation) {
 
         public boolean waiting() {
             return "WAITING".equals(stuck);
+        }
+    }
+
+    /** CONFIRM에 대한 「네 / 아니요」(C1 next.confirmation). */
+    public record Confirmation(
+            @NotBlank @Size(max = 64) String confirmId,
+            @NotNull @Pattern(regexp = "YES|NO") String answer) {
+
+        public boolean yes() {
+            return "YES".equals(answer);
         }
     }
 
@@ -149,7 +160,11 @@ public final class GuideDtos {
             NextApp app,
             Blocked blocked,
             Timing timing,
-            String sensitiveKind) {
+            String sensitiveKind,
+            String sub,
+            Confirm confirm,
+            String tapPolicy,
+            String confirmedId) {
 
         /** 민감 화면이 아닌 답. sensitiveKind는 STOP + SENSITIVE_SCREEN일 때만 나감(C1 0.14.0). */
         public NextResponse(String requestId, String snapshotId, String sessionId, String status, Target target,
@@ -158,6 +173,35 @@ public final class GuideDtos {
             this(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence, expectNext,
                     reason, retryAfterMs, ask, app, blocked, timing, null);
         }
+
+        public NextResponse(String requestId, String snapshotId, String sessionId, String status, Target target,
+                            Scroll scroll, String say, String source, Double confidence, String expectNext,
+                            String reason, Long retryAfterMs, Ask ask, NextApp app, Blocked blocked, Timing timing,
+                            String sensitiveKind) {
+            this(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence, expectNext,
+                    reason, retryAfterMs, ask, app, blocked, timing, sensitiveKind, null, null, null, null);
+        }
+
+        /** CONFIRM: 물을 말을 붙임. */
+        public NextResponse asking(Confirm confirm, String sub) {
+            return new NextResponse(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence,
+                    expectNext, reason, retryAfterMs, ask, app, blocked, timing, sensitiveKind, sub, confirm, null,
+                    null);
+        }
+
+        /** 「네」를 듣고 짚는 GUIDE. */
+        public NextResponse confirmed(String confirmId) {
+            return new NextResponse(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence,
+                    expectNext, reason, retryAfterMs, ask, app, blocked, timing, sensitiveKind, sub, null,
+                    "CONFIRM_THEN_GUIDE", confirmId);
+        }
+
+        /** 같은 답을 다른 요청 번호로(WAIT 재조회). */
+        public NextResponse forRequest(String id) {
+            return new NextResponse(id, snapshotId, sessionId, status, target, scroll, say, source, confidence,
+                    expectNext, reason, retryAfterMs, ask, app, blocked, timing, sensitiveKind, sub, confirm,
+                    tapPolicy, confirmedId);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -165,6 +209,11 @@ public final class GuideDtos {
     }
 
     public record Scroll(String dir, String mode) {
+    }
+
+    /** CONFIRM일 때 물을 것(C1 Confirm). amount는 못 읽으면 안 나감. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Confirm(String confirmId, String say, String kind, String amount, long expiresInMs) {
     }
 
     public record NextApp(@JsonProperty("package") String packageName) {

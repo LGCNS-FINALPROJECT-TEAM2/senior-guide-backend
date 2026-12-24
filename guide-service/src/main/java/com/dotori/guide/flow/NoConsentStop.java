@@ -27,14 +27,16 @@ class NoConsentStop {
     private final PickHistory history;
     private final Clock clock;
     private final RequestLedger ledger;
+    private final ConfirmGate confirms;
 
     NoConsentStop(SessionStore store, InFlightJobs jobs, PickHistory history, Clock clock,
-                  RequestLedger ledger) {
+                  RequestLedger ledger, ConfirmGate confirms) {
         this.store = store;
         this.jobs = jobs;
         this.history = history;
         this.clock = clock;
         this.ledger = ledger;
+        this.confirms = confirms;
     }
 
     void end(GuideSession s) {
@@ -46,6 +48,7 @@ class NoConsentStop {
         jobs.cancelSession(s.getId());
         history.clear(s.getId());
         ledger.clear(s.getId());
+        confirms.clear(s.getId());
         s.end(endType, clock.instant());
         store.save(s);
     }

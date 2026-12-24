@@ -39,7 +39,8 @@ import org.springframework.stereotype.Service;
 /**
  * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
  * 12/22: C2 history(최근 짚은 칸 3개, {@link PickHistory}) · step(커넥톰 없으면 other)을 채움.
- * 12/18 범위: 커넥톰 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
+ * 12/24: 예매 · 주문하기는 확인 뒤 짚기({@link ConfirmGate}, 기본 끔).
+ * 12/18 범위: 커넥톰 · 이미지 · 학습 캐시는 아직 없음(AI만).
  * 12/23: 민감 화면({@link SensitiveScreen})이면 AI를 부르지 않고 STOP + SENSITIVE_SCREEN, 세션은 이어짐.
  */
 @Service
@@ -57,6 +58,7 @@ public class NextFlow {
     private final ConsentReader consent;
     private final PickHistory history;
     private final NoConsentStop noConsent;
+    private final ConfirmGate confirms;
     private final long retryAfterMs;
     private final double minConfidence;
     private final boolean holdMoneyButtons;
@@ -73,7 +75,7 @@ public class NextFlow {
     static final String MONEY_SAY = "돈이 나가는 버튼이라 직접 눌러 주세요. 다음 화면도 직접 해 주세요";
 
     NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
-             NoConsentStop noConsent,
+             NoConsentStop noConsent, ConfirmGate confirms,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
              @Value("${dotori.ai.min-confidence}") double minConfidence,
              @Value("${dotori.guide.hold-money-buttons:true}") boolean holdMoneyButtons,
@@ -84,6 +86,7 @@ public class NextFlow {
         this.consent = consent;
         this.history = history;
         this.noConsent = noConsent;
+        this.confirms = confirms;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
         this.holdMoneyButtons = holdMoneyButtons;
@@ -130,6 +133,16 @@ public class NextFlow {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
 
+        // 예매 · 주문하기 확인의 「네 / 아니요」와 그 재전송은 AI를 부르지 않고 답함(C1 「확인 뒤 짚기 흐름」)
+        NextResponse decided = confirms.before(s, req, newSessionId, t0);
+        if (decided != null) {
+            if ("GUIDE".equals(decided.status())) {
+                history.onScreen(s.getId(), req.snapshotId(), s.getPhase() == Phase.GUIDING);
+                history.guided(s.getId(), req.snapshotId(), decided.target().text());
+            }
+            return decided;
+        }
+
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());
         if (req.waiting()) {
@@ -158,7 +171,7 @@ public class NextFlow {
             log.info("pick give up session={} code={}", C2CallLog.hashJobId(s.getId()), out.error().code());
             return giveUp(req, newSessionId, t0);
         }
-        NextResponse res = map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        NextResponse res = map(s, req, newSessionId, out.result(), req.screen().elements(), t0);
         if ("GUIDE".equals(res.status()) && res.target() != null) {
             history.guided(s.getId(), req.snapshotId(), res.target().text());
         }
@@ -281,7 +294,8 @@ public class NextFlow {
         return useParent ? find(elements, picked.parentIdx()) : picked;
     }
 
-    private NextResponse map(NextRequest req, String sid, JsonNode out, List<Element> elements, long t0) {
+    private NextResponse map(GuideSession s, NextRequest req, String sid, JsonNode out, List<Element> elements,
+                             long t0) {
         long aiMs = out.path("meta").path("latency_ms").asLong(0);
         String say = out.path("say").isTextual() ? out.path("say").asText() : null;
         double confidence = out.path("confidence").asDouble(0);
@@ -299,6 +313,11 @@ public class NextFlow {
                 if (target == null || !Boolean.TRUE.equals(target.clickable())
                         || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
+                }
+                // 예매 · 주문하기는 먼저 묻고 「네」 뒤에만 짚음(GUIDE_CONFIRM_MONEY_BUTTONS, 화면 313)
+                NextResponse asking = confirms.ask(s, req, sid, picked, target, confidence, t0, aiMs);
+                if (asking != null) {
+                    return asking;
                 }
                 if (holdMoneyButtons && (isMoneyButton(picked) || isMoneyButton(target))) {
                     log.info("money button held session={}", C2CallLog.hashJobId(req.sessionId()));
