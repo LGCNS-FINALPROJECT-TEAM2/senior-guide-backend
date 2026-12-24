@@ -2,18 +2,21 @@ package com.dotori.guide.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 /** C2를 HTTP로 부른다. 다시 하기는 여기서 하지 않고 AiJobRunner 한 곳에서 정한다. */
 @Component
@@ -62,7 +65,7 @@ class HttpAiClient implements AiClient {
         Integer status = null;
         String error = null;
         try {
-            ResponseEntity<String> res = client.post().uri(path)
+            Answer res = client.post().uri(path)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Trace-Id", h.traceId())
                     .header("X-Job-Id", h.jobId())
@@ -70,30 +73,32 @@ class HttpAiClient implements AiClient {
                     .header("X-Attempt", String.valueOf(h.attempt()))
                     .header("X-Timeout-Ms", String.valueOf(h.timeoutMs()))
                     .body(body)
-                    .retrieve()
-                    .toEntity(String.class);
-            status = res.getStatusCode().value();
-            try {
-                out = mapper.readTree(res.getBody() == null ? "" : res.getBody());
-            } catch (Exception parse) {
-                out = null;
+                    .exchange((request, response) -> read(response));
+            status = res.status().value();
+            if (res.stopped()) {
+                // 머리말은 왔는데 본문을 읽다가 끊김(상태가 200이든 503이든). 받은 상태값은 호출 기록에 남긴다(우진님 #42 12/23)
+                error = "CLIENT_ERROR";
+                throw new AiCallException("CLIENT_ERROR", false, "ai body read failed", true);
             }
-            if (out == null || !out.isObject()) {
+            JsonNode parsed = readQuietly(res.body());
+            if (res.status().isError()) {
+                errorBody = parsed;
+                AiCallException ex = toAiError(status, parsed);
+                error = ex.code();
+                throw ex;
+            }
+            if (parsed == null || !parsed.isObject()) {
                 // 전에는 읽기 실패가 그대로 올라가 작업 실행기에서 CLIENT_ERROR가 됐음. 같은 코드로 두고 기록만 맞춤
-                out = null;
                 error = "CLIENT_ERROR";
                 throw new AiCallException("CLIENT_ERROR", false, "ai body unreadable");
             }
+            out = parsed;
             return out;
-        } catch (RestClientResponseException e) {
-            status = e.getStatusCode().value();
-            errorBody = readQuietly(e.getResponseBodyAsString());
-            AiCallException ex = toAiError(e, errorBody);
-            error = ex.code();
-            throw ex;
         } catch (ResourceAccessException e) {
             error = "CONNECTION";
-            throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage());
+            boolean readTimeout = e.getCause() instanceof HttpTimeoutException
+                    && !(e.getCause() instanceof HttpConnectTimeoutException);
+            throw new AiCallException("CONNECTION", true, "ai unreachable: " + e.getMessage(), readTimeout);
         } finally {
             if (callLog) {
                 long waitMs = (System.nanoTime() - start) / 1_000_000;
@@ -103,16 +108,29 @@ class HttpAiClient implements AiClient {
         }
     }
 
-    private JsonNode readQuietly(String text) {
+    /** 받은 응답 한 건. stopped면 머리말만 다 받고 본문은 끝까지 못 읽음. */
+    private record Answer(HttpStatusCode status, byte[] body, boolean stopped) {
+    }
+
+    /** RestClient의 기본 오류 처리는 본문을 못 읽어도 빈 본문으로 넘겨 끝까지 받은 오류와 구분되지 않으므로 직접 읽는다. */
+    private static Answer read(ClientHttpResponse response) throws IOException {
+        HttpStatusCode status = response.getStatusCode();
         try {
-            return text == null || text.isBlank() ? null : mapper.readTree(text);
-        } catch (Exception e) {
+            return new Answer(status, response.getBody().readAllBytes(), false);
+        } catch (IOException e) {
+            return new Answer(status, new byte[0], true);
+        }
+    }
+
+    private JsonNode readQuietly(byte[] body) {
+        try {
+            return body.length == 0 ? null : mapper.readTree(body);
+        } catch (IOException e) {
             return null;
         }
     }
 
-    private AiCallException toAiError(RestClientResponseException e, JsonNode parsed) {
-        int code = e.getStatusCode().value();
+    private AiCallException toAiError(int code, JsonNode parsed) {
         if (parsed == null || !parsed.path("error").isObject()) {
             return new AiCallException("HTTP_" + code, false, "ai error body unreadable");
         }
