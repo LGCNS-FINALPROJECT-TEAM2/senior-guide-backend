@@ -24,7 +24,7 @@ info:
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
-    | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `/pick`에서는 늘 글자 |
+    | 앱을 모를 때 (0.6.0) | `goal.package`는 **`status: clarify`이고 `missing`에 `package`가 있을 때**, 또는 앱을 되묻는 중(`phase: clarifying` + `asked: package`) 범위 밖 말이라 **`out_of_scope`가 입력 goal을 그대로 돌려줄 때**(S3)만 null. 그 goal이 다음 `/intent` 입력으로 올 때는 `phase: clarifying` + `asked: package`일 때만 null. `/pick`에서는 늘 글자. (0.7.0) `ready`에서도 글자이고, 목록 밖 앱을 `app_name`으로 말했을 때만 null |
     | 목록 밖 앱 이름 (0.7.0) | 어르신이 `installed_apps`에 없는 앱을 이름으로 말하면 `goal.package: null` + `goal.app_name`(그 이름). `ready` 조건은 **앱(`package` 또는 `app_name`, 둘 중 하나만)**이고 `kind: new`면 `task`는 null이어도 됨(앱 열기만, 할 일을 되묻지 않음 · AI PR #23). 뜻 검사 S9 · S12. C1으로 넘기는 모양은 아직 없음(`Goal.app_name` ⚠) |
     | 서버 호출 기록 (0.6.0) | 서버는 AI 호출 한 번마다 호출 기록에 `meta.latency_ms`(AI 서비스 전체 처리 시간) · `meta.llm_latency_ms`(외부 LLM 호출 시간, 안 불렀으면 null)를 **같이** 남겨요. `X-Job-Id` · `X-Request-Id` · `X-Attempt` · HTTP 숫자 · `error.code`와 한 줄로. 어르신 말 · 화면 글자는 남기지 않아요(위 「개인정보」). 두 값의 차이가 AI 서비스 안 처리 시간(검증 · 조립)이에요 |
 
@@ -251,7 +251,7 @@ components:
           examples: [com.korail.talk]
           description: |
             (0.6.0) 대상 앱. **null은 `IntentOutput.status`가 `clarify`이고 `missing`에 `package`가 있을 때만**(어느 앱인지 되물음). (0.7.0) 또는 `app_name`이 글자일 때(목록 밖 앱).
-            그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `ready` · `PickInput`에서는 늘 글자(스키마 · 뜻 검사 S9).
+            그 goal이 다시 `IntentInput`으로 오면 `phase: clarifying` + `asked: package`일 때만 null. `PickInput`에서는 늘 글자, `ready`에서는 `app_name`이 글자일 때만 null(0.7.0, 스키마 · 뜻 검사 S9 · S12).
             예외 하나: 앱을 되묻는 중(`clarifying` + `asked: package`) 범위 밖 말이 오면 `out_of_scope`가 입력 goal을 그대로 돌려줘요(S3). 이때만 `out_of_scope`에서 null(다음 말에서 앱 이름을 마저 받으려고. 우진님 리뷰 12/17, S9가 입력과 같은지 대조)
         version: { type: [string, 'null'], description: '앱 버전. 모르면 null (AI-02 미확정 10)' }
         task: { type: [string, 'null'], description: '할 일 ID. 정할 수 없으면 null + missing에 "task". (0.7.0) 앱 열기만 하는 요청이면 null이어도 ready(앱은 `package` 또는 `app_name`). 서버는 C1 확인 「네」 뒤 `OPEN_APP`만 보내고 안내할 일은 없음 [안]' }
@@ -411,7 +411,8 @@ components:
       description: |
         입력 · 출력 `goal`의 slot 차이 하나(AI-02 규칙 14). `value` · `before`의 실제 타입 · null 허용은 그 slot 정의로 검사.
         **목록 slot**(예: `recipient: ["손녀"]`)은 항목마다 `add`(`value` = 더한 항목 하나) · `remove`(`before` = 뺀 항목 하나)로 적고 목록 전체 `set`은 금지.
-        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만
+        입력에 없던 목록 slot은 빈 목록에서 항목마다 `add`. 한 값 slot은 변경 하나만.
+        (0.7.0 · 준우님 #41) 항목이 하나일 때는 글자, 여럿이면 목록으로 와도 돼요. 한쪽만 목록이면 한 값을 항목 하나짜리 목록으로 보고 견줘요. 예: `menu` 「짜장면」 → `["짜장면", "탕수육"]`이면 `add` 「탕수육」 하나
       required: [slot, op]
       properties:
         slot: { type: string, description: 'slot 이름. package · task는 적지 않음' }
@@ -439,6 +440,7 @@ components:
           type: array
           description: |
             입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상(0.7.0 예외: `reselect_seat: true`면 비어도 됨).
+            (0.7.0 · 준우님 #41) 안내 중(`guiding`) 다른 앱이나 다른 할 일을 새로 요청하면(`kind: new`) 바꾸기가 아니라 새 목표라 `[]`(뜻 검사 S5 예외). 이 예외들은 나중에 예외 없이 표현하도록 정리할 예정
             「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
           items: { $ref: '#/components/schemas/Change' }
         unresolved:
@@ -462,7 +464,7 @@ components:
             - { type: 'null' }
         reselect_seat:
           type: boolean
-          description: '(0.7.0 · 서현님 · 우진님 12/24 · AI 구현과 평가는 1월, 그 전에는 오지 않음) 선택 칸. 안내 중(`guiding`) 기차표 예매에서 「자리 바꿀래요」처럼 좌석을 다시 고르겠다는 말이면 `true`. `kind: modify` · `ready`이고 `goal`은 하던 목표 그대로, `confirm`은 「좌석을 다시 고르시겠어요?」. 이때만 `changes`가 비어도 됨(좌석은 slot이 아님). 뜻 검사 S13. 서버가 C1 `reselectSeat`로 옮김'
+          description: '(0.7.0 · 서현님 · 우진님 12/24 · AI 구현과 평가는 1월, 그 전에는 오지 않음) 선택 칸. 안내 중(`guiding`) 기차표 예매에서 「자리 바꿀래요」처럼 좌석을 다시 고르겠다는 말이면 `true`. `kind: modify` · `ready`이고 `package` · `task`는 하던 그대로. 좌석만이면 `goal`도 그대로이고 `confirm`은 「좌석을 다시 고르시겠어요?」, 이때만 `changes`가 비어도 됨(좌석은 slot이 아님). 「자리랑 날짜 바꿔 줘」처럼 섞이면 날짜는 `goal`과 `changes`에 넣고 이 칸도 `true`, `confirm`에 두 변경을 모두 담음(준우님 12/24). 뜻 검사 S13. 서버가 C1 `reselectSeat`로 옮김'
         notices: { type: array, items: { $ref: '#/components/schemas/Notice' } }
         meta: { $ref: '#/components/schemas/Meta' }
       allOf:

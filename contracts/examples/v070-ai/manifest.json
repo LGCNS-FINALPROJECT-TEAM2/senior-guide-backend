@@ -186,5 +186,56 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀림(0.7.0): UNSURE인데 pick_targets가 있음"
+  },
+  {
+    "file": "ok07-intent-reselect-and-date.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0 · 준우님 12/24) 좌석과 날짜를 함께 바꿈: 날짜는 changes에, 좌석은 reselect_seat로"
+  },
+  {
+    "file": "ok07-intent-reselect-and-date.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok07-intent-reselect-and-date.request.json",
+    "note": "(0.7.0 · 준우님 12/24) 좌석과 날짜를 함께 바꿈: 날짜는 changes에, 좌석은 reselect_seat로"
+  },
+  {
+    "file": "ok08-intent-new-job-guiding.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0) 안내 중 다른 앱 · 할 일을 새로 요청 → kind new, changes는 []. S5 예외"
+  },
+  {
+    "file": "ok08-intent-new-job-guiding.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok08-intent-new-job-guiding.request.json",
+    "note": "(0.7.0) 안내 중 다른 앱 · 할 일을 새로 요청 → kind new, changes는 []. S5 예외"
+  },
+  {
+    "file": "ok09-intent-menu-add.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0) 메뉴 하나는 글자, 더하면 목록. add는 더한 항목 하나. S5"
+  },
+  {
+    "file": "ok09-intent-menu-add.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok09-intent-menu-add.request.json",
+    "note": "(0.7.0) 메뉴 하나는 글자, 더하면 목록. add는 더한 항목 하나. S5"
+  },
+  {
+    "file": "bad12-intent-reselect-date-missing.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "semantic_fail",
+    "pair": "ok07-intent-reselect-and-date.request.json",
+    "note": "틀림(0.7.0): 좌석과 함께 날짜도 바뀌었는데 changes가 비어 있음(S5)"
   }
 ]

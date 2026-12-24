@@ -12,7 +12,8 @@
   S2 kind add · modify는 phase guiding에서만, cancel은 clarifying · guiding에서만
   S3 out_of_scope: idle이면 goal null, clarifying · guiding이면 goal = 입력 goal 그대로
   S4 입력 goal이 null이면 changes는 []
-  S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음
+  S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음.
+     (0.7.0) 한 값 ↔ 목록은 항목 하나짜리 목록으로 봄. 안내 중 다른 앱 · 할 일을 새로 요청하면(kind new) changes는 []
      같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
   S6 book_ticket 칸 타입: 값이 있을 때만(칸 없음 · null은 통과) date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 ·
      departure · arrival 글자. (0.6.0) 모든 칸 선택 — ready여도 필수 칸 없음(PLT-01 ③ · SFR-016 말하지 않은 값은 되묻지 않음)
@@ -27,7 +28,7 @@
   S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력은 ready이거나 입력 goal 그대로인 out_of_scope만, 입력은 어느 phase든) ·
      ready(new · add · modify)는 goal.package와 goal.app_name 중 하나만 글자 · task null = 앱 열기만이라 new에서만(add · modify는 글자) ·
      pick 입력 goal에는 app_name 없음 (둘 중 하나만 · add · modify task · S9 좁히기는 준우님 #41 12/23)
-  S13 (0.7.0) reselect_seat true는 guiding의 modify + ready에서만, 입력 할 일은 book_ticket, package · task 그대로
+  S13 (0.7.0) reselect_seat true는 guiding의 modify + ready에서만, 입력 할 일은 book_ticket, package · task 그대로(slot은 같이 바뀔 수 있고 그때는 S5대로 changes에 적음)
   S14 (0.7.0) pick_targets는 모두 candidates[].idx 중 enabled가 false가 아닌 것
 """
 import datetime
@@ -151,7 +152,8 @@ def check_changes(before, after, changes):
     - 같은 slot의 변경은 모두 모아서 봐요(마지막 것만 보지 않음)
     - 목록 slot: 항목마다 add(value = 더한 항목) · remove(before = 뺀 항목).
       더한 항목들 = 출력 − 입력, 뺀 항목들 = 입력 − 출력 (같은 항목 여러 개도 셈). 목록 전체 set은 금지.
-      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음
+      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음.
+      (0.7.0) 한쪽만 목록이면 한 값은 항목 하나짜리 목록과 같음: 「짜장면」 → ["짜장면", "탕수육"]은 add 탕수육 하나
     - 한 값 slot: 변경은 하나만. 없던 칸 → add, 있던 칸 값 바뀜 → set(before 포함), 칸 없어짐 → remove
     """
     # C2 0.6.0에서 slot 생략과 null은 모두 말하지 않은 값이다.
@@ -170,10 +172,8 @@ def check_changes(before, after, changes):
         cs = by_slot.get(slot, [])
         b, a = before.get(slot), after.get(slot)
         if _is_list_slot(before, after, slot):
-            if (slot in before and not isinstance(b, list)) or (slot in after and not isinstance(a, list)):
-                probs.append(f"S5 {slot}이 목록 ↔ 한 값으로 바뀜 (목록 slot은 목록으로만)")
-                continue
-            b, a = b or [], a or []
+            # (0.7.0) 한쪽만 목록이면 한 값은 항목 하나짜리 목록으로 봄(메뉴 하나는 글자, 더하면 목록)
+            b, a = ([] if v is None else v if isinstance(v, list) else [v] for v in (b, a))
             want_add = Counter(_key(x) for x in a) - Counter(_key(x) for x in b)
             want_rm = Counter(_key(x) for x in b) - Counter(_key(x) for x in a)
             got_add, got_rm = Counter(), Counter()
@@ -243,6 +243,13 @@ def check_keep_asked(q, a):
     return probs
 
 
+def is_other_job(q, a):
+    """S5 예외(0.7.0 · 준우님): 안내 중 다른 앱이나 할 일을 새로 요청(kind new)하면 바꾸기가 아니라 새 목표라 changes는 []"""
+    before, after = q.get("goal"), a.get("goal")
+    return (q.get("phase") == "guiding" and a.get("kind") == "new" and isinstance(before, dict) and isinstance(after, dict)
+            and any(before.get(k) != after.get(k) for k in ("package", "task")))
+
+
 def check_intent(q, a):
     probs = []
     phase, kind, status = q.get("phase"), a.get("kind"), a.get("status")
@@ -267,7 +274,10 @@ def check_intent(q, a):
     if in_goal is None and changes:
         probs.append("S4 입력 goal이 null(처음 요청)인데 changes가 비어 있지 않음")
     # S5
-    if in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
+    if is_other_job(q, a):
+        if changes:
+            probs.append("S5 안내 중 다른 앱 · 할 일을 새로 요청했는데 changes가 비어 있지 않음 (새 목표라 [])")
+    elif in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
         probs += check_changes(in_goal.get("slots") or {}, out_goal.get("slots") or {}, changes)
     else:
         for c in changes:

@@ -66,8 +66,29 @@ class ListSlot(unittest.TestCase):
         it = {"menu": "짜장면", "quantity": 2}
         self.ok({"items": []}, {"items": [it]}, [add(it, "items")])
 
-    def test_list_to_scalar_rejected(self):
-        self.bad({"recipient": ["손녀"]}, {"recipient": "손녀"}, [])
+    def test_one_value_equals_one_item_list(self):  # 준우님 #41 12/24: 메뉴 하나는 글자, 더하면 목록
+        one, two = {"menu": "짜장면"}, {"menu": ["짜장면", "탕수육"]}
+        self.ok(one, two, [add("탕수육", "menu")])
+        self.ok(two, one, [rm("탕수육", "menu")])
+        self.ok({"recipient": ["손녀"]}, {"recipient": "손녀"}, [])
+        self.bad(one, two, [])
+        self.bad(one, two, [add("군만두", "menu")])
+        self.bad(one, two, [st(["짜장면", "탕수육"], "짜장면", "menu")])
+        self.bad(one, {"menu": ["짬뽕", "탕수육"]}, [add("탕수육", "menu")])
+
+    def test_other_job_has_no_changes(self):  # 준우님 #41 12/24: 안내 중 새 요청은 changes []
+        def run(kind, phase, package, task, changes):
+            q = {"phase": phase, "goal": {"package": "p", "task": "t", "slots": {"date": "2026-12-05"}}}
+            a = {"kind": kind, "status": "ready", "changes": changes,
+                 "goal": {"package": package, "task": task, "slots": {"menu": "짜장면"}}}
+            return [x for x in check_intent(q, a) if x.startswith("S5")]
+        diff = [rm("2026-12-05", "date"), add("짜장면", "menu")]
+        self.assertEqual(run("new", "guiding", "p2", "t2", []), [])
+        self.assertEqual(run("new", "guiding", "p", "t2", []), [])
+        self.assertNotEqual(run("new", "guiding", "p2", "t2", diff), [])
+        self.assertNotEqual(run("new", "guiding", "p", "t", []), [])  # 같은 일이면 예외 아님
+        self.assertNotEqual(run("modify", "guiding", "p", "t", []), [])
+        self.assertNotEqual(run("new", "clarifying", "p2", "t2", []), [])
 
 
 class ScalarSlot(unittest.TestCase):
