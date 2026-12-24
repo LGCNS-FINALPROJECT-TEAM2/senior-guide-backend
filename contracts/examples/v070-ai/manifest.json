@@ -96,5 +96,95 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀림(0.7.0 · 준우님 #41): modify인데 task null. 앱 열기만은 new에서만"
+  },
+  {
+    "file": "ok04-intent-reselect-seat.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "(0.7.0 · 12/24) 안내 중 「자리 바꿀래요」"
+  },
+  {
+    "file": "ok04-intent-reselect-seat.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok04-intent-reselect-seat.request.json",
+    "note": "(0.7.0 · 서현님 12/24) reselect_seat true, 목표 그대로, changes 비어도 됨. S13"
+  },
+  {
+    "file": "bad07-intent-modify-no-changes.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): reselect_seat 없이 modify + ready인데 changes가 빔"
+  },
+  {
+    "file": "bad08-intent-reselect-not-ticket.request.json",
+    "operationId": "aiIntent",
+    "kind": "request",
+    "note": "bad08의 요청: 기차표 예매가 아닌 안내 중"
+  },
+  {
+    "file": "bad08-intent-reselect-not-ticket.response.json",
+    "operationId": "aiIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "semantic_fail",
+    "pair": "bad08-intent-reselect-not-ticket.request.json",
+    "note": "틀림(0.7.0): 하던 할 일이 기차표 예매가 아닌데 reselect_seat(S13)"
+  },
+  {
+    "file": "ok05-pick-each.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.7.0 · 12/24) 열차 목록"
+  },
+  {
+    "file": "ok05-pick-each.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok05-pick-each.request.json",
+    "note": "(0.7.0) 항목마다 테두리. pick은 null, 번호는 pick_targets. S14"
+  },
+  {
+    "file": "ok06-pick-area.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.7.0 · 12/24) 가게 목록(지어낸 이름)"
+  },
+  {
+    "file": "ok06-pick-area.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok06-pick-area.request.json",
+    "note": "(0.7.0) 영역 하나. 검색 칸(1)은 넣지 않고 항목 번호만"
+  },
+  {
+    "file": "bad09-pick-targets-outside.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "semantic_fail",
+    "pair": "ok05-pick-each.request.json",
+    "note": "틀림(0.7.0): 후보에 없는 번호 99(S14)"
+  },
+  {
+    "file": "bad10-pick-each-no-targets.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): EACH인데 pick_targets가 없음"
+  },
+  {
+    "file": "bad11-pick-unsure-with-targets.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): UNSURE인데 pick_targets가 있음"
   }
 ]

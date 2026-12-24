@@ -27,6 +27,8 @@
   S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력은 ready이거나 입력 goal 그대로인 out_of_scope만, 입력은 어느 phase든) ·
      ready(new · add · modify)는 goal.package와 goal.app_name 중 하나만 글자 · task null = 앱 열기만이라 new에서만(add · modify는 글자) ·
      pick 입력 goal에는 app_name 없음 (둘 중 하나만 · add · modify task · S9 좁히기는 준우님 #41 12/23)
+  S13 (0.7.0) reselect_seat true는 guiding의 modify + ready에서만, 입력 할 일은 book_ticket, package · task 그대로
+  S14 (0.7.0) pick_targets는 모두 candidates[].idx 중 enabled가 false가 아닌 것
 """
 import datetime
 import json
@@ -107,6 +109,21 @@ def check_ready_target(a):
         probs.append("S12 ready인데 앱이 없음: goal.package도 goal.app_name도 없음 (task는 new면 null이어도 됨 = 앱 열기만)")
     if a.get("kind") in ("add", "modify") and not (isinstance(g, dict) and isinstance(g.get("task"), str)):
         probs.append(f"S12 kind {a.get('kind')} + ready인데 goal.task가 글자가 아님 (앱 열기만은 new에서만)")
+    return probs
+
+
+def check_reselect_seat(q, a):
+    """S13 (0.7.0): 좌석 다시 고르기는 안내 중인 기차표 예매의 modify + ready에서만, 앱 · 할 일은 그대로"""
+    if a.get("reselect_seat") is not True:
+        return []
+    probs = []
+    before, after = q.get("goal") or {}, a.get("goal") or {}
+    if q.get("phase") != "guiding" or a.get("kind") != "modify" or a.get("status") != "ready":
+        probs.append("S13 reselect_seat는 guiding의 modify + ready에서만")
+    if before.get("task") != "book_ticket":
+        probs.append(f"S13 reselect_seat인데 하던 할 일이 book_ticket이 아님: {before.get('task')!r}")
+    if any(before.get(k) != after.get(k) for k in ("package", "task")):
+        probs.append("S13 reselect_seat인데 앱 · 할 일이 바뀜 (하던 목표 그대로)")
     return probs
 
 
@@ -272,6 +289,7 @@ def check_intent(q, a):
     # S9 · S10
     probs += check_package_null(q, a)
     probs += check_ready_target(a)
+    probs += check_reselect_seat(q, a)
     probs += check_meta(a)
     return probs
 
@@ -282,6 +300,11 @@ def check_pick(q, a):
         idxs = {c.get("idx") for c in q.get("candidates") or []}
         if a.get("pick") not in idxs:
             probs.append(f"S7 pick {a.get('pick')}이 candidates {sorted(idxs)}에 없음")
+    if a.get("pick_targets"):
+        ok = {c.get("idx") for c in q.get("candidates") or [] if c.get("enabled") is not False}
+        wrong = [i for i in a["pick_targets"] if i not in ok]
+        if wrong:
+            probs.append(f"S14 pick_targets {wrong}이 고를 수 있는 candidates {sorted(ok)}에 없음")
     probs += check_goal_types(q.get("goal"), "입력 goal")
     goal = q.get("goal")
     if isinstance(goal, dict) and not isinstance(goal.get("package"), str):

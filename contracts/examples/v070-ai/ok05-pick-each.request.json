@@ -1,0 +1,73 @@
+{
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "step": "search",
+  "candidates": [
+    {
+      "idx": 4,
+      "text": "KTX 101 09:00 → 10:01 일반실",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        500,
+        1040,
+        640
+      ]
+    },
+    {
+      "idx": 5,
+      "text": "KTX 105 11:00 → 12:01 일반실",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        660,
+        1040,
+        800
+      ]
+    },
+    {
+      "idx": 6,
+      "text": "KTX 109 13:00 → 14:01 일반실",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        820,
+        1040,
+        960
+      ]
+    }
+  ],
+  "info": [
+    "12월 5일(금) 서울 → 대전",
+    "어른 2명"
+  ],
+  "history": [
+    {
+      "picked": "출발"
+    },
+    {
+      "picked": "서울"
+    },
+    {
+      "picked": "열차 조회"
+    }
+  ]
+}

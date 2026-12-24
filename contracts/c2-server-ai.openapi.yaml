@@ -438,7 +438,7 @@ components:
         changes:
           type: array
           description: |
-            입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상.
+            입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상(0.7.0 예외: `reselect_seat: true`면 비어도 됨).
             「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
           items: { $ref: '#/components/schemas/Change' }
         unresolved:
@@ -460,6 +460,9 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/OutOfScope' }
             - { type: 'null' }
+        reselect_seat:
+          type: boolean
+          description: '(0.7.0 · 서현님 · 우진님 12/24 · AI 구현과 평가는 1월, 그 전에는 오지 않음) 선택 칸. 안내 중(`guiding`) 기차표 예매에서 「자리 바꿀래요」처럼 좌석을 다시 고르겠다는 말이면 `true`. `kind: modify` · `ready`이고 `goal`은 하던 목표 그대로, `confirm`은 「좌석을 다시 고르시겠어요?」. 이때만 `changes`가 비어도 됨(좌석은 slot이 아님). 뜻 검사 S13. 서버가 C1 `reselectSeat`로 옮김'
         notices: { type: array, items: { $ref: '#/components/schemas/Notice' } }
         meta: { $ref: '#/components/schemas/Meta' }
       allOf:
@@ -481,8 +484,18 @@ components:
           then:
             description: (0.7.0 · 준우님 #41) 바꾸기 · 더하기는 하던 할 일이 있을 때라 task가 늘 글자. task null(앱 열기만)은 new에서만
             properties:
-              changes: { minItems: 1 }
               goal: { type: object, required: [task], properties: { task: { type: string } }, additionalProperties: true }
+        - if:
+            properties: { status: { const: ready }, kind: { enum: [add, modify] } }
+            not: { required: [reselect_seat], properties: { reselect_seat: { const: true } } }
+          then: { properties: { changes: { minItems: 1 } } }
+        - if: { required: [reselect_seat], properties: { reselect_seat: { const: true } } }
+          then:
+            description: (0.7.0) 좌석 다시 고르기는 기차표 예매를 바꾸는 ready에서만
+            properties:
+              kind: { const: modify }
+              status: { const: ready }
+              goal: { type: object, required: [task], properties: { task: { const: book_ticket } }, additionalProperties: true }
         - if: { properties: { status: { const: clarify } } }
           then: { properties: { clarify: { type: object }, missing: { minItems: 1 } } }
         - if: { properties: { status: { const: out_of_scope } } }
@@ -581,6 +594,20 @@ components:
               properties:
                 dir: { type: string, enum: [NEXT, PREV] }
             - { type: 'null' }
+        pick_mode:
+          type: string
+          enum: [UNSURE, EACH, AREA]
+          description: |
+            (0.7.0 · 12/24 · `EACH` · `AREA` 구현은 1월, 준우님) `PICK_BY_USER`일 때만. 없으면 `UNSURE`.
+            `UNSURE` 모름 · `EACH` 항목마다 테두리 · `AREA` 항목들을 감싸는 테두리 하나. 어느 쪽인지와 대상 번호는 AI가 정하고, 서버는 번호를 확인해 C1 `pickMode` · `pickTargets`로 옮김.
+            `confidence`가 0.9 미만이거나 번호가 틀리면 서버가 `UNSURE`로 바꿈
+        pick_targets:
+          type: array
+          minItems: 1
+          maxItems: 150
+          uniqueItems: true
+          items: { type: integer, minimum: 0 }
+          description: '(0.7.0 · 12/24) `EACH` · `AREA`일 때만 꼭. `candidates[].idx` 중에서만(뜻 검사 S14). `pick`은 비워 둠. `AREA`는 같은 영역의 항목 번호를 **빠짐없이** 줌. 다 못 찾거나 다른 영역이 섞이면 추측하지 말고 `UNSURE`. `parent_idx`가 있는 칸은 서버가 부모 칸으로 바꾸고 겹치면 하나로'
         say: { type: [string, 'null'], maxLength: 80, description: 읽어 줄 짧은 말 (서버가 금지 말 검사) }
         confidence: { type: number, minimum: 0, maximum: 1, description: '(0.6.6 · 12/22 회의) AI 판단 점수. 서버는 0.9 이상 `TAP`만 바로 짚고(C1 `GUIDE`), 0.9 미만은 직접 고르기(C1 `PICK_BY_USER` + `AI_UNSURE`, C4 `confidence`. C1 0.17.3부터 `choices` 없음). 점수 기준은 AI 판단에만 쓰고 지도 · 규칙 답에는 쓰지 않음' }
         expect_next: { type: [string, 'null'], description: 누른 뒤 나올 화면 힌트 }
@@ -614,6 +641,13 @@ components:
           then: { properties: { alt_pick: { type: 'null' } } }
         - if: { properties: { action: { const: ASK } } }
           then: { required: [ask], properties: { ask: { type: object } } }
+        - if: { required: [pick_mode] }
+          then:
+            description: (0.7.0) pick_mode는 PICK_BY_USER일 때만
+            properties: { action: { const: PICK_BY_USER } }
+        - if: { required: [pick_mode], properties: { pick_mode: { enum: [EACH, AREA] } } }
+          then: { required: [pick_targets] }
+          else: { properties: { pick_targets: false } }
 
     # ---------- analyze (0.4.0) ----------
     AnalyzeInput:

@@ -831,5 +831,72 @@
     "kind": "response",
     "httpStatus": 200,
     "note": "(0.18.0 · 석주님 · 우진님 12/24) 「네」를 버리지 않고 GUIDE + confirmedId(다시 CONFIRM하지 않음)"
+  },
+  {
+    "file": "ok41-intent-reselect-seat-yes.request.json",
+    "operationId": "guideIntent",
+    "kind": "request",
+    "note": "(0.18.0 · 12/24) 「좌석을 다시 고르시겠어요?」에 「네」"
+  },
+  {
+    "file": "ok41-intent-reselect-seat-yes.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.18.0 · 12/24) 하던 목표 그대로 + reselectSeat true"
+  },
+  {
+    "file": "bad29-intent-reselect-false.response.json",
+    "operationId": "guideIntent",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): reselectSeat는 true일 때만 넣음"
+  },
+  {
+    "file": "ok42-next-pick-unsure.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.18.0 · 12/24) 모름: 테두리 없음"
+  },
+  {
+    "file": "ok43-next-pick-each.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.18.0 · 12/24) 열차마다 테두리, reason 없음"
+  },
+  {
+    "file": "bad30-next-unsure-with-targets.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): UNSURE인데 pickTargets가 있음"
+  },
+  {
+    "file": "bad31-next-each-low-confidence.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): AI 0.86인데 EACH로 강조"
+  },
+  {
+    "file": "bad32-next-each-no-targets.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): EACH인데 pickTargets가 없음"
+  },
+  {
+    "file": "bad33-next-pick-no-reason.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.18.0): pickMode도 reason도 없는 PICK_BY_USER"
   }
 ]

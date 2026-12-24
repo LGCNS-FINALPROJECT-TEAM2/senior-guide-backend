@@ -1,0 +1,19 @@
+{
+  "requestId": "6f0d2c1e-0042",
+  "snapshotId": "snap_0042",
+  "status": "PICK_BY_USER",
+  "reason": "AI_UNSURE",
+  "target": null,
+  "scroll": null,
+  "say": "화면에서 직접 골라 주세요",
+  "source": "AI",
+  "confidence": 0.86,
+  "timing": {
+    "serverMs": 2310,
+    "aiMs": 2140
+  },
+  "pickMode": "UNSURE",
+  "pickTargets": [
+    4
+  ]
+}

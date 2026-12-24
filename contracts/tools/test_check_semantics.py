@@ -5,12 +5,31 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target  # noqa: E402
+from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target, check_reselect_seat  # noqa: E402
 
 
 def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
 def rm(b, slot="recipient"): return {"slot": slot, "op": "remove", "before": b}
 def st(v, b, slot="passengers"): return {"slot": slot, "op": "set", "value": v, "before": b}
+
+
+class DirectPickAndSeat(unittest.TestCase):  # S13 · S14 (0.7.0)
+    def seat(self, phase="guiding", task="book_ticket", out_task=None, kind="modify"):
+        q = {"phase": phase, "goal": {"package": "p", "task": task, "slots": {}}}
+        a = {"kind": kind, "status": "ready", "reselect_seat": True,
+             "goal": {"package": "p", "task": out_task or task, "slots": {}}}
+        return check_reselect_seat(q, a)
+
+    def test_seat(self):
+        self.assertEqual(self.seat(), [])
+        for bad in ({"phase": "idle"}, {"task": "order_food"}, {"out_task": "check_ticket"}, {"kind": "add"}):
+            self.assertNotEqual(self.seat(**bad), [], bad)
+
+    def test_targets(self):
+        q = {"goal": {"package": "p", "task": "t"}, "candidates": [{"idx": 0}, {"idx": 2, "enabled": False}]}
+        for targets, ok in (([0], True), ([0, 9], False), ([2], False)):
+            a = {"action": "PICK_BY_USER", "pick_mode": "EACH", "pick_targets": targets}
+            self.assertEqual(check_pick(q, a) == [], ok, targets)
 
 
 class ListSlot(unittest.TestCase):
