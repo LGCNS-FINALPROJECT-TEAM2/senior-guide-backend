@@ -1,0 +1,15 @@
+{
+  "text": "아니 샘플앱에서 짜장면 시켜 줘",
+  "today": "2026-12-03",
+  "phase": "clarifying",
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": null,
+    "slots": {
+      "arrival": "대전"
+    }
+  },
+  "asked": "task",
+  "step": null
+}

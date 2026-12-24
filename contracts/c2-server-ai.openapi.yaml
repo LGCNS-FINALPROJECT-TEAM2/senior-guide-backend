@@ -441,6 +441,7 @@ components:
           description: |
             입력 `goal`이 null(처음 요청)이면 `[]`. `add` · `modify`가 `ready`면 1개 이상(0.7.0 예외: `reselect_seat: true`면 비어도 됨).
             (0.7.0 · 준우님 #41) 안내 중(`guiding`) 다른 앱이나 다른 할 일을 새로 요청하면(`kind: new`) 바꾸기가 아니라 새 목표라 `[]`(뜻 검사 S5 예외). 이 예외들은 나중에 예외 없이 표현하도록 정리할 예정
+            되묻는 중(`clarifying`)에는 예외가 없어요. 앱이나 할 일이 바뀌어도 입력 `goal`과 달라진 slot을 모두 적어요(바뀐 값 `set` · 사라진 값 `remove` · 새 값 `add`, 우진님 12/24). 예시 v070-ai ok10 · ok11
             「다른 날로 바꿀래」처럼 새 값이 없는 `modify` + `clarify`는 기존 값을 두고 `[]`(새 값을 받은 뒤 기록). **되묻는 slot의 기존 값을 지우거나 바꾸면 틀림**(뜻 검사 S8, 다른 slot이 실제로 바뀌는 건 됨)
           items: { $ref: '#/components/schemas/Change' }
         unresolved:

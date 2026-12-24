@@ -1,0 +1,37 @@
+{
+  "kind": "new",
+  "status": "ready",
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {
+      "menu": "짜장면"
+    }
+  },
+  "changes": [
+    {
+      "slot": "arrival",
+      "op": "remove",
+      "before": "대전"
+    },
+    {
+      "slot": "menu",
+      "op": "add",
+      "value": "짜장면"
+    }
+  ],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "샘플앱 음식 주문, 맞으세요? 짜장면",
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 2300,
+    "output_tokens": 120,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}
