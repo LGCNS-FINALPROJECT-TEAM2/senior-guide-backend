@@ -115,6 +115,10 @@ public class NextFlow {
         if (s.getGoal() == null || s.getGoal().get("task") == null) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
+        // 목록 밖 앱 이름만 있고 앱이 아직 안 정해졌으면 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
+        if (s.getGoal().get("package") == null && s.getGoal().get("app_name") != null) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "어떤 앱인지 먼저 말씀해 주세요", t0);
+        }
 
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());

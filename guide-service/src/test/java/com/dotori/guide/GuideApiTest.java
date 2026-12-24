@@ -1013,6 +1013,38 @@ class GuideApiTest {
         assertThat(end.path("alreadyEnded").asBoolean()).isTrue();
     }
 
+    /**
+     * 목록 밖 앱 이름만 알고 앱을 되묻는 중에 next가 먼저 와도 지금 화면의 앱으로 대신하지 않음(우진님 #39 12/24).
+     * AI를 부르지 않고 강조도 없음. 목표와 단계는 그대로라 대답을 이어 받을 수 있음.
+     */
+    @Test
+    void nextWhileAskingAppWithOnlyAppNameDoesNotPick() throws Exception {
+        ObjectNode clarify = appClarify("book_ticket");
+        ((ObjectNode) clarify.path("goal")).put("app_name", "우리기차");
+        stubAi("/ai/v1/intent", clarify, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        JsonNode goalBefore = goalInDb(sid);
+        assertThat(goalBefore.path("app_name").asText()).isEqualTo("우리기차");
+        String phaseBefore = phaseInDb(sid);
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
+            assertThat(r.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+        assertThat(goalInDb(sid)).isEqualTo(goalBefore);
+        assertThat(phaseInDb(sid)).isEqualTo(phaseBefore);
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(sid, "코레일톡으로 해 줘", "38"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
     /** 안내 중에 목록 밖 앱을 말하면 알리고 하던 안내를 이어 감. */
     @Test
     void unknownAppNameWhileGuidingKeepsGuiding() throws Exception {
