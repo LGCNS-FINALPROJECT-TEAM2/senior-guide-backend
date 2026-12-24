@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /** C2 Goal(package · version · task · slots)과 C1 Goal(package · task · slots) 사이 변환. */
 final class Goals {
@@ -65,8 +66,8 @@ final class Goals {
 
     /**
      * 되묻는 중에 온 AI 목표에 앞에서 알아낸 앱 · 할 일 · 값을 이어 붙인다. AI가 새로 준 값이 먼저고, 비운 칸만 채운다.
-     * 앱이나 할 일이 다른 것으로 바뀌었으면 다른 요청이라 AI 목표 그대로. 목록 밖 앱 이름(app_name)이 새로 온 것도
-     * 앱이 바뀐 것: 앞의 package를 이어 붙이면 앱이 둘이 됨(C2 S12, 우진님 #39 12/24).
+     * 앱이나 할 일이 다른 것으로 바뀌었으면 다른 요청이라 AI 목표 그대로. 앱은 package 또는 목록 밖 앱
+     * 이름(app_name)이고, 둘 사이로 바뀐 것도 앱이 바뀐 것(C2 S12, 우진님 #39 12/24). AI가 앱을 비웠으면 앞의 앱을 그대로 둠.
      * keepTask면(앱만 되묻던 중) 할 일이 달라져도 앞의 할 일을 지킨다: 다음 ready에서 할 일 바뀜 검사가 잡게(실기기 시험 09-A).
      */
     static Map<String, Object> keepKnown(Map<String, Object> known, Map<String, Object> ai, JsonNode changes,
@@ -75,14 +76,12 @@ final class Goals {
             return ai == null ? known : ai;
         }
         boolean taskChanged = differs(known.get("task"), ai.get("task"));
-        boolean otherApp = differs(known.get("package"), ai.get("package"))
-                || (known.get("package") != null && ai.get("app_name") != null);
-        if (otherApp || (taskChanged && !keepTask)) {
+        if (appChanged(known, ai) || (taskChanged && !keepTask)) {
             return ai;
         }
         Map<String, Object> goal = new LinkedHashMap<>(ai);
-        for (String k : new String[] {"package", "version", "task"}) {
-            if (goal.get(k) == null) {
+        for (String k : new String[] {"package", "version", "task", "app_name"}) {
+            if (goal.get(k) == null && known.get(k) != null) {
                 goal.put(k, known.get(k));
             }
         }
@@ -105,6 +104,20 @@ final class Goals {
         });
         goal.put("slots", slots);
         return goal;
+    }
+
+    /** 두 목표가 모두 앱(package 또는 app_name)을 알고 그 앱이 서로 다름. */
+    private static boolean appChanged(Map<String, Object> a, Map<String, Object> b) {
+        return hasApp(a) && hasApp(b) && !sameApp(a, b);
+    }
+
+    private static boolean hasApp(Map<String, Object> goal) {
+        return goal.get("package") != null || goal.get("app_name") != null;
+    }
+
+    static boolean sameApp(Map<String, Object> a, Map<String, Object> b) {
+        return Objects.equals(a.get("package"), b.get("package"))
+                && Objects.equals(a.get("app_name"), b.get("app_name"));
     }
 
     private static boolean differs(Object a, Object b) {

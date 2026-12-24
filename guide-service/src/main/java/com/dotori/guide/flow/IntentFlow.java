@@ -427,7 +427,7 @@ public class IntentFlow {
         String kind = out.path("kind").asText();
         boolean edit = "modify".equals(kind) || "add".equals(kind);
         boolean sentToAi = s.getPhase() == Phase.CLARIFYING || s.getPhase() == Phase.GUIDING;
-        boolean sameJob = Objects.equals(before.get("package"), goal.get("package"))
+        boolean sameJob = Goals.sameApp(before, goal)
                 && Objects.equals(before.get("task"), goal.get("task"));
         if (!edit && !(sentToAi && sameJob)) {
             return;
