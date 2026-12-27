@@ -178,7 +178,7 @@ public class NextFlow {
             }
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("idx", e.idx());
-            c.put("text", e.text());
+            c.put("text", e.safeText());
             c.put("desc", e.desc());
             c.put("role", e.role());
             c.put("selected", Boolean.TRUE.equals(e.selected()));
@@ -205,8 +205,9 @@ public class NextFlow {
         Map<String, Object> goal = new LinkedHashMap<>(s.getGoal());
         List<String> info = new ArrayList<>();
         for (Element e : req.screen().elements()) {
-            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && e.text() != null && !e.text().isBlank() && info.size() < MAX_INFO) {
-                info.add(e.text());
+            String text = e.safeText();
+            if (!Boolean.TRUE.equals(e.clickable()) && e.parentIdx() == null && text != null && !text.isBlank() && info.size() < MAX_INFO) {
+                info.add(text);
             }
         }
         Map<String, Object> in = new HashMap<>();
@@ -283,7 +284,7 @@ public class NextFlow {
                 int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
                 return new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
-                        new Target(idx, picked.text() != null ? picked.text() : target.text()),
+                        new Target(idx, picked.safeText() != null ? picked.safeText() : target.safeText()),
                         null, say, "AI", confidence, expect, null, null, null, null, null, timing(t0, aiMs));
             }
             case "SCROLL" -> {
