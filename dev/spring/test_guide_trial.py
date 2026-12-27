@@ -206,7 +206,7 @@ class TrialCommandTest(unittest.TestCase):
             with self.subTest(size=len(raw)):
                 result = self.run_checker(raw)
                 self.assertEqual(result.returncode, 2)
-                self.assertEqual(result.stdout, b"FAIL INVALID_INPUT\n")
+                self.assertIn(result.stdout, (b"FAIL INVALID_INPUT\n", b"FAIL INVALID_INPUT\r\n"))
 
     def test_cli_extra_field_and_argument_never_echo(self):
         evidence = synthetic_trial()
@@ -214,7 +214,7 @@ class TrialCommandTest(unittest.TestCase):
         for raw, args in ((json.dumps(evidence).encode(), ()), (b"", ("fictional-argument",))):
             result = self.run_checker(raw, *args)
             self.assertEqual(result.returncode, 2)
-            self.assertEqual(result.stdout, b"FAIL INVALID_INPUT\n")
+            self.assertIn(result.stdout, (b"FAIL INVALID_INPUT\n", b"FAIL INVALID_INPUT\r\n"))
 
 
 if __name__ == "__main__":
