@@ -2,10 +2,10 @@ package com.dotori.guide.safety;
 
 import com.dotori.guide.api.GuideDtos.Element;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -29,14 +29,16 @@ public final class SensitiveScreen {
     /** 누를 수 있는 제목은 이것만 적힌 것만 제목으로 본다. 「결제수단 관리」 같은 메뉴는 아님. */
     private static final Pattern PAY_METHOD_ONLY = Pattern.compile("(^|\\s)결제수단(을)?(선택|변경)?(하기|하세요|해주세요)?(\\s|$)");
     private static final Pattern PAY_CHOICE = Pattern.compile("카드|페이|계좌|휴대폰결제|간편결제");
-    /** 「카드 등록」 · 「페이 충전」처럼 결제수단을 고르는 게 아니라 관리하는 버튼. 고를 거리로 세지 않는다. */
-    private static final Pattern PAY_MANAGE = Pattern.compile("(등록|추가|관리|충전)(하기)?(\\s|$)");
     /**
-     * 「카드 등록 안내」 · 「카드 등록하고 할인받기」처럼 관리를 알리는 글. 고를 거리로 세지 않는다.
-     * 같은 버튼 안의 「신용카드」까지 빼지는 않는다. 애매하면 멈추는 쪽이 안전하다(「등록된 카드」 · 「추가할인」은 그대로 셈).
+     * 「카드 등록」 · 「카드 등록 안내」 · 「카드 등록하고 할인받기」처럼 결제수단을 고르는 게 아니라 관리하는 말. 고를 거리로 세지 않는다.
+     * 애매하면 멈추는 쪽이 안전하다(「등록된 카드」 · 「추가할인」은 그대로 셈).
      */
-    private static final Pattern PAY_NOTICE = Pattern.compile(
-            "(등록|추가|관리|충전)(하러가기|하세요|해주세요|하고.*|하면.*)(\\s|$)|(안내|방법)(보기)?(\\s|$)");
+    private static final Pattern PAY_MANAGE = Pattern.compile(
+            "(등록|추가|관리|충전)(하기|하러가기|하세요|해주세요|하고.*|하면.*)?(안내|방법)?(보기)?$");
+    /** 「카드 이용 안내」 같은 안내 글. */
+    private static final Pattern PAY_NOTICE = Pattern.compile("(안내|방법)(보기)?$");
+    /** 어느 결제수단인지 없이 이 말만 적힌 글. 같은 버튼의 「등록 안내」와 이어 한 줄로 읽는다. */
+    private static final Pattern PAY_BARE = Pattern.compile("^(새|다른)?(카드|페이|계좌)$");
     /** 입력 칸 이름을 찾아 앞으로 거슬러 보는 글자 수(「카드 번호」 · 「필수」 · 「숫자 16자리」 · 칸). */
     private static final int NAME_LOOK_BACK = 3;
     private static final Pattern CARD_FIELD_ONLY = Pattern.compile("^\\s?(카드번호|결제비밀번호)\\s?$");
@@ -101,9 +103,8 @@ public final class SensitiveScreen {
         }
         boolean methodTitle = false;
         boolean amountButton = false;
-        // 버튼과 그 안의 글자가 따로 오므로 버튼 번호로 묶어 한 번만 센다
-        Set<Integer> choices = new HashSet<>();
-        Set<Integer> manages = new HashSet<>();
+        // 버튼과 그 안의 글자 · 설명이 따로 오므로 버튼 번호로 묶어 한 번만 센다
+        Map<Integer, List<String>> buttons = new HashMap<>();
         for (int i = 0; i < elements.size(); i++) {
             Element e = elements.get(i);
             String label = labels.get(i);
@@ -113,16 +114,26 @@ public final class SensitiveScreen {
             }
             Integer button = Boolean.TRUE.equals(e.clickable()) ? e.idx() : e.parentIdx();
             methodTitle |= PAY_METHOD_ONLY.matcher(label).find();
-            if (PAY_CHOICE.matcher(label).find() && !PAY_NOTICE.matcher(label).find()) {
-                choices.add(button);
-            }
-            if (PAY_MANAGE.matcher(label).find()) {
-                manages.add(button);
-            }
+            List<String> words = buttons.computeIfAbsent(button, k -> new ArrayList<>());
+            words.add(squash(e.text()));
+            words.add(squash(e.desc()));
             amountButton |= PAY_AMOUNT.matcher(label).find();
         }
-        choices.removeAll(manages);
-        return methodTitle && choices.size() >= 2 || amountButton && any(labels, PAY_AGREE);
+        long choices = buttons.values().stream().filter(SensitiveScreen::isPayChoice).count();
+        return methodTitle && choices >= 2 || amountButton && any(labels, PAY_AGREE);
+    }
+
+    /** 한 버튼의 글자들 중 하나라도 결제수단이면 고를 거리. 「신용카드」 옆에 안내 글이 붙어 있어도 결제수단이다. */
+    private static boolean isPayChoice(List<String> words) {
+        boolean bare = false;
+        for (String w : words) {
+            if (PAY_BARE.matcher(w).find()) {
+                bare = true;
+            } else if (PAY_CHOICE.matcher(w).find() && !PAY_MANAGE.matcher(w).find() && !PAY_NOTICE.matcher(w).find()) {
+                return true;
+            }
+        }
+        return bare && !any(words, PAY_MANAGE);
     }
 
     /** 누를 수 있는 칸이거나 누를 수 있는 부모를 가리키는 글자. */

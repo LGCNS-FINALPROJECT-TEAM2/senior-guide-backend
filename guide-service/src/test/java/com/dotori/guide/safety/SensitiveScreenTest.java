@@ -126,6 +126,33 @@ class SensitiveScreenTest {
         assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), button("신한카드 추가할인"));
     }
 
+    /** 버튼의 글자와 설명에 결제수단과 안내 글이 나뉘어 있어도 결제수단으로 센다(#40 리뷰 12/27 19:54). */
+    @Test
+    void choiceAndNoticeInTextAndDesc() {
+        for (String notice : new String[] {"카드 이용 안내", "카드 등록 안내", "카드 관리", "관리"}) {
+            assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), both("신용카드", notice));
+            assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), both(notice, "신용카드"));
+            assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), button(null), child("신용카드", 2),
+                    child(notice, 2));
+        }
+        // 글자와 설명이 둘 다 결제수단이어도 한 버튼은 하나
+        assertNone(text("결제수단"), both("신용카드", "카드 결제"), button("다음"));
+    }
+
+    /** 「카드」 · 「등록 안내」로 나뉜 것은 한 줄 「카드 등록 안내」와 같다(#40 리뷰 12/27 19:54). */
+    @Test
+    void manageWordsSplitAcrossOneButton() {
+        for (String words : new String[] {"등록 안내", "등록 방법", "등록", "추가하기", "등록하고 할인받기"}) {
+            assertNone(text("결제수단"), button("간편결제"), button(null), child("카드", 2), child(words, 2));
+            assertNone(text("결제수단"), button("간편결제"), both("카드", words));
+            assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), button(null), child("카드", 2),
+                    child(words, 2), button("신용카드"));
+        }
+        assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), button(null), child("카드", 2),
+                child("추가할인 3%", 2));
+        assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), both("카드", "카드 이용 안내"));
+    }
+
     @Test
     void menuEntryNamedPayMethodIsNotPaymentScreen() {
         assertNone(button("결제수단"), button("쿠폰함"), button("카드 등록"));
@@ -175,6 +202,10 @@ class SensitiveScreenTest {
 
     private static Element button(String t) {
         return element(t, null, true, false, false, null);
+    }
+
+    private static Element both(String text, String desc) {
+        return element(text, desc, true, false, false, null);
     }
 
     private static Element child(String t, int parent) {
