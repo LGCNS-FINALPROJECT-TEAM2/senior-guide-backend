@@ -7,6 +7,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -48,8 +49,9 @@ class ApiErrorHandler {
         return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_BUSY", "sms unavailable", 30L));
     }
 
-    @ExceptionHandler(DataAccessException.class)
-    ResponseEntity<ErrorResponse> dbBusy(DataAccessException e) {
+    /** 연결이 끊긴 채 @Transactional이 시작되면 DataAccessException이 아니라 TransactionException으로 온다. */
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    ResponseEntity<ErrorResponse> dbBusy(Exception e) {
         log.warn("db unavailable: {}", e.getClass().getSimpleName());
         return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_BUSY", "db unavailable", 30L));
     }

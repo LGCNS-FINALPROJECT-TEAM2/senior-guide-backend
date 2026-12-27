@@ -45,6 +45,9 @@ services:
       # 개발용 고정 인증번호: ACCOUNT_PROFILES=dev와 함께 켬. 프로필 없이 켜면 계정 서비스가 안 뜸
       SPRING_PROFILES_ACTIVE: ${ACCOUNT_PROFILES:-}
       ACCOUNT_DEV_FIXED_CODE: ${ACCOUNT_DEV_FIXED_CODE:-}
+      # 시험용 동의 표가 먼저 있는 옛 개발 DB에서 처음 켤 때 한 번만 true(README 「동의 API」). 평소에는 끔
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: ${ACCOUNT_BASELINE_ONCE:-false}
+      SPRING_FLYWAY_BASELINE_VERSION: "0"
 
   ops:
     <<: *spring-service
@@ -74,7 +77,7 @@ services:
       - spring-db:/var/lib/postgresql/data
       - ./dev/spring/init-postgres.sh:/docker-entrypoint-initdb.d/10-dotori.sh:ro
       - ./dev/spring/c3-ops.sql:/opt/dotori/c3-ops.sql:ro
-      - ./dev/spring/seed-dev-consent.sh:/docker-entrypoint-initdb.d/20-dev-consent.sh:ro
+      - ./dev/spring/seed-dev-consent.sh:/opt/dotori/seed-dev-consent.sh:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "dotori"]
       interval: 3s
