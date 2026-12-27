@@ -156,7 +156,7 @@ public class NextFlow {
 
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());
-        if (req.waiting()) {
+        if (req.waiting() && !confirms.staleAnswer(s, req)) {
             if (!jobs.exists(key)) {
                 return giveUp(req, newSessionId, t0);
             }

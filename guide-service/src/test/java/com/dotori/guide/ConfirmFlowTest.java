@@ -258,6 +258,45 @@ class ConfirmFlowTest {
         assertThat(call(NEXT, screen(sid, "4", "출발", "12월 5일")).path("status").asText()).isEqualTo("GUIDE");
     }
 
+    /** 「아니요」 뒤 WAIT 재조회(대답 없이 같은 화면)는 같은 답. AI도 다시 안 부름(석주님 #41 12/27). */
+    @Test
+    void waitingAfterNoStaysDeclined() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "NO"));
+        AI.resetRequests();
+        for (String id : new String[] {"req_w1", "req_w2"}) {
+            JsonNode w = call(NEXT, waiting(sid, "12월 5일", id));
+            assertThat(w.path("status").asText()).isEqualTo("STOP");
+            assertThat(w.path("reason").asText()).isEqualTo("USER_DECLINED");
+            assertThat(w.path("requestId").asText()).isEqualTo(id);
+        }
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 대답 뒤 유효 시간이 지났거나 화면이 바뀌었으면 재조회라도 대답을 버리고 새로 물음(C1 0.18.0). */
+    @ParameterizedTest
+    @ValueSource(strings = {"YES expired", "NO expired", "YES changed", "NO changed"})
+    void waitingAfterStaleAnswerAsksAgain(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, what.split(" ")[0]));
+        if (what.endsWith("expired")) {
+            Thread.sleep(2100);
+        }
+        JsonNode r = call(NEXT, waiting(sid, what.endsWith("changed") ? "12월 6일" : "12월 5일", "req_w"));
+        assertAsked(r, "예매");
+        assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+    }
+
+    private ObjectNode waiting(String sid, String date, String requestId) throws Exception {
+        ObjectNode w = screen(sid, "2", "예매", date);
+        w.put("requestId", requestId).put("stuck", "WAITING");
+        return w;
+    }
+
     // ---------- 그 밖의 안전 ----------
 
     /** 카드를 띄울 버튼이 아니면 지금처럼 직접 누르기. */
