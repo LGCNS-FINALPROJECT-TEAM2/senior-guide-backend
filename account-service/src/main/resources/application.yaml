@@ -4,6 +4,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  jackson:
+    parser:
+      # 같은 칸이 두 번 온 JSON은 400. 끄면 뒤 값만 조용히 남아 고르지 않은 동의가 저장될 수 있음
+      strict-duplicate-detection: true
   jpa:
     open-in-view: false
     hibernate:

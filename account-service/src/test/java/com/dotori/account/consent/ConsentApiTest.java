@@ -142,6 +142,17 @@ class ConsentApiTest {
         assertThat(rows()).isEqualTo(4);
     }
 
+    /** 외부 AI만 꺼도 사진 선택값은 남는다. 사진을 보낼지는 보내는 쪽이 두 동의를 모두 보고 정한다(C1 ConsentType). */
+    @Test
+    void turningOffAiKeepsImageChoice() throws Exception {
+        ok(put(URL).content(one("SCREEN_IMAGE", true, "v1")), "acc_a");
+        ok(put(URL).content(one("AI_OVERSEAS_TRANSFER", true, "v1")), "acc_a");
+        JsonNode s = ok(put(URL).content(one("AI_OVERSEAS_TRANSFER", false, "v1")), "acc_a");
+        assertThat(s.path("consents").get(0).path("agreed").booleanValue()).isFalse();
+        assertThat(s.path("consents").get(3).path("agreed").booleanValue()).isTrue();
+        assertThat(guideSees("acc_a")).containsExactly(false);
+    }
+
     @Test
     void otherAccountIsUntouched() throws Exception {
         ok(put(URL).content(one("AI_OVERSEAS_TRANSFER", true, "2026-12-01")), "acc_a");
@@ -192,7 +203,13 @@ class ConsentApiTest {
             "{'consents':[{'agreed':false,'termsVersion':'v1'}]}",
             // 같은 항목 두 번, 그리고 앞 항목은 맞고 뒤 항목이 틀림 → 앞 항목도 저장 안 함
             "{'consents':[{'type':'ROUTE_SHARE','agreed':false,'termsVersion':'v1'},{'type':'ROUTE_SHARE','agreed':true,'termsVersion':'v1'}]}",
-            "{'consents':[{'type':'ROUTE_SHARE','agreed':false,'termsVersion':'v1'},{'type':'MARKETING','agreed':true,'termsVersion':'v1'}]}"
+            "{'consents':[{'type':'ROUTE_SHARE','agreed':false,'termsVersion':'v1'},{'type':'MARKETING','agreed':true,'termsVersion':'v1'}]}",
+            // 같은 칸이 두 번: 그냥 읽으면 뒤 값만 남아 어느 쪽이 어르신의 선택인지 모른 채 저장된다(#52 리뷰)
+            "{'consents':[{'type':'ROUTE_SHARE','agreed':false,'agreed':true,'termsVersion':'v1'}]}",
+            "{'consents':[{'type':'ROUTE_SHARE','agreed':true,'agreed':true,'termsVersion':'v1'}]}",
+            "{'consents':[{'type':'SCREEN_IMAGE','type':'ROUTE_SHARE','agreed':true,'termsVersion':'v1'}]}",
+            "{'consents':[{'type':'ROUTE_SHARE','agreed':true,'termsVersion':'v1','termsVersion':'v2'}]}",
+            "{'consents':[{'type':'ROUTE_SHARE','agreed':false,'termsVersion':'v1'}],'consents':[{'type':'ROUTE_SHARE','agreed':true,'termsVersion':'v1'}]}"
     })
     void wrongShapes(String body) throws Exception {
         expectError(put(URL).content(body.replace('\'', '"')), "acc_a", 400, "BAD_REQUEST");
