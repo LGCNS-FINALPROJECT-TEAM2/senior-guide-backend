@@ -26,9 +26,20 @@ public final class SensitiveScreen {
     private static final Pattern SEARCH = Pattern.compile("검색|찾기");
     private static final Pattern CARD_FIELD = Pattern.compile("카드번호|결제비밀번호");
     private static final Pattern PAY_METHOD = Pattern.compile("결제수단");
+    /** 누를 수 있는 제목은 이것만 적힌 것만 제목으로 본다. 「결제수단 관리」 같은 메뉴는 아님. */
+    private static final Pattern PAY_METHOD_ONLY = Pattern.compile("(^|\\s)결제수단(을)?(선택|변경)?(하기|하세요|해주세요)?(\\s|$)");
     private static final Pattern PAY_CHOICE = Pattern.compile("카드|페이|계좌|휴대폰결제|간편결제");
     /** 「카드 등록」 · 「페이 충전」처럼 결제수단을 고르는 게 아니라 관리하는 버튼. 고를 거리로 세지 않는다. */
     private static final Pattern PAY_MANAGE = Pattern.compile("(등록|추가|관리|충전)(하기)?(\\s|$)");
+    /**
+     * 「카드 등록 안내」 · 「카드 등록하고 할인받기」처럼 관리를 알리는 글. 고를 거리로 세지 않는다.
+     * 같은 버튼 안의 「신용카드」까지 빼지는 않는다. 애매하면 멈추는 쪽이 안전하다(「등록된 카드」 · 「추가할인」은 그대로 셈).
+     */
+    private static final Pattern PAY_NOTICE = Pattern.compile(
+            "(등록|추가|관리|충전)(하러가기|하세요|해주세요|하고.*|하면.*)(\\s|$)|(안내|방법)(보기)?(\\s|$)");
+    /** 입력 칸 이름을 찾아 앞으로 거슬러 보는 글자 수(「카드 번호」 · 「필수」 · 「숫자 16자리」 · 칸). */
+    private static final int NAME_LOOK_BACK = 3;
+    private static final Pattern CARD_FIELD_ONLY = Pattern.compile("^\\s?(카드번호|결제비밀번호)\\s?$");
     /** 「28,600원 결제」. 코레일 실제 결제 화면(12/3)에는 「결제수단」 · 「카드 번호」가 없고 이 버튼과 결제 동의가 있다. */
     private static final Pattern PAY_AMOUNT = Pattern.compile("[\\d,]+원결제(하기)?");
     private static final Pattern PAY_AGREE = Pattern.compile("결제.*동의");
@@ -101,7 +112,8 @@ public final class SensitiveScreen {
                 continue;
             }
             Integer button = Boolean.TRUE.equals(e.clickable()) ? e.idx() : e.parentIdx();
-            if (PAY_CHOICE.matcher(label).find()) {
+            methodTitle |= PAY_METHOD_ONLY.matcher(label).find();
+            if (PAY_CHOICE.matcher(label).find() && !PAY_NOTICE.matcher(label).find()) {
                 choices.add(button);
             }
             if (PAY_MANAGE.matcher(label).find()) {
@@ -118,22 +130,39 @@ public final class SensitiveScreen {
         return Boolean.TRUE.equals(e.clickable()) || e.parentIdx() != null;
     }
 
-    /** 입력 칸마다 이름(글자 · 설명 · 바로 앞 글자). 검색 칸은 뺀다. */
+    /** 입력 칸마다 이름(글자 · 설명 · 앞 글자 몇 개). 검색 칸은 뺀다. */
     private static List<String> fieldNames(List<Element> elements, List<String> labels) {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < elements.size(); i++) {
             Element e = elements.get(i);
-            if (!Boolean.TRUE.equals(e.editable()) && !Boolean.TRUE.equals(e.password())) {
+            if (!isField(e)) {
                 continue;
             }
             String own = labels.get(i);
             if (SEARCH.matcher(own).find()) {
                 continue;
             }
-            String before = i > 0 && !isButton(elements.get(i - 1)) ? labels.get(i - 1) : "";
-            names.add(own + " " + before);
+            names.add(own + " " + before(elements, labels, i));
         }
         return names;
+    }
+
+    /** 칸 앞의 글자들. 다른 칸이나 버튼을 만나면 멈춰 남의 이름을 가져오지 않는다. 누를 수 있어도 「카드 번호」만 적힌 것은 이름이다. */
+    private static String before(List<Element> elements, List<String> labels, int field) {
+        StringBuilder names = new StringBuilder();
+        for (int i = field - 1; i >= 0 && i >= field - NAME_LOOK_BACK; i--) {
+            Element e = elements.get(i);
+            if (isField(e) || isButton(e) && !CARD_FIELD_ONLY.matcher(labels.get(i)).find()) {
+                break;
+            }
+            names.append(labels.get(i)).append(' ');
+        }
+        return names.toString();
+    }
+
+    /** 글을 넣는 칸. 앱이 값을 가리면 filled(채워졌는지)만 온다. */
+    private static boolean isField(Element e) {
+        return Boolean.TRUE.equals(e.editable()) || Boolean.TRUE.equals(e.password()) || e.filled() != null;
     }
 
     private static List<String> labels(List<Element> elements) {
