@@ -69,6 +69,7 @@ public class IntentFlow {
     private final boolean stopOnTaskChange;
     private final boolean newAsksAppTaskOnly;
     private final boolean checkChanges;
+    private final boolean appOpenRules;
     private final RequestLedger ledger;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
@@ -78,6 +79,7 @@ public class IntentFlow {
                @Value("${dotori.guide.stop-on-task-change:true}") boolean stopOnTaskChange,
                @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly,
                @Value("${dotori.guide.check-changes:true}") boolean checkChanges,
+               @Value("${dotori.guide.app-open-rules:true}") boolean appOpenRules,
                RequestLedger ledger) {
         this.store = store;
         this.jobs = jobs;
@@ -92,6 +94,7 @@ public class IntentFlow {
         this.stopOnTaskChange = stopOnTaskChange;
         this.newAsksAppTaskOnly = newAsksAppTaskOnly;
         this.checkChanges = checkChanges;
+        this.appOpenRules = appOpenRules;
         this.ledger = ledger;
     }
 
@@ -212,9 +215,17 @@ public class IntentFlow {
                     null, null, Goals.toC1(s.getGoal()), say, null);
         }
         if ("YES".equals(value)) {
+            String pkg = Goals.packageOf(s.getGoal());
+            if (s.getGoal().get("task") == null) {
+                // 앱 열기만(C2 0.7.0 task null): 안내할 일이 없으니 앱만 열고 목표를 비움. 세션은 두어 이어서 할 일을 말할 수 있음
+                s.setPhase(Phase.IDLE);
+                s.setGoal(null);
+                store.save(s);
+                return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
+                        null, new AppRef(pkg, null), null, Goals.openSay(pkg), null);
+            }
             s.setPhase(Phase.GUIDING);
             store.save(s);
-            String pkg = Goals.packageOf(s.getGoal());
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
                     null, new AppRef(pkg, null), Goals.toC1(s.getGoal()), Goals.openSay(pkg), null);
         }
@@ -318,6 +329,10 @@ public class IntentFlow {
 
     private IntentResponse map(GuideSession s, IntentRequest req, JsonNode out, List<String> installed) {
         String status = out.path("status").asText();
+        // 그만하기면 goal은 null이어야 함(C2). 목표가 남은 답으로 하던 안내를 지우지 않음(우진님 #39 12/23)
+        if ("cancel".equals(out.path("kind").asText()) && !out.path("goal").isNull()) {
+            throw new InvalidAiOutput("cancel needs goal null");
+        }
         List<Notice> notices = notices(out.path("notices"));
         return switch (status) {
             case "ready" -> ready(s, req, out, notices);
@@ -325,6 +340,19 @@ public class IntentFlow {
             case "out_of_scope" -> outOfScope(s, req, out, notices);
             default -> throw new InvalidAiOutput("unknown status");
         };
+    }
+
+    /** AI가 준 목표. 필수 칸이 빠졌거나 자료형이 다르면 쓰지 않음: 그대로 저장하면 뒤에서 500이 남(우진님 #39 재검토 12/23). */
+    private Map<String, Object> aiGoal(JsonNode out) {
+        JsonNode goal = out.path("goal");
+        if (goal.isMissingNode() || goal.isNull()) {
+            return null;
+        }
+        String wrong = Goals.wrongShape(goal);
+        if (wrong != null) {
+            throw new InvalidAiOutput("wrong shape: " + wrong);
+        }
+        return Goals.fromNode(mapper, goal);
     }
 
     private IntentResponse ready(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
@@ -335,10 +363,25 @@ public class IntentFlow {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "DONE", nullIfEmpty(notices),
                     null, null, null, null, "알겠어요. 그만할게요", "USER_CANCELLED");
         }
-        Map<String, Object> goal = Goals.fromNode(mapper, out.path("goal"));
+        Map<String, Object> goal = aiGoal(out);
         String confirm = out.path("confirm").isTextual() ? out.path("confirm").asText() : null;
-        if (goal == null || Goals.packageOf(goal) == null || goal.get("task") == null || confirm == null) {
-            throw new InvalidAiOutput("ready needs goal.package, goal.task, confirm");
+        // 필수값을 먼저 봄: 아래 앱 이름 · 앱 열기 처리는 세션을 끝내거나 저장하므로 틀린 답이 거기까지 가면 안 됨.
+        // goal의 칸과 자료형은 aiGoal이 봄
+        if (goal == null || confirm == null) {
+            throw new InvalidAiOutput("ready needs goal, confirm");
+        }
+        // 할 일이 null이어도 되는 건 새 요청뿐. 목록 밖 앱 처리가 세션을 끝낼 수 있어 그보다 먼저 봄(우진님 #39 12/23)
+        if (goal.get("task") == null && !"new".equals(out.path("kind").asText())) {
+            throw new InvalidAiOutput("task null needs kind new");
+        }
+        if (appOpenRules && Goals.packageOf(goal) == null
+                && goal.get("app_name") instanceof String name && !name.isBlank()) {
+            return unsupportedAppName(s, req, name.strip(), notices);
+        }
+        // 할 일 없이 앱만 여는 새 요청(바꾸기 · 더하기는 위에서 막음)
+        boolean openOnly = appOpenRules && goal.get("task") == null;
+        if (Goals.packageOf(goal) == null || (goal.get("task") == null && !openOnly)) {
+            throw new InvalidAiOutput("ready needs goal.package, goal.task");
         }
         // 앱만 되물었는데(asked = package) AI 답에서 할 일이 바뀌면 확인으로 넘기지 않음(12/22 실기기 시험 09-A:
         // 주문 취소 → 재주문). 목표를 비우고 다시 말해 달라고 함. 앱 이름만 채우는 건 그대로 확인으로
@@ -384,7 +427,7 @@ public class IntentFlow {
         String kind = out.path("kind").asText();
         boolean edit = "modify".equals(kind) || "add".equals(kind);
         boolean sentToAi = s.getPhase() == Phase.CLARIFYING || s.getPhase() == Phase.GUIDING;
-        boolean sameJob = Objects.equals(before.get("package"), goal.get("package"))
+        boolean sameJob = Goals.sameApp(before, goal)
                 && Objects.equals(before.get("task"), goal.get("task"));
         if (!edit && !(sentToAi && sameJob)) {
             return;
@@ -439,11 +482,15 @@ public class IntentFlow {
             throw new InvalidAiOutput("new request missing has slots");
         }
         // 되묻는 중이면 이미 알아낸 앱 · 할 일 · 값을 AI가 비워 보내도 잃지 않음(우진님 #38 12/22)
-        Map<String, Object> aiGoal = Goals.fromNode(mapper, out.path("goal"));
+        Map<String, Object> aiGoal = aiGoal(out);
         Map<String, Object> goal = s.getPhase() == Phase.CLARIFYING
                 ? Goals.keepKnown(s.getGoal(), aiGoal, out.path("changes"),
                         stopOnTaskChange && "package".equals(s.getAsked()))
                 : aiGoal;
+        // AI 답은 aiGoal이 봤지만, 이어 붙인 목표도 저장하기 전에 다시 봄(우진님 #39 12/24)
+        if (Goals.twoApps(goal)) {
+            throw new InvalidAiOutput("merged goal has package and app_name");
+        }
         // 횟수를 세거나 저장하기 전에 본다: 도착역을 바꾸다 되묻는 사이 날짜까지 바뀌면 쓰지 않음(우진님 #38 12/23)
         requireChangesMatch(s, goal, out);
         requireAskedKept(s, goal, out, askedSlots);
@@ -518,6 +565,28 @@ public class IntentFlow {
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
     }
 
+    /**
+     * 지원 앱 목록 밖의 앱 이름(C2 0.7.0 goal.app_name). 폰에 이름을 넘기는 C1 칸이 아직 없어 지원 안 하는 앱으로 답한다.
+     * 안내 중이면 알리고 하던 안내를 이어 감.
+     */
+    private IntentResponse unsupportedAppName(GuideSession s, IntentRequest req, String name, List<Notice> notices) {
+        String message = "「" + name + "」 앱은 아직 도와드릴 수 없어요";
+        if (s.getPhase() == Phase.GUIDING && s.getGoal() != null) {
+            List<Notice> all = new ArrayList<>(notices);
+            all.add(new Notice("UNSUPPORTED_APP", message));
+            return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "GUIDE", all, null,
+                    null, null, Goals.toC1(s.getGoal()), message, null);
+        }
+        return stopOutOfScope(s, req, notices, message);
+    }
+
+    /** STOP + OUT_OF_SCOPE로 답하고 세션도 끝냄. 앱이 뒤이어 end를 보내면 alreadyEnded. */
+    private IntentResponse stopOutOfScope(GuideSession s, IntentRequest req, List<Notice> notices, String message) {
+        noConsent.end(s, "OUT_OF_SCOPE");
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
+                null, null, null, null, message, "OUT_OF_SCOPE");
+    }
+
     /** 범위 밖은 이번 말만 처리하지 않는 것. 하던 안내는 끝내지 않는다(C2 표). */
     private IntentResponse outOfScope(GuideSession s, IntentRequest req, JsonNode out, List<Notice> notices) {
         JsonNode oos = out.path("out_of_scope");
@@ -525,6 +594,11 @@ public class IntentFlow {
         if (s.getGoal() == null) {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "STOP", nullIfEmpty(notices),
                     null, null, null, null, message, "OUT_OF_SCOPE");
+        }
+        // 되묻는 중인데 그 일을 할 앱이 폰에 없음: 다시 물어도 고를 앱이 없어 끝냄(C2 0.7.0 no_installed_app · SFR-055)
+        if (appOpenRules && s.getPhase() == Phase.CLARIFYING
+                && "no_installed_app".equals(oos.path("reason").asText())) {
+            return stopOutOfScope(s, req, notices, message);
         }
         List<Notice> all = new ArrayList<>(notices);
         all.add(new Notice(upper(oos.path("reason").asText("unsupported_task")), message));
