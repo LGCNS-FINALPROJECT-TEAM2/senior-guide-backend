@@ -2,8 +2,10 @@ package com.dotori.guide.safety;
 
 import com.dotori.guide.api.GuideDtos.Element;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -24,7 +26,9 @@ public final class SensitiveScreen {
     private static final Pattern SEARCH = Pattern.compile("검색|찾기");
     private static final Pattern CARD_FIELD = Pattern.compile("카드번호|결제비밀번호");
     private static final Pattern PAY_METHOD = Pattern.compile("결제수단");
-    private static final Pattern PAY_CHOICE = Pattern.compile("카드|페이|계좌|휴대폰결제");
+    private static final Pattern PAY_CHOICE = Pattern.compile("카드|페이|계좌|휴대폰결제|간편결제");
+    /** 「카드 등록」 · 「페이 충전」처럼 결제수단을 고르는 게 아니라 관리하는 버튼. 고를 거리로 세지 않는다. */
+    private static final Pattern PAY_MANAGE = Pattern.compile("(등록|추가|관리|충전)(하기)?(\\s|$)");
     /** 「28,600원 결제」. 코레일 실제 결제 화면(12/3)에는 「결제수단」 · 「카드 번호」가 없고 이 버튼과 결제 동의가 있다. */
     private static final Pattern PAY_AMOUNT = Pattern.compile("[\\d,]+원결제(하기)?");
     private static final Pattern PAY_AGREE = Pattern.compile("결제.*동의");
@@ -85,18 +89,28 @@ public final class SensitiveScreen {
             return true;
         }
         boolean methodTitle = false;
-        int choices = 0;
         boolean amountButton = false;
+        // 버튼과 그 안의 글자가 따로 오므로 버튼 번호로 묶어 한 번만 센다
+        Set<Integer> choices = new HashSet<>();
+        Set<Integer> manages = new HashSet<>();
         for (int i = 0; i < elements.size(); i++) {
+            Element e = elements.get(i);
             String label = labels.get(i);
-            boolean button = isButton(elements.get(i));
-            methodTitle |= !button && PAY_METHOD.matcher(label).find();
-            if (button && PAY_CHOICE.matcher(label).find()) {
-                choices++;
+            if (!isButton(e)) {
+                methodTitle |= PAY_METHOD.matcher(label).find();
+                continue;
             }
-            amountButton |= button && PAY_AMOUNT.matcher(label).find();
+            Integer button = Boolean.TRUE.equals(e.clickable()) ? e.idx() : e.parentIdx();
+            if (PAY_CHOICE.matcher(label).find()) {
+                choices.add(button);
+            }
+            if (PAY_MANAGE.matcher(label).find()) {
+                manages.add(button);
+            }
+            amountButton |= PAY_AMOUNT.matcher(label).find();
         }
-        return methodTitle && choices >= 2 || amountButton && any(labels, PAY_AGREE);
+        choices.removeAll(manages);
+        return methodTitle && choices.size() >= 2 || amountButton && any(labels, PAY_AGREE);
     }
 
     /** 누를 수 있는 칸이거나 누를 수 있는 부모를 가리키는 글자. */

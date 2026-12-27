@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dotori.guide.api.GuideDtos.Element;
 import com.dotori.guide.safety.SensitiveScreen.Kind;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** C4 wait_screens 단서 조합. 화면 글자는 계약 예시와 12/3 코레일 결제 화면 기록에서 가져옴. */
@@ -28,6 +29,12 @@ class SensitiveScreenTest {
     @Test
     void choosingCardWithoutInputField() {
         assertKind(Kind.PAYMENT, text("결제 수단"), button("신용카드"), button("카카오페이"));
+        assertKind(Kind.PAYMENT, text("결제수단"), button("카드"), button("간편결제"));
+    }
+
+    @Test
+    void choicesWrittenAsTextInsideTwoButtons() {
+        assertKind(Kind.PAYMENT, text("결제수단"), button(null), child("카드", 1), button(null), child("간편결제", 3));
     }
 
     @Test
@@ -68,6 +75,19 @@ class SensitiveScreenTest {
     }
 
     @Test
+    void oneButtonWithItsOwnTextCountsOnce() {
+        assertNone(text("결제수단"), button("간편결제"), child("간편결제", 1), button("다음"));
+        assertNone(text("결제수단"), button(null), child("신한카드", 1), child("카드 혜택 보기", 1));
+    }
+
+    @Test
+    void managingPayMethodsIsNotChoosing() {
+        assertNone(text("결제수단"), button("간편결제"), button("카드 등록"));
+        assertNone(text("결제수단"), button("간편결제"), button(null), child("새 카드", 2), child("추가하기", 2));
+        assertKind(Kind.PAYMENT, text("결제수단"), button("간편결제"), button("신용카드"), button("카드 등록"));
+    }
+
+    @Test
     void personalFieldWithoutAuthWords() {
         assertNone(text("배달 주소"), field("이름"), field("전화번호"));
     }
@@ -86,11 +106,21 @@ class SensitiveScreenTest {
     }
 
     private static void assertKind(Kind kind, Element... elements) {
-        assertThat(SensitiveScreen.detect(KORAIL, KORAIL, List.of(elements))).contains(kind);
+        assertThat(SensitiveScreen.detect(KORAIL, KORAIL, screen(elements))).contains(kind);
     }
 
     private static void assertNone(Element... elements) {
-        assertThat(SensitiveScreen.detect(KORAIL, KORAIL, List.of(elements))).isEmpty();
+        assertThat(SensitiveScreen.detect(KORAIL, KORAIL, screen(elements))).isEmpty();
+    }
+
+    /** 실제 요청처럼 칸마다 다른 번호를 붙인다. */
+    private static List<Element> screen(Element... elements) {
+        return IntStream.range(0, elements.length).mapToObj(i -> {
+            Element e = elements[i];
+            return new Element(i, e.rid(), e.cls(), e.text(), e.desc(), e.role(), e.clickable(), e.selected(),
+                    e.editable(), e.password(), e.filled(), e.bounds(), e.src(), e.enabled(), e.checked(),
+                    e.scrollable(), e.parentIdx());
+        }).toList();
     }
 
     private static Element text(String t) {
