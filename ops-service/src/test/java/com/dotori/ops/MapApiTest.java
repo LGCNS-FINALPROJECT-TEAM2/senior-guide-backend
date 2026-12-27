@@ -73,9 +73,17 @@ class MapApiTest {
         var r=mvc.perform(q).andReturn().getResponse();
         assertThat(r.getStatus()).isEqualTo(code);
         assertThat(r.getHeader("X-Trace-Id")).isNotBlank();
-        if(code>=400) assertThat(mapper.readTree(r.getContentAsByteArray()).path("traceId").asText())
-                .isEqualTo(r.getHeader("X-Trace-Id"));
+        if(code>=400) assertThat(mapper.readTree(r.getContentAsByteArray()).path("traceId"))
+                .isEqualTo(mapper.getNodeFactory().textNode(r.getHeader("X-Trace-Id")));
         return r;
+    }
+
+    private void assertErrorBody(MockHttpServletResponse response, String code) throws IOException {
+        var error = mapper.readTree(response.getContentAsByteArray()).path("error");
+        assertThat(error.path("code")).as("error.code").isEqualTo(mapper.getNodeFactory().textNode(code));
+        var message = error.path("message");
+        assertThat(message.isTextual()).as("error.message is a string").isTrue();
+        assertThat(message.asText()).as("error.message").isNotBlank();
     }
 
     @Test void listAndRead() throws Exception {
@@ -86,8 +94,23 @@ class MapApiTest {
         var first=request(URL,jwt,null,200);
         assertThat(first.getHeader("ETag")).isEqualTo("\"com.korail.talk-v4-any\"");
         assertThat(mapper.readTree(first.getContentAsByteArray())).isEqualTo(fixture);
-        request("/v1/maps/org.empty",jwt,null,404);
-        request("/v1/maps/org.absent",jwt,null,404);
+        assertErrorBody(request("/v1/maps/org.empty",jwt,null,404), "MAP_NOT_FOUND");
+        assertErrorBody(request("/v1/maps/org.absent",jwt,null,404), "MAP_NOT_FOUND");
+    }
+
+    @Test void versionedDownloadMatchesIndex() throws Exception {
+        var apps = mapper.readTree(request("/v1/maps", jwt, null, 200).getContentAsByteArray()).path("apps");
+        var download = request(URL + "?appVersion=7.1.5", jwt, null, 200);
+        var map = mapper.readTree(download.getContentAsByteArray());
+
+        assertThat(map.path("package")).isEqualTo(fixture.path("package"));
+        assertThat(map.path("map_version")).isEqualTo(fixture.path("map_version"));
+        assertThat(apps).filteredOn(app -> app.path("package").equals(map.path("package")))
+                .singleElement().satisfies(app -> {
+                    assertThat(app.path("map_version")).as("index map_version").isEqualTo(map.path("map_version"));
+                    assertThat(app.path("app_version_range")).isEqualTo(map.path("app_version_range"));
+                });
+        assertThat(download.getHeader("ETag")).isEqualTo("\"com.korail.talk-v4-7.1.5\"");
     }
 
     @Test void conditionalReadTwentyTimesAndUpgrade() throws Exception {
@@ -136,10 +159,12 @@ class MapApiTest {
     }
 
     @Test void authenticationBeforeCache() throws Exception {
-        request("/v1/maps",null,null,401);
-        request(URL,null,"*",401);
-        request(URL,TestTokens.sign("fake",TestTokens.generate(),Instant.now().plusSeconds(600)),null,401);
-        request(URL,TestTokens.sign("expired",TestTokens.KEYS,Instant.now().minusSeconds(600)),null,401);
+        var invalid = TestTokens.sign("fake", TestTokens.generate(), Instant.now().plusSeconds(600));
+        var expired = TestTokens.sign("expired", TestTokens.KEYS, Instant.now().minusSeconds(600));
+        assertErrorBody(request("/v1/maps",null,null,401), "AUTH_EXPIRED");
+        assertErrorBody(request(URL,null,"*",401), "AUTH_EXPIRED");
+        assertErrorBody(request(URL,invalid,null,401), "AUTH_EXPIRED");
+        assertErrorBody(request(URL,expired,null,401), "AUTH_EXPIRED");
     }
 
     @Test void requiredStepAndInvalidVersions() throws Exception {
