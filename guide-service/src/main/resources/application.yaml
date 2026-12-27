@@ -60,6 +60,8 @@ dotori:
     hold-money-buttons: ${GUIDE_HOLD_MONEY_BUTTONS:true}
     # 바꾸기 · 더하기면 AI changes의 칸과 목표에서 실제로 바뀐 칸이 같을 때만 확인으로(C2 S5 · 우진님 3.5.2.2)
     check-changes: ${GUIDE_CHECK_CHANGES:true}
+    # 앱 열기만(task null) = 「네」 뒤 OPEN_APP만 · 목록 밖 앱 이름(app_name) = STOP OUT_OF_SCOPE · 되묻는 중 no_installed_app = STOP(C2 0.7.0 · C1 0.18.0)
+    app-open-rules: ${GUIDE_APP_OPEN_RULES:true}
   consent:
     # account.consent_current 의 외부 AI 전송 동의 kind 이름
     ai-kind: AI_OVERSEAS_TRANSFER

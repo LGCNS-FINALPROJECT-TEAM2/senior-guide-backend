@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -705,6 +706,10 @@ class GuideApiTest {
         return mapper.readTree(sql("select goal::text from guide.guide_session where id = '" + sid + "'"));
     }
 
+    private String phaseInDb(String sid) throws Exception {
+        return sql("select phase from guide.guide_session where id = '" + sid + "'");
+    }
+
     private static String sql(String q) throws Exception {
         try (var c = PG.getPostgresDatabase().getConnection(); var st = c.createStatement(); var rs = st.executeQuery(q)) {
             rs.next();
@@ -832,6 +837,420 @@ class GuideApiTest {
         clarify.putObject("clarify").put("about", "package").put("question", "어느 앱으로 하실까요?");
         clarify.putNull("confirm");
         return clarify;
+    }
+
+    // ---------- 12/24 계약(C2 0.7.0 · C1 0.18.0): 앱 열기만 · 목록 밖 앱 이름 · 깔린 앱 없음 ----------
+
+    /** 「코레일톡 열어 줘」(task null): 확인 → 네 → OPEN_APP만. 안내할 일이 없어 next는 AI를 부르지 않고, 이어서 할 일을 말할 수 있음. */
+    @Test
+    void nextBeforeOpenAppConfirmDoesNotCallPick() throws Exception {
+        // 앱 열기만(task null) 확인 중에 next가 먼저 와도 후보를 AI에 보내지 않고, 뒤이은 「네」는 그대로 앱만 엶(우진님 #39 12/23)
+        stubAi("/ai/v1/intent", c2("v070-ok03-intent-open-app-only"), 0);
+        stubAi("/ai/v1/pick", tap(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+
+        JsonNode next = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(next.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(next.has("target")).isFalse();
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+
+        JsonNode yes = call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        assertThat(yes.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(yes.has("goal")).isFalse();
+    }
+
+    @Test
+    void readyWithoutTaskKeyIsRejected() throws Exception {
+        // C2 goal.task는 필수 칸: 빠진 것은 null과 다름. 앱 열기로 보지 않음(우진님 #39 12/23)
+        for (String example : new String[] {"v070-ok03-intent-open-app-only", "v070-ok01-intent-app-name-ready"}) {
+            ObjectNode out = (ObjectNode) c2(example);
+            ((ObjectNode) out.path("goal")).remove("task");
+            assertRejectedAndSessionKept(out);
+        }
+    }
+
+    @Test
+    void unlistedAppWithoutConfirmKeepsSession() throws Exception {
+        // ready인데 confirm이 없으면 틀린 응답: 목록 밖 앱이어도 세션을 끝내지 않음(우진님 #39 12/23)
+        ObjectNode out = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+        out.putNull("confirm");
+        assertRejectedAndSessionKept(out);
+    }
+
+    @Test
+    void goalWithMissingKeyOrWrongTypeIsRejected() throws Exception {
+        // C2 goal 필수 네 칸과 자료형을 목록 밖 앱 처리 · 세션 저장보다 먼저 봄(우진님 #39 재검토 12/23)
+        for (String key : new String[] {"package", "version", "slots"}) {
+            ObjectNode out = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+            ((ObjectNode) out.path("goal")).remove(key);
+            assertRejectedAndSessionKept(out);
+        }
+        for (String key : new String[] {"package", "version", "task", "slots"}) {
+            // 숫자면 전에는 package · task에서 HTTP 500. 되묻기 답도 같은 목표를 저장하므로 같이 봄
+            for (String example : new String[] {"ok01-intent-new", "ok07-intent-modify-clarify"}) {
+                ObjectNode out = (ObjectNode) c2(example);
+                ((ObjectNode) out.path("goal")).put(key, 7);
+                assertRejectedAndSessionKept(out);
+            }
+        }
+        ObjectNode name = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+        ((ObjectNode) name.path("goal")).put("app_name", 7);
+        assertRejectedAndSessionKept(name);
+    }
+
+    /**
+     * 모양은 맞지만 뜻이 틀린 답 3가지: 앱 주소와 앱 이름이 같이 옴 · 목록 밖 앱인데 바꾸기 + task null · 그만하기인데 목표가 남음.
+     * 저장하거나 끝내기 전에 막아 하던 목표와 단계가 그대로여야 함(우진님 #39 재검토 12/23 17:13)
+     */
+    @ParameterizedTest
+    @CsvSource({"BOTH_APPS,GUIDING", "BOTH_APPS,CLARIFYING", "MODIFY_NO_TASK,GUIDING", "MODIFY_NO_TASK,CLARIFYING",
+            "CANCEL_WITH_GOAL,GUIDING", "CANCEL_WITH_GOAL,CLARIFYING"})
+    void contradictoryAnswerKeepsGoalAndPhase(String wrong, String phase) throws Exception {
+        ObjectNode bad;
+        switch (wrong) {
+            case "BOTH_APPS" -> {
+                bad = (ObjectNode) c2("ok01-intent-new");
+                ((ObjectNode) bad.path("goal")).put("app_name", "우리메모");
+            }
+            case "MODIFY_NO_TASK" -> {
+                bad = (ObjectNode) c2("v070-ok01-intent-app-name-ready");
+                bad.put("kind", "modify");
+            }
+            default -> {
+                bad = (ObjectNode) c2("ok05-intent-cancel");
+                bad.set("goal", c2("ok01-intent-new").path("goal"));
+            }
+        }
+        String sid;
+        if ("GUIDING".equals(phase)) {
+            sid = startGuiding();
+        } else {
+            stubAi("/ai/v1/intent", appClarify("book_ticket"), 0);
+            sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        }
+        JsonNode goalBefore = goalInDb(sid);
+        assertThat(phaseInDb(sid)).isEqualTo(phase);
+
+        stubAi("/ai/v1/intent", bad, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "바꿔 줘", "40"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(goalInDb(sid)).isEqualTo(goalBefore);
+        assertThat(phaseInDb(sid)).isEqualTo(phase);
+        assertThat(sql("select count(*) from guide.guide_session where ended_at is null and id = '" + sid + "'"))
+                .isEqualTo("1");
+    }
+
+    /** 목표를 비운 바른 그만하기는 그대로 끝남. */
+    @Test
+    void cancelWithoutGoalStillStopsGuiding() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", c2("ok05-intent-cancel"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "그만할래", "50"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("DONE");
+        assertThat(r.path("reason").asText()).isEqualTo("USER_CANCELLED");
+    }
+
+    /** 틀린 AI 답이면 다시 말해 달라고 하고, 같은 세션에서 다음 말을 이어 갈 수 있어야 함. */
+    private void assertRejectedAndSessionKept(JsonNode out) throws Exception {
+        AI.resetAll();
+        stubAi("/ai/v1/intent", out, 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(r.path("sessionId").asText(), "기차표 예매해 줘", "77"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
+    @Test
+    void openAppOnlyOpensWithoutGuiding() throws Exception {
+        stubAi("/ai/v1/intent", c2("v070-ok03-intent-open-app-only"), 0);
+        JsonNode r1 = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        String sid = r1.path("sessionId").asText();
+        assertThat(r1.path("status").asText()).isEqualTo("ASK");
+        assertThat(r1.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(r1.has("goal")).isFalse();
+
+        JsonNode r2 = call("/v1/guide/intent", withSession(c1("ok03-intent-yes.request"), sid), ACCOUNT, 200);
+        assertThat(r2.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(r2.path("app").path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(r2.has("goal")).isFalse();
+
+        JsonNode r3 = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(r3.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode r4 = call("/v1/guide/intent", voice(sid, "내일 부산 가는 표 끊어 줘", "31"), ACCOUNT, 200);
+        assertThat(r4.path("goal").path("task").asText()).isEqualTo("book_ticket");
+    }
+
+    /** 안내 중 바꾸기에서 할 일이 사라진 답은 쓰지 않음(하던 안내를 잃지 않게). */
+    @Test
+    void modifyWithoutTaskIsRejected() throws Exception {
+        String sid = startGuiding();
+        ObjectNode bad = (ObjectNode) c2("v070-ok03-intent-open-app-only");
+        bad.put("kind", "modify");
+        stubAi("/ai/v1/intent", bad, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "바꿔 줘", "32"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        stubAi("/ai/v1/pick", tap(), 0);
+        JsonNode next = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(next.path("status").asText()).isEqualTo("GUIDE");
+    }
+
+    /** 목록 밖 앱 이름(app_name): 폰에 넘길 칸이 없어 STOP + OUT_OF_SCOPE, 세션 끝. */
+    @Test
+    void unknownAppNameStops() throws Exception {
+        stubAi("/ai/v1/intent", c2("v070-ok01-intent-app-name-ready"), 0);
+        JsonNode r = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("STOP");
+        assertThat(r.path("reason").asText()).isEqualTo("OUT_OF_SCOPE");
+        assertThat(r.path("say").asText()).contains("우리메모");
+        JsonNode end = call("/v1/guide/end", withSession(c1("ok09-end.request"), r.path("sessionId").asText()),
+                ACCOUNT, 200);
+        assertThat(end.path("alreadyEnded").asBoolean()).isTrue();
+    }
+
+    /**
+     * 앱을 되묻는 중에 next가 먼저 와도 지금 화면의 앱으로 대신하지 않음(우진님 #39 12/24).
+     * 목록 밖 앱 이름(app_name)을 알 때도, 그 칸이 null이거나 아예 없을 때도 같음.
+     * AI를 부르지 않고 강조도 없음. 목표와 단계는 그대로라 대답을 이어 받을 수 있음.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"우리기차", "null", "missing"})
+    void nextWhileAskingAppDoesNotPick(String appName) throws Exception {
+        ObjectNode clarify = appClarify("book_ticket");
+        ObjectNode asked = (ObjectNode) clarify.path("goal");
+        switch (appName) {
+            case "null" -> asked.putNull("app_name");
+            case "missing" -> asked.remove("app_name");
+            default -> asked.put("app_name", appName);
+        }
+        stubAi("/ai/v1/intent", clarify, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        JsonNode goalBefore = goalInDb(sid);
+        assertThat(goalBefore.path("task").asText()).isEqualTo("book_ticket");
+        assertThat(goalBefore.path("package").isTextual()).isFalse();
+        String phaseBefore = phaseInDb(sid);
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
+            assertThat(r.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+        assertThat(goalInDb(sid)).isEqualTo(goalBefore);
+        assertThat(phaseInDb(sid)).isEqualTo(phaseBefore);
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(sid, "코레일톡으로 해 줘", "38"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+    }
+
+    /**
+     * 처음엔 코레일톡만 알아 할 일을 되묻고, 다음 답에서 목록 밖 앱 이름과 할 일이 오면 앞의 앱을 이어 붙이지 않음
+     * (C2 S12: package와 app_name은 하나만, 우진님 #39 12/24). 앱을 정하기 전에는 AI를 부르지 않음.
+     */
+    @Test
+    void newAppNameWhileAskingDropsOldPackage() throws Exception {
+        String sid = askedTaskForKorail();
+        ObjectNode second = appClarify("book_ticket");
+        ((ObjectNode) second.path("goal")).put("app_name", "우리기차");
+        stubAi("/ai/v1/intent", second, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "우리기차로 기차표 예매해 줘", "81"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        JsonNode saved = goalInDb(sid);
+        assertThat(saved.path("package").isTextual()).isFalse();
+        assertThat(saved.path("app_name").asText()).isEqualTo("우리기차");
+        assertThat(saved.path("task").asText()).isEqualTo("book_ticket");
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode n = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(n.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(n.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode again = call("/v1/guide/intent", voice(sid, "코레일톡으로 해 줘", "82"), ACCOUNT, 200);
+        assertThat(again.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        assertThat(goalInDb(sid).path("app_name").isTextual()).isFalse();
+    }
+
+    /** 반대로 앱 이름만 알다가 지원 앱이 정해지면 옛 앱 이름을 이어 붙이지 않음. */
+    @Test
+    void newPackageWhileAskingDropsOldAppName() throws Exception {
+        ObjectNode first = appClarify(null);
+        ((ObjectNode) first.path("goal")).put("app_name", "우리기차").putObject("slots");
+        stubAi("/ai/v1/intent", first, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        stubAi("/ai/v1/intent", taskClarify(), 0);
+        call("/v1/guide/intent", voice(sid, "코레일톡", "83"), ACCOUNT, 200);
+        JsonNode saved = goalInDb(sid);
+        assertThat(saved.path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(saved.path("app_name").isTextual()).isFalse();
+    }
+
+    /** 목록 밖 앱의 할 일을 알던 중 코레일톡으로 정해지고 할 일은 다시 물으면, 옛 앱의 할 일로 짚지 않음(우진님 #39 12/24). */
+    @ParameterizedTest
+    @ValueSource(strings = {"book_ticket", "cancel_order"})
+    void newPackageWhileAskingDropsOldTask(String task) throws Exception {
+        ObjectNode first = appClarify(task);
+        ((ObjectNode) first.path("goal")).put("app_name", "우리기차").putObject("slots");
+        stubAi("/ai/v1/intent", first, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        stubAi("/ai/v1/intent", taskClarify(), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "코레일톡", "85"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(goalInDb(sid).path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(goalInDb(sid).path("task").isTextual()).isFalse();
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode n = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(n.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(n.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+    }
+
+    /** 목록 밖 앱에서 다른 목록 밖 앱으로 바꿔 말한 정상 답을 「값이 다르다」며 막지 않음(사라진 도착역은 changes에 remove로 적혀 옴, C2 S5). */
+    @Test
+    void otherAppNameWhileAskingIsAccepted() throws Exception {
+        ObjectNode first = appClarify("book_ticket");
+        ((ObjectNode) first.path("goal")).put("app_name", "우리기차").putObject("slots").put("arrival", "부산");
+        stubAi("/ai/v1/intent", first, 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        ObjectNode second = appClarify("book_ticket");
+        ((ObjectNode) second.path("goal")).put("app_name", "나라기차").putObject("slots");
+        second.putArray("changes").addObject().put("slot", "arrival").put("op", "remove")
+                .put("before", "부산").putNull("value");
+        stubAi("/ai/v1/intent", second, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "아니 나라기차", "86"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isNotEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid).path("app_name").asText()).isEqualTo("나라기차");
+        assertThat(goalInDb(sid).path("slots").size()).isZero();
+    }
+
+    /**
+     * 앱 · 할 일을 이미 알아도 어르신께 그것을 되묻는 중이면 답을 듣기 전에 짚지 않음(우진님 #39 12/24).
+     * 앱 = 할 일을 듣고 AI가 앱을 다시 물음(서버가 앞의 package를 이어 둠) · 할 일 = 앱을 듣고 AI가 할 일을 다시 물음.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"package", "task"})
+    void nextWhileAskingAgainDoesNotCallPick(String about) throws Exception {
+        boolean askApp = "package".equals(about);
+        String sid;
+        if (askApp) {
+            sid = askedTaskForKorail();
+            ObjectNode again = appClarify("book_ticket");
+            ((ObjectNode) again.path("goal")).putObject("slots");
+            stubAi("/ai/v1/intent", again, 0);
+        } else {
+            ObjectNode first = appClarify("book_ticket");
+            ((ObjectNode) first.path("goal")).putObject("slots");
+            stubAi("/ai/v1/intent", first, 0);
+            sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+            stubAi("/ai/v1/intent", taskClarify(), 0);
+        }
+        JsonNode r = call("/v1/guide/intent", voice(sid, askApp ? "기차표 예매해 줘" : "코레일톡", "87"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(goalInDb(sid).path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(goalInDb(sid).path("task").asText()).isEqualTo("book_ticket");
+
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode waiting = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        waiting.put("requestId", "req_waiting").put("stuck", "WAITING");
+        for (JsonNode req : java.util.List.of(withSession(c1("ok04-next-ai.request"), sid), waiting)) {
+            JsonNode n = call("/v1/guide/next", req, ACCOUNT, 200);
+            assertThat(n.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(n.path("source").asText()).isEqualTo("RULE");
+            assertThat(n.has("target")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+        // 알아낸 앱 · 할 일은 그대로 남아 다음 답에서 이어 감
+        assertThat(goalInDb(sid).path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(goalInDb(sid).path("task").asText()).isEqualTo("book_ticket");
+    }
+
+    /** 되묻는 답에 앱이 둘 다 오거나 앱 이름이 공백뿐이면 쓰지 않고, 앞에서 안 목표를 지킴(C2 S12). */
+    @ParameterizedTest
+    @ValueSource(strings = {"우리기차", " "})
+    void clarifyWithWrongAppNameIsRejected(String appName) throws Exception {
+        String sid = askedTaskForKorail();
+        JsonNode before = goalInDb(sid);
+        ObjectNode bad = taskClarify();
+        ((ObjectNode) bad.path("goal")).put("app_name", appName);
+        if (appName.isBlank()) {
+            ((ObjectNode) bad.path("goal")).putNull("package");
+        }
+        stubAi("/ai/v1/intent", bad, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "예매", "84"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+    }
+
+    /** 코레일톡은 정해졌고 할 일(task)을 되묻는 AI 답. */
+    private ObjectNode taskClarify() throws IOException {
+        ObjectNode clarify = appClarify(null);
+        ((ObjectNode) clarify.path("goal")).put("package", "com.korail.talk").putObject("slots");
+        clarify.putArray("missing").add("task");
+        clarify.putObject("clarify").put("about", "task").put("question", "코레일톡에서 무엇을 할까요?");
+        return clarify;
+    }
+
+    private String askedTaskForKorail() throws Exception {
+        stubAi("/ai/v1/intent", taskClarify(), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200).path("sessionId").asText();
+        assertThat(goalInDb(sid).path("package").asText()).isEqualTo("com.korail.talk");
+        return sid;
+    }
+
+    /** 안내 중에 목록 밖 앱을 말하면 알리고 하던 안내를 이어 감. */
+    @Test
+    void unknownAppNameWhileGuidingKeepsGuiding() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", c2("v070-ok01-intent-app-name-ready"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "우리메모 열어 줘", "33"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("notices").get(0).path("reason").asText()).isEqualTo("UNSUPPORTED_APP");
+        assertThat(r.path("goal").path("task").asText()).isEqualTo("book_ticket");
+    }
+
+    /** 앱을 되묻는 중인데 그 일을 할 앱이 폰에 없음: 같은 질문을 다시 하지 않고 세션 끝. */
+    @Test
+    void noInstalledAppWhileAskingStops() throws Exception {
+        stubAi("/ai/v1/intent", appClarify("order_food"), 0);
+        String sid = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        stubAi("/ai/v1/intent", c2("v070-ok02-intent-no-installed-app"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "배달 앱으로 해 줘", "34"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("STOP");
+        assertThat(r.path("reason").asText()).isEqualTo("OUT_OF_SCOPE");
+        assertThat(r.path("say").asText()).isEqualTo("지금 폰에 그 일을 할 앱이 없어 안내가 어려워요");
+        call("/v1/guide/intent", voice(sid, "코레일톡", "35"), ACCOUNT, 404);
+    }
+
+    /** 안내 중이면 no_installed_app도 알리기만 하고 이어 감. */
+    @Test
+    void noInstalledAppWhileGuidingKeepsGuiding() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", c2("v070-ok02-intent-no-installed-app"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "치킨 시켜 줘", "36"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("notices").get(0).path("reason").asText()).isEqualTo("NO_INSTALLED_APP");
     }
 
     // ---------- 우진님 #31 리뷰(12/21) ----------
