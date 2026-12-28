@@ -1,6 +1,7 @@
 package com.dotori.guide.safety;
 
 import com.dotori.guide.api.GuideDtos.Element;
+import com.dotori.guide.api.GuideDtos.NextRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -83,9 +84,17 @@ public final class ConfirmRules {
                 facts.add("숫자:" + label);
             }
         }
+        return sha256(String.join("\n", facts));
+    }
+
+    /** 화면 전체(앱 · 모든 칸)가 똑같은지 보는 해시. 화면 글자 자체는 남기지 않는다. */
+    public static String screenHash(NextRequest req) {
+        return sha256(req.app().packageName() + "\n" + req.screen().elements());
+    }
+
+    private static String sha256(String s) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest(String.join("\n", facts).getBytes(StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);

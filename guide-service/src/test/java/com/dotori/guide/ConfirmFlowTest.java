@@ -473,6 +473,149 @@ class ConfirmFlowTest {
                 .isEqualTo(confirmId(fresh));
     }
 
+    // ---------- 옛 화면의 늦은 요청은 새 질문 · 새 「네」를 못 바꿈(우진님 #55 12/28 2차) ----------
+
+    /** 새로 물은 뒤 옛 화면 재조회가 와도 새 확인 번호와 새 「네」의 답은 그대로. */
+    @ParameterizedTest
+    @ValueSource(strings = {"before yes", "after yes"})
+    void lateWaitingKeepsNewConfirm(String when) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        ObjectNode yes = askedThenYes(sid);
+        JsonNode fresh = call(NEXT, screen(sid, "3", "예매", "12월 5일"));
+        assertHeldBack(call(NEXT, yes));
+        ObjectNode freshYes = answer(screen(sid, "4", "예매", "12월 5일"), fresh, "YES");
+        if ("after yes".equals(when)) {
+            call(NEXT, freshYes);
+        }
+        AI.resetRequests();
+        // 옛 화면은 새로 판단하되(AI 한 번), 다른 번호로 또 물어도 같은 질문
+        JsonNode old = call(NEXT, waiting(sid, "12월 5일", "req_w1"));
+        assertAsked(old, "예매");
+        assertThat(confirmId(call(NEXT, waiting(sid, "12월 5일", "req_w1")))).isEqualTo(confirmId(old));
+        assertThat(confirmId(call(NEXT, waiting(sid, "12월 5일", "req_w2")))).isEqualTo(confirmId(old));
+        AI.verify(1, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+        assertThat(call(NEXT, freshYes).path("confirmedId").asText()).isEqualTo(confirmId(fresh));
+        assertThat(call(NEXT, waitingOn4(sid)).path("confirmedId").asText()).isEqualTo(confirmId(fresh));
+        AI.verify(1, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 「네」 직후의 재조회가 새 질문 뒤 같은 번호로 다시 와도 AI 없이 WAIT, 새 확인 번호는 그대로. */
+    @Test
+    void resentWaitingKeepsNewConfirm() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        askedThenYes(sid);
+        ObjectNode w = waiting(sid, "12월 5일", "req_w1");
+        assertThat(call(NEXT, w).path("status").asText()).isEqualTo("GUIDE");
+        JsonNode fresh = call(NEXT, screen(sid, "3", "예매", "12월 5일"));
+        AI.resetRequests();
+        assertHeldBack(call(NEXT, w));
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+        assertThat(call(NEXT, answer(screen(sid, "4", "예매", "12월 5일"), fresh, "YES")).path("confirmedId").asText())
+                .isEqualTo(confirmId(fresh));
+    }
+
+    /** 같은 재조회 요청이 두 번 오면 같은 답이고 AI는 한 번만. 버튼이 다시 켜진 새 재조회는 새로 물음. */
+    @Test
+    void resentWaitingCallsAiOnce() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        ObjectNode yes = askedThenYes(sid);
+        ObjectNode off = waiting(sid, "12월 5일", "req_w1");
+        button(off).put("enabled", false);
+        AI.resetRequests();
+        JsonNode r = call(NEXT, off);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        assertHeldBack(call(NEXT, yes));
+        assertThat(call(NEXT, off)).isEqualTo(r);
+        AI.verify(1, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+        assertAsked(call(NEXT, waiting(sid, "12월 5일", "req_w2")), "예매");
+    }
+
+    /** 확인과 상관없는 옛 화면 · 결제 화면의 요청이 늦게 다시 와도 새 질문과 새 「네」는 그대로. */
+    @ParameterizedTest
+    @ValueSource(strings = {"plain", "pay"})
+    void lateResendOfOtherScreenKeepsNewConfirm(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        ObjectNode first = "pay".equals(what)
+                ? withSession(read("/contracts/c1/ok16-next-pay-confirm.request.json"), sid)
+                : screen(sid, "2", "출발", "12월 5일");
+        JsonNode r = call(NEXT, first);
+        JsonNode fresh = call(NEXT, screen(sid, "3", "예매", "12월 5일"));
+        AI.resetRequests();
+        assertThat(call(NEXT, first).path("status").asText()).isEqualTo(r.path("status").asText());
+        assertThat(call(NEXT, answer(screen(sid, "4", "예매", "12월 5일"), fresh, "YES")).path("confirmedId").asText())
+                .isEqualTo(confirmId(fresh));
+        call(NEXT, first);
+        assertThat(call(NEXT, waitingOn4(sid)).path("confirmedId").asText()).isEqualTo(confirmId(fresh));
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 옛 화면의 AI 답이 새 질문보다 늦게 와도 새 확인 번호는 그대로. */
+    @Test
+    void slowOldScreenKeepsNewConfirm() throws Exception {
+        String sid = startGuiding();
+        stubSlowPick();
+        assertThat(call(NEXT, screen(sid, "2", "예매", "12월 5일")).path("status").asText()).isEqualTo("WAIT");
+        stubPick(tap(0.95));
+        JsonNode fresh = call(NEXT, screen(sid, "3", "예매", "12월 6일"));
+        assertAsked(fresh, "예매");
+        assertAsked(call(NEXT, waiting(sid, "12월 5일", "req_w1")), "예매");
+        assertThat(call(NEXT, answer(screen(sid, "4", "예매", "12월 6일"), fresh, "YES")).path("confirmedId").asText())
+                .isEqualTo(confirmId(fresh));
+    }
+
+    /** WAIT을 받았던 요청이 질문이 나간 뒤 다시 와도 같은 질문. AI도 다시 안 부름. */
+    @Test
+    void resendOfWaitedRequestGetsSameQuestion() throws Exception {
+        String sid = startGuiding();
+        stubSlowPick();
+        ObjectNode first = screen(sid, "2", "예매", "12월 5일");
+        assertThat(call(NEXT, first).path("status").asText()).isEqualTo("WAIT");
+        JsonNode asked = call(NEXT, waiting(sid, "12월 5일", "req_w1"));
+        assertAsked(asked, "예매");
+        assertThat(confirmId(call(NEXT, first))).isEqualTo(confirmId(asked));
+        AI.verify(1, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+        assertThat(call(NEXT, answer(screen(sid, "3", "예매", "12월 5일"), asked, "YES")).path("status").asText())
+                .isEqualTo("GUIDE");
+    }
+
+    /** sessionId는 새 세션을 연 답에만. 그 세션 번호로 다시 물은 답에는 없음(C1 NextResponse.sessionId). */
+    @Test
+    void replayDoesNotRepeatSessionId() throws Exception {
+        stubPick(tap(0.95));
+        ObjectNode first = screen("sess_gone", "2", "예매", "12월 5일");
+        first.putObject("goal").put("task", "book_ticket").putObject("slots").put("arrival", "부산");
+        JsonNode asked = call(NEXT, first);
+        assertAsked(asked, "예매");
+        String sid = asked.path("sessionId").asText();
+        assertThat(sid).isNotBlank();
+        JsonNode again = call(NEXT, waiting(sid, "12월 5일", "req_w1"));
+        assertThat(confirmId(again)).isEqualTo(confirmId(asked));
+        assertThat(again.has("sessionId")).isFalse();
+    }
+
+    /** snap_1에서 묻고 snap_2에서 「네」로 짚음. 그 「네」 요청을 돌려줌. */
+    private ObjectNode askedThenYes(String sid) throws Exception {
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        ObjectNode yes = answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES");
+        assertThat(call(NEXT, yes).path("status").asText()).isEqualTo("GUIDE");
+        return yes;
+    }
+
+    private ObjectNode waitingOn4(String sid) throws Exception {
+        ObjectNode w = screen(sid, "4", "예매", "12월 5일");
+        w.put("requestId", "req_w4").put("stuck", "WAITING");
+        return w;
+    }
+
+    private void stubSlowPick() throws IOException {
+        AI.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(200).withFixedDelay(1500)
+                .withHeader("Content-Type", "application/json").withBody(mapper.writeValueAsBytes(tap(0.95)))));
+    }
+
     /** 옛 「네」를 버리고 주는 답: 강조 없이 기다렸다 다시 묻게 함. */
     private static void assertHeldBack(JsonNode r) {
         assertNotGuided(r);

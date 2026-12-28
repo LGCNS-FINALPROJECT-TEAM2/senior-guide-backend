@@ -216,9 +216,9 @@ public final class GuideDtos {
                     "CONFIRM_THEN_GUIDE", confirmId);
         }
 
-        /** 같은 답을 다른 요청 번호로(WAIT 재조회). */
-        public NextResponse forRequest(String id) {
-            return new NextResponse(id, snapshotId, sessionId, status, target, scroll, say, source, confidence,
+        /** 앞서 준 답을 이 요청 번호로 다시. sessionId는 새 세션을 연 답에만 나가므로 뺌(C1 NextResponse.sessionId). */
+        public NextResponse replayed(String id) {
+            return new NextResponse(id, snapshotId, null, status, target, scroll, say, source, confidence,
                     expectNext, reason, retryAfterMs, ask, app, blocked, timing, sensitiveKind, sub, confirm,
                     tapPolicy, confirmedId);
         }

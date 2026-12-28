@@ -122,10 +122,11 @@ public class NextFlow {
             noConsent.end(s);
             return stopNoConsent(req, null, t0);
         }
+        confirms.arrive(s, req);
         if (stopOnSensitiveScreen) {
             NextResponse held = sensitive(s, req, newSessionId, t0);
             if (held != null) {
-                confirms.forgetAnswer(s.getId());
+                confirms.forgetAnswer(s, req);
                 return held;
             }
         }
@@ -148,7 +149,7 @@ public class NextFlow {
         // 예매 · 주문하기 확인의 「네 / 아니요」와 그 재전송은 AI를 부르지 않고 답함(C1 「확인 뒤 짚기 흐름」)
         NextResponse decided = confirms.before(s, req, newSessionId, t0);
         if (decided != null) {
-            if ("GUIDE".equals(decided.status())) {
+            if ("GUIDE".equals(decided.status()) && decided.target() != null) {
                 history.onScreen(s.getId(), req.snapshotId(), s.getPhase() == Phase.GUIDING);
                 history.guided(s.getId(), req.snapshotId(), decided.target().text());
             }
@@ -176,17 +177,21 @@ public class NextFlow {
 
         InFlightJobs.Outcome out = jobs.await(key);
         if (out.pending()) {
+            confirms.waited(s, req);
             return new NextResponse(req.requestId(), req.snapshotId(), newSessionId, "WAIT", null, null, "잠시만요",
                     "AI", null, null, "AI_TIMEOUT", retryAfterMs, null, null, null, timing(t0, 0));
         }
         if (out.error() != null) {
             log.info("pick give up session={} code={}", C2CallLog.hashJobId(s.getId()), out.error().code());
-            return giveUp(req, newSessionId, t0);
+            NextResponse gaveUp = giveUp(req, newSessionId, t0);
+            confirms.remember(s, req, gaveUp);
+            return gaveUp;
         }
         NextResponse res = map(s, req, newSessionId, out.result(), req.screen().elements(), t0);
         if ("GUIDE".equals(res.status()) && res.target() != null) {
             history.guided(s.getId(), req.snapshotId(), res.target().text());
         }
+        confirms.remember(s, req, res);
         return res;
     }
 
