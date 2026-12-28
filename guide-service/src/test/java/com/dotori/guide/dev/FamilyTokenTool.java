@@ -66,13 +66,8 @@ public final class FamilyTokenTool {
 
     /** 가족 수를 줄여 다시 만들 때 앞서 만든 토큰이 남지 않게 한다. 이 도구가 만든 이름만 지운다. */
     private static void clear(Path out) throws IOException {
-        try (var old = Files.newDirectoryStream(out, "acc_family_*.txt")) {
-            for (Path file : old) {
-                // 이 도구가 만든 이름(acc_family_ + 두 자리 번호)만. 같은 폴더의 메모는 남김
-                if (file.getFileName().toString().matches("acc_family_\\d{2}\\.txt")) {
-                    Files.delete(file);
-                }
-            }
+        for (int i = 1; i <= MAX_COUNT; i++) {
+            Files.deleteIfExists(out.resolve(accountId(i) + ".txt"));
         }
     }
 }

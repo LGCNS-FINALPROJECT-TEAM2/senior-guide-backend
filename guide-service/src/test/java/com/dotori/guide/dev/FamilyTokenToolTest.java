@@ -62,12 +62,17 @@ class FamilyTokenToolTest {
     @Test
     void fewerFamiliesLeavesNoOldToken() throws Exception {
         FamilyTokenTool.write(dir, 3, UNTIL, NOW);
-        Files.writeString(dir.resolve("family").resolve("acc_family_notes.txt"), "memo");
+        String[] others = {"acc_family_notes.txt", "acc_family_00.txt", "acc_family_21.txt", "acc_family_99.txt"};
+        for (String other : others) {
+            Files.writeString(dir.resolve("family").resolve(other), "keep");
+        }
         FamilyTokenTool.write(dir, 1, UNTIL, NOW);
 
-        assertThat(dir.resolve("family").toFile().list())
-                .containsExactlyInAnyOrder("acc_family_01.txt", "acc_family_notes.txt", "expired-check.txt");
-        assertThat(dir.resolve("family").resolve("acc_family_notes.txt")).hasContent("memo");
+        assertThat(dir.resolve("family").toFile().list()).hasSize(others.length + 2)
+                .contains("acc_family_01.txt", "expired-check.txt");
+        for (String other : others) {
+            assertThat(dir.resolve("family").resolve(other)).hasContent("keep");
+        }
     }
 
     @Test
