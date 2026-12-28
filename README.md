@@ -51,6 +51,8 @@ curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/code -H "Content-Type: appli
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: application/json" -d '{"verifyId":"<위 응답의 verifyId>","code":"000000"}'
 ```
 
+버튼 판단 AI가 늦을 때의 답 순서와 시간은 [배민 지연 시험](dev/spring/README-delay.md)으로 확인합니다.
+
 ### 동의 API (WBS 5.2.2.4, 계약 C1 `/v1/account/consents`)
 
 계정 서비스가 `GET`으로 지금 동의 상태를 주고, `PUT`으로 바뀐 항목을 받습니다. 둘 다 출입증이 필요하고 계정 번호는 출입증의 `sub`만 씁니다. 켬 · 끔이나 문구 판이 바뀔 때마다 `account.consent_event`에 한 줄이 쌓이고, 같은 요청을 다시 보내면 늘지 않습니다. 안내 서비스는 AI를 부르기 전마다 뷰 `account.consent_current`를 읽으므로 저장된 값은 다음 안내 요청부터 쓰입니다. 한 번도 고르지 않은 항목은 뷰에 줄이 없습니다(경로 공유 `ROUTE_SHARE`는 줄이 없으면 켬).
