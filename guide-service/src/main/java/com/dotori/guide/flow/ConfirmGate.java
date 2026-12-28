@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,20 +36,23 @@ class ConfirmGate {
 
     private static final Logger log = LoggerFactory.getLogger(ConfirmGate.class);
     private static final Duration IDLE_TTL = Duration.ofMinutes(30);
-    /** 다시 보낸 요청에 같은 답을 주려고 기억하는 답 수(세션마다). */
-    private static final int KEEP = 8;
+    /** 다시 보낸 요청에 같은 답을 주려고 기억하는 답 · 요청 번호 수(세션마다). 늦게 온 옛 「네」도 알아보게 넉넉히. */
+    private static final int KEEP = 64;
     static final String SUB = "「네」 하시면 버튼을 짚어 드려요. 누르는 건 어르신이에요";
     static final String DECLINED_SAY = "알겠어요. 누르지 않을게요";
 
     private final boolean enabled;
     private final Duration ttl;
+    private final long retryAfterMs;
     private final Clock clock;
     private final Map<String, State> bySession = new ConcurrentHashMap<>();
 
     ConfirmGate(@Value("${dotori.guide.confirm-money-buttons:false}") boolean enabled,
-                @Value("${dotori.guide.confirm-ttl:2m}") Duration ttl, Clock clock) {
+                @Value("${dotori.guide.confirm-ttl:2m}") Duration ttl,
+                @Value("${dotori.ai.retry-after}") Duration retryAfter, Clock clock) {
         this.enabled = enabled;
         this.ttl = ttl;
+        this.retryAfterMs = retryAfter.toMillis();
         this.clock = clock;
     }
 
@@ -73,6 +77,8 @@ class ConfirmGate {
         /** 가장 최근에 준 답. 그 뒤 새 요청이 오거나 재조회에서 못 쓰게 되면 null이라 옛 「네」가 살아나지 않는다. */
         Answered latest;
         final LinkedHashMap<String, Answered> byRequest = new LinkedHashMap<>();
+        /** 「네 / 아니요」를 실었던 요청 번호. 짚지 못하고 끝난 대답도 다시 온 것인지 알아봄. */
+        final LinkedHashSet<String> answers = new LinkedHashSet<>();
         volatile Instant touched;
     }
 
@@ -87,6 +93,10 @@ class ConfirmGate {
             if (again != null) {
                 return again;
             }
+            NextResponse late = lateResend(st, req, sid, t0);
+            if (late != null) {
+                return late;
+            }
             // 재조회에서 한 번 못 쓰게 된 답은 버린다. 버튼 · 화면이 원래대로 돌아와도 옛 「네」가 살아나지 않음(우진님 #55 12/28)
             st.latest = null;
             if (req.waiting()) {
@@ -99,6 +109,10 @@ class ConfirmGate {
             Confirmation c = req.confirmation();
             if (c == null) {
                 return null;
+            }
+            st.answers.add(req.requestId());
+            if (st.answers.size() > KEEP) {
+                st.answers.remove(st.answers.iterator().next());
             }
             if (!c.yes()) {
                 // 번호가 만료됐어도 「아니요」는 그대로 받음(다시 묻지 않음)
@@ -228,7 +242,7 @@ class ConfirmGate {
         };
     }
 
-    /** 같은 requestId면 같은 답. WAIT 재조회면 가장 최근에 준 답일 때만 그 답(대답을 두 번 받지 않음). */
+    /** 같은 requestId면 같은 답(「네」로 짚은 답은 가장 최근 답일 때만). WAIT 재조회면 가장 최근에 준 답일 때만 그 답(대답을 두 번 받지 않음). */
     private NextResponse replay(State st, GuideSession s, NextRequest req) {
         Answered a = st.byRequest.get(req.requestId());
         if (a == null && req.waiting()) {
@@ -239,8 +253,32 @@ class ConfirmGate {
             }
         }
         boolean usable = a != null && a.snapshotId().equals(req.snapshotId()) && a.goal().equals(goalOf(s))
-                && clock.instant().isBefore(a.expiresAt()) && (a.guided() == null || stillThere(a, s, req));
+                && clock.instant().isBefore(a.expiresAt()) && (a.guided() == null || a == st.latest && stillThere(a, s, req));
         return usable ? a.response().forRequest(req.requestId()) : null;
+    }
+
+    /**
+     * 이미 답한 요청이 같은 번호로 늦게 다시 온 것인지(우진님 #55 12/28). 새로 물은 확인 번호와 최근 답은 건드리지 않고 AI도 안 부른다.
+     * 짚었던 「네」가 못 쓰게 됐거나 그 뒤 새로 물었으면 강조 없이 WAIT + CONFIRM_CHANGED: 앱이 WAITING으로 다시 물으면 새로 판단한다.
+     * 옛 질문 · 「아니요」는 짚지 않는 답이라 그대로 다시 준다. replay()가 null일 때만 부른다.
+     */
+    private NextResponse lateResend(State st, NextRequest req, String sid, long t0) {
+        Answered a = st.byRequest.get(req.requestId());
+        if (a != null && a.guided() == null) {
+            return a != st.latest && a.snapshotId().equals(req.snapshotId()) ? a.response() : null;
+        }
+        Confirmation c = req.confirmation();
+        // 그 대답을 받은 뒤에 새로 물었거나(asked) 새 대답에 답한 것(latest)이 있음. 대답을 받을 때 둘 다 비우므로 있으면 더 새것
+        boolean askedAnew = c != null && st.answers.contains(req.requestId())
+                && (st.asked != null || st.latest != null);
+        if (a == null && !askedAnew) {
+            return null;
+        }
+        if (a != null && a == st.latest) {
+            st.latest = null;
+        }
+        return new NextResponse(req.requestId(), req.snapshotId(), sid, "WAIT", null, null, "잠시만요", "RULE", null,
+                null, "CONFIRM_CHANGED", retryAfterMs, null, null, null, timing(t0, 0));
     }
 
     /** 「네」로 짚은 버튼이 켜진 채 같은 번호로 그대로 있는지. */
