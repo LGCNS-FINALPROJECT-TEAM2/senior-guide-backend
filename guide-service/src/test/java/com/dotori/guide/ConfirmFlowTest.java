@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -289,6 +290,63 @@ class ConfirmFlowTest {
         JsonNode r = call(NEXT, waiting(sid, what.endsWith("changed") ? "12월 6일" : "12월 5일", "req_w"));
         assertAsked(r, "예매");
         assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+    }
+
+    /** 「네」 뒤 재조회라도 짚을 버튼이 그대로가 아니면 옛 버튼을 다시 짚지 않음(우진님 #55 12/28). */
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "moved", "removed"})
+    void waitingAfterYesChecksButtonAgain(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES"));
+        ObjectNode w = waiting(sid, "12월 5일", "req_w");
+        switch (what) {
+            case "disabled" -> button(w).put("enabled", false);
+            case "moved" -> button(w).put("idx", 42);
+            default -> ((ArrayNode) w.path("screen").path("elements")).remove(3);
+        }
+        assertNotGuided(call(NEXT, w));
+    }
+
+    /** 유효 시간은 처음 물은 때부터. 「네」가 시간을 늘리지 않음. */
+    @Test
+    void yesDoesNotExtendExpiry() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        Thread.sleep(1100);
+        assertThat(call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES")).path("status").asText())
+                .isEqualTo("GUIDE");
+        Thread.sleep(1150);
+        JsonNode r = call(NEXT, waiting(sid, "12월 5일", "req_w"));
+        assertAsked(r, "예매");
+        assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+    }
+
+    /** 「네」 뒤 다른 요청(다음 확인의 거절 · 바뀐 화면 · 다른 버튼)이 있었으면 옛 화면 재조회로 「네」가 살아나지 않음. */
+    @ParameterizedTest
+    @ValueSource(strings = {"declined", "date", "other"})
+    void olderYesDoesNotComeBack(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES"));
+        JsonNode next = call(NEXT, screen(sid, "3", "other".equals(what) ? "출발" : "예매",
+                "date".equals(what) ? "12월 6일" : "12월 5일"));
+        if ("declined".equals(what)) {
+            assertThat(call(NEXT, answer(screen(sid, "4", "예매", "12월 5일"), next, "NO")).path("reason").asText())
+                    .isEqualTo("USER_DECLINED");
+        }
+        JsonNode r = call(NEXT, waiting(sid, "12월 5일", "req_w"));
+        assertNotGuided(r);
+        assertAsked(r, "예매");
+        assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+    }
+
+    private static void assertNotGuided(JsonNode r) {
+        assertThat(r.path("status").asText()).as(r.toString()).isNotEqualTo("GUIDE");
+        assertThat(r.has("confirmedId")).isFalse();
     }
 
     private ObjectNode waiting(String sid, String date, String requestId) throws Exception {

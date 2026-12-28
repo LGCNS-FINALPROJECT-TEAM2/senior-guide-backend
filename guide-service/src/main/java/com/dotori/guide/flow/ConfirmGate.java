@@ -57,9 +57,12 @@ class ConfirmGate {
                          String role, String amount, String fingerprint) {
     }
 
-    /** answer = 「네 / 아니요」에 준 답인지. app · fingerprint는 WAIT 재조회 때 화면이 그대로인지 봄. */
+    /**
+     * answer = 「네 / 아니요」에 준 답인지. app · fingerprint는 WAIT 재조회 때 화면이 그대로인지 봄.
+     * guided = 「네」로 짚은 버튼(짚은 답이 아니면 null). 다시 짚기 전에 그 버튼이 그대로인지 봄.
+     */
     private record Answered(String snapshotId, Map<String, Object> goal, Instant expiresAt, String app,
-                            String fingerprint, boolean answer, NextResponse response) {
+                            String fingerprint, boolean answer, Asked guided, NextResponse response) {
     }
 
     private static final class State {
@@ -67,6 +70,8 @@ class ConfirmGate {
         /** 「네」를 버리게 한 화면. 이 화면에서 다시 물으면 reason CONFIRM_CHANGED. */
         String changedSnapshot;
         String changedAmount;
+        /** 가장 최근에 준 답. 그 뒤 새 요청이 오면 null이라 옛 화면의 재조회로 옛 「네」가 살아나지 않는다. */
+        Answered latest;
         final LinkedHashMap<String, Answered> byRequest = new LinkedHashMap<>();
         volatile Instant touched;
     }
@@ -87,6 +92,7 @@ class ConfirmGate {
             }
             Asked asked = st.asked;
             st.asked = null;
+            st.latest = null;
             st.changedSnapshot = null;
             st.changedAmount = null;
             Confirmation c = req.confirmation();
@@ -95,7 +101,8 @@ class ConfirmGate {
             }
             if (!c.yes()) {
                 // 번호가 만료됐어도 「아니요」는 그대로 받음(다시 묻지 않음)
-                return remember(st, s, req, new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null,
+                return remember(st, s, req, clock.instant().plus(ttl), null,
+                        new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null,
                         null, DECLINED_SAY, "RULE", 1.0, null, "USER_DECLINED", null, null, null, null,
                         timing(t0, 0)));
             }
@@ -111,7 +118,9 @@ class ConfirmGate {
                 return null;
             }
             String text = shown(button);
-            return remember(st, s, req, new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
+            // 유효 시간은 처음 물은 때부터. 「네」가 시간을 늘리지 않음
+            return remember(st, s, req, asked.expiresAt(), asked,
+                    new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
                     new Target(NextFlow.targetOf(req.screen().elements(), button).idx(), text), null,
                     "'" + text + "'를 누르세요", "RULE", 1.0, null, null, null, null, null, null, timing(t0, 0))
                     .confirmed(asked.confirmId()));
@@ -119,7 +128,8 @@ class ConfirmGate {
     }
 
     /**
-     * 「네 / 아니요」에 답한 화면을 다시 묻는데(WAIT 재조회) 그 답을 더 쓸 수 없는지(유효 시간 지남 · 화면이나 목표가 바뀜).
+     * 「네 / 아니요」에 답한 화면을 다시 묻는데(WAIT 재조회) 그 답을 더 쓸 수 없는지(유효 시간 지남 · 화면이나 목표,
+     * 버튼이 바뀜 · 그 뒤에 다른 요청이 있었음).
      * 그러면 대답을 버리고 처음부터 물어야 하므로 재조회라도 새로 판단한다(C1 0.18.0). before()가 null일 때만 부른다.
      */
     boolean staleAnswer(GuideSession s, NextRequest req) {
@@ -159,7 +169,8 @@ class ConfirmGate {
             String lead = !changed ? "" : amount != null && st.changedAmount != null && !amount.equals(st.changedAmount)
                     ? "금액이 바뀌었어요. " : "화면이 바뀌어서 다시 여쭤볼게요. ";
             st.asked = asked;
-            return remember(st, s, req, new NextResponse(req.requestId(), req.snapshotId(), sid, "CONFIRM",
+            return remember(st, s, req, asked.expiresAt(), null,
+                    new NextResponse(req.requestId(), req.snapshotId(), sid, "CONFIRM",
                     new Target(target.idx(), shown(button)), null, null, "AI", confidence, null,
                     changed ? "CONFIRM_CHANGED" : null, null, null, null, null, timing(t0, aiMs))
                     .asking(new Confirm(asked.confirmId(), lead + question(kind, shown(button), amount), kind.name(),
@@ -207,19 +218,26 @@ class ConfirmGate {
         };
     }
 
-    /** 같은 requestId면 같은 답. WAIT 재조회면 그 화면에서 준 마지막 답(대답을 두 번 받지 않음). */
+    /** 같은 requestId면 같은 답. WAIT 재조회면 가장 최근에 준 답일 때만 그 답(대답을 두 번 받지 않음). */
     private NextResponse replay(State st, GuideSession s, NextRequest req) {
         Answered a = st.byRequest.get(req.requestId());
         if (a == null && req.waiting()) {
             a = lastOn(st, req.snapshotId());
-            if (a != null && !(a.app().equals(req.app().packageName())
+            if (a != null && !(a == st.latest && a.app().equals(req.app().packageName())
                     && a.fingerprint().equals(ConfirmRules.fingerprint(req.screen().elements())))) {
                 return null;
             }
         }
         boolean usable = a != null && a.snapshotId().equals(req.snapshotId()) && a.goal().equals(goalOf(s))
-                && clock.instant().isBefore(a.expiresAt());
+                && clock.instant().isBefore(a.expiresAt()) && (a.guided() == null || stillThere(a, s, req));
         return usable ? a.response().forRequest(req.requestId()) : null;
+    }
+
+    /** 「네」로 짚은 버튼이 켜진 채 같은 번호로 그대로 있는지. */
+    private static boolean stillThere(Answered a, GuideSession s, NextRequest req) {
+        Element button = sameButton(a.guided(), s, req);
+        return button != null && Objects.equals(a.response().target().idx(),
+                NextFlow.targetOf(req.screen().elements(), button).idx());
     }
 
     private static Answered lastOn(State st, String snapshotId) {
@@ -232,11 +250,12 @@ class ConfirmGate {
         return last;
     }
 
-    private NextResponse remember(State st, GuideSession s, NextRequest req, NextResponse res) {
-        st.byRequest.put(req.requestId(),
-                new Answered(req.snapshotId(), goalOf(s), clock.instant().plus(ttl), req.app().packageName(),
-                        ConfirmRules.fingerprint(req.screen().elements()), req.confirmation() != null
-                        && !"CONFIRM".equals(res.status()), res));
+    private NextResponse remember(State st, GuideSession s, NextRequest req, Instant expiresAt, Asked guided,
+                                  NextResponse res) {
+        st.latest = new Answered(req.snapshotId(), goalOf(s), expiresAt, req.app().packageName(),
+                ConfirmRules.fingerprint(req.screen().elements()), req.confirmation() != null
+                && !"CONFIRM".equals(res.status()), guided, res);
+        st.byRequest.put(req.requestId(), st.latest);
         if (st.byRequest.size() > KEEP) {
             st.byRequest.remove(st.byRequest.keySet().iterator().next());
         }
