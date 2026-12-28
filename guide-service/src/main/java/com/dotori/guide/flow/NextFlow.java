@@ -130,6 +130,10 @@ public class NextFlow {
         if (s.getGoal() == null || s.getGoal().get("task") == null || s.getPhase() == Phase.IDLE) {
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "무엇을 할지 먼저 말씀해 주세요", t0);
         }
+        // 「맞으세요?」에 답하기 전이면 무엇을 안내할지 아직 안 정해진 것이라 짚지 않음. 재조회도 같음(우진님 #58 12/28)
+        if (s.getPhase() == Phase.CONFIRMING) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "맞는지 먼저 대답해 주세요", t0);
+        }
         // 앱을 되묻는 중(package 없음)이면 앱 이름을 알든 모르든 지금 화면의 앱으로 대신하지 않음. 목표는 그대로(우진님 #39 12/24)
         // 앱이 둘로 저장된 목표도 어느 앱인지 모르는 것이라 같음
         if (Goals.packageOf(s.getGoal()) == null || Goals.twoApps(s.getGoal())) {

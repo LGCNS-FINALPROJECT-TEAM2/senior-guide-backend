@@ -426,6 +426,49 @@ class GuideApiTest {
         AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
     }
 
+    /** 「맞으세요?」에 아직 답하지 않았으면 화면이 와도, 재조회(WAITING)여도 짚지 않고 AI도 안 부름(우진님 #58 12/28). */
+    @Test
+    void nextBeforeAnswerDoesNotPick() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        String first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        assertHeldUntilAnswer(first);
+        call("/v1/guide/intent", voice(first, "아니요", "50"), ACCOUNT, 200);
+        stubAi("/ai/v1/intent", toBusan(), 0);
+        call("/v1/guide/intent", voice(first, "부산으로", "51"), ACCOUNT, 200);
+        assertHeldUntilAnswer(first);
+    }
+
+    /** 안내 중 새로 말한 일 · 바꾸기도 답하기 전에는 같음. 「아니요」 하면 하던 안내로 다시 짚음. */
+    @Test
+    void nextBeforeAnswerWhileGuidingDoesNotPick() throws Exception {
+        for (ObjectNode asked : new ObjectNode[] {newJob(), toBusan()}) {
+            String sid = startGuiding();
+            stubAi("/ai/v1/intent", asked, 0);
+            call("/v1/guide/intent", voice(sid, "표 확인해 줘", "56"), ACCOUNT, 200);
+            assertHeldUntilAnswer(sid);
+            call("/v1/guide/intent", voice(sid, "아니요", "57"), ACCOUNT, 200);
+            JsonNode again = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+            assertThat(again.path("status").asText()).isEqualTo("GUIDE");
+            AI.resetAll();
+        }
+    }
+
+    private void assertHeldUntilAnswer(String sid) throws Exception {
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode next = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        for (boolean waiting : new boolean[] {false, true}) {
+            if (waiting) {
+                next.put("stuck", "WAITING");
+            }
+            JsonNode r = call("/v1/guide/next", next, ACCOUNT, 200);
+            assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(r.path("target").isObject()).isFalse();
+        }
+        assertThat(phaseInDb(sid)).as("확인은 그대로 기다림").isEqualTo("CONFIRMING");
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
     /** 그때 범위 밖 말을 하면 안내를 시작하지 않고 다시 물음. 값은 그대로. */
     @Test
     void outOfScopeAfterNoAsksAgain() throws Exception {
