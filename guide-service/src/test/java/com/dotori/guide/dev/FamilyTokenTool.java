@@ -68,7 +68,10 @@ public final class FamilyTokenTool {
     private static void clear(Path out) throws IOException {
         try (var old = Files.newDirectoryStream(out, "acc_family_*.txt")) {
             for (Path file : old) {
-                Files.delete(file);
+                // 이 도구가 만든 이름(acc_family_ + 두 자리 번호)만. 같은 폴더의 메모는 남김
+                if (file.getFileName().toString().matches("acc_family_\\d{2}\\.txt")) {
+                    Files.delete(file);
+                }
             }
         }
     }
