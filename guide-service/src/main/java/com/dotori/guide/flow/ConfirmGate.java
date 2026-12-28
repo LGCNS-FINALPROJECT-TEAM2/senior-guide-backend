@@ -58,11 +58,11 @@ class ConfirmGate {
     }
 
     /**
-     * answer = 「네 / 아니요」에 준 답인지. app · fingerprint는 WAIT 재조회 때 화면이 그대로인지 봄.
+     * app · fingerprint는 WAIT 재조회 때 화면이 그대로인지 봄.
      * guided = 「네」로 짚은 버튼(짚은 답이 아니면 null). 다시 짚기 전에 그 버튼이 그대로인지 봄.
      */
     private record Answered(String snapshotId, Map<String, Object> goal, Instant expiresAt, String app,
-                            String fingerprint, boolean answer, Asked guided, NextResponse response) {
+                            String fingerprint, Asked guided, NextResponse response) {
     }
 
     private static final class State {
@@ -70,7 +70,7 @@ class ConfirmGate {
         /** 「네」를 버리게 한 화면. 이 화면에서 다시 물으면 reason CONFIRM_CHANGED. */
         String changedSnapshot;
         String changedAmount;
-        /** 가장 최근에 준 답. 그 뒤 새 요청이 오면 null이라 옛 화면의 재조회로 옛 「네」가 살아나지 않는다. */
+        /** 가장 최근에 준 답. 그 뒤 새 요청이 오거나 재조회에서 못 쓰게 되면 null이라 옛 「네」가 살아나지 않는다. */
         Answered latest;
         final LinkedHashMap<String, Answered> byRequest = new LinkedHashMap<>();
         volatile Instant touched;
@@ -87,12 +87,13 @@ class ConfirmGate {
             if (again != null) {
                 return again;
             }
+            // 재조회에서 한 번 못 쓰게 된 답은 버린다. 버튼 · 화면이 원래대로 돌아와도 옛 「네」가 살아나지 않음(우진님 #55 12/28)
+            st.latest = null;
             if (req.waiting()) {
                 return null;
             }
             Asked asked = st.asked;
             st.asked = null;
-            st.latest = null;
             st.changedSnapshot = null;
             st.changedAmount = null;
             Confirmation c = req.confirmation();
@@ -128,7 +129,7 @@ class ConfirmGate {
     }
 
     /**
-     * 「네 / 아니요」에 답한 화면을 다시 묻는데(WAIT 재조회) 그 답을 더 쓸 수 없는지(유효 시간 지남 · 화면이나 목표,
+     * 물었거나 「네 / 아니요」에 답한 화면을 다시 묻는데(WAIT 재조회) 그 답을 더 쓸 수 없는지(유효 시간 지남 · 화면이나 목표,
      * 버튼이 바뀜 · 그 뒤에 다른 요청이 있었음).
      * 그러면 대답을 버리고 처음부터 물어야 하므로 재조회라도 새로 판단한다(C1 0.18.0). before()가 null일 때만 부른다.
      */
@@ -138,8 +139,7 @@ class ConfirmGate {
         }
         State st = state(s.getId());
         synchronized (st) {
-            Answered last = lastOn(st, req.snapshotId());
-            return last != null && last.answer();
+            return lastOn(st, req.snapshotId()) != null;
         }
     }
 
@@ -175,6 +175,16 @@ class ConfirmGate {
                     changed ? "CONFIRM_CHANGED" : null, null, null, null, null, timing(t0, aiMs))
                     .asking(new Confirm(asked.confirmId(), lead + question(kind, shown(button), amount), kind.name(),
                             amount, ttl.toMillis()), SUB));
+        }
+    }
+
+    /** 결제 · 로그인 같은 민감 화면을 보았으면 그 전의 답을 재조회에 다시 쓰지 않는다. */
+    void forgetAnswer(String sessionId) {
+        State st = bySession.get(sessionId);
+        if (st != null) {
+            synchronized (st) {
+                st.latest = null;
+            }
         }
     }
 
@@ -253,8 +263,7 @@ class ConfirmGate {
     private NextResponse remember(State st, GuideSession s, NextRequest req, Instant expiresAt, Asked guided,
                                   NextResponse res) {
         st.latest = new Answered(req.snapshotId(), goalOf(s), expiresAt, req.app().packageName(),
-                ConfirmRules.fingerprint(req.screen().elements()), req.confirmation() != null
-                && !"CONFIRM".equals(res.status()), guided, res);
+                ConfirmRules.fingerprint(req.screen().elements()), guided, res);
         st.byRequest.put(req.requestId(), st.latest);
         if (st.byRequest.size() > KEEP) {
             st.byRequest.remove(st.byRequest.keySet().iterator().next());

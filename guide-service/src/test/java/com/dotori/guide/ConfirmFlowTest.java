@@ -344,6 +344,54 @@ class ConfirmFlowTest {
         assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
     }
 
+    /**
+     * 재조회에서 한 번 못 쓰게 된 「네」는 버튼 · 화면이 원래대로 돌아와도 살아나지 않고 새로 물음(우진님 #55 12/28).
+     * pay = 사이에 결제 화면을 봄, elsewhere = 사이에 다른 화면 번호로 재조회함.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "removed", "moved", "date", "pay", "elsewhere"})
+    void restoredButtonDoesNotReviveYes(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES"));
+        ObjectNode w = waiting(sid, "date".equals(what) ? "12월 6일" : "12월 5일", "req_w1");
+        switch (what) {
+            case "disabled" -> button(w).put("enabled", false);
+            case "moved" -> button(w).put("idx", 42);
+            case "removed" -> ((ArrayNode) w.path("screen").path("elements")).remove(3);
+            case "pay" -> w = withSession(read("/contracts/c1/ok16-next-pay-confirm.request.json"), sid);
+            case "elsewhere" -> w.put("snapshotId", "snap_9");
+            default -> { }
+        }
+        assertNotGuided(call(NEXT, w));
+        JsonNode r = call(NEXT, waiting(sid, "12월 5일", "req_w2"));
+        assertNotGuided(r);
+        assertAsked(r, "예매");
+        assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+        // 새로 물은 것에 「네」 하면 그때는 짚음
+        assertThat(call(NEXT, answer(screen(sid, "3", "예매", "12월 5일"), r, "YES")).path("confirmedId").asText())
+                .isEqualTo(confirmId(r));
+    }
+
+    /** 화면이 그대로인 재조회는 몇 번 와도, 같은 요청을 다시 보내도 같은 답(「네」를 다시 묻지 않음). */
+    @Test
+    void sameScreenWaitingAndResendKeepYes() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        ObjectNode yes = answer(screen(sid, "2", "예매", "12월 5일"), asked, "YES");
+        call(NEXT, yes);
+        AI.resetRequests();
+        for (ObjectNode again : new ObjectNode[] {waiting(sid, "12월 5일", "req_w1"), yes,
+                waiting(sid, "12월 5일", "req_w1"), waiting(sid, "12월 5일", "req_w2")}) {
+            JsonNode r = call(NEXT, again);
+            assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+            assertThat(r.path("confirmedId").asText()).isEqualTo(confirmId(asked));
+        }
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
     private static void assertNotGuided(JsonNode r) {
         assertThat(r.path("status").asText()).as(r.toString()).isNotEqualTo("GUIDE");
         assertThat(r.has("confirmedId")).isFalse();

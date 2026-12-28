@@ -125,6 +125,7 @@ public class NextFlow {
         if (stopOnSensitiveScreen) {
             NextResponse held = sensitive(s, req, newSessionId, t0);
             if (held != null) {
+                confirms.forgetAnswer(s.getId());
                 return held;
             }
         }
