@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -344,6 +345,45 @@ class SafetyRulesTest {
         assertThat(com.dotori.guide.flow.NextFlowRules.money("출발")).isFalse();
         assertThat(com.dotori.guide.flow.NextFlowRules.money("주문")).isTrue();
         assertThat(com.dotori.guide.flow.NextFlowRules.money("28,600원 예 매")).isTrue();
+    }
+
+    // ---------- 민감 화면은 AI 없이 기다림(C4 wait_screens, 12/23) ----------
+
+    @ParameterizedTest
+    @CsvSource({"ok15-next-login-password,LOGIN", "ok16-next-pay-confirm,PAYMENT", "ok20-next-biometric,AUTH"})
+    void sensitiveScreenStopsWithoutAi(String example, String kind) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.99));
+        JsonNode r = call("/v1/guide/next", withSession(read("/contracts/c1/" + example + ".request.json"), sid));
+        assertThat(r.path("status").asText()).isEqualTo("STOP");
+        assertThat(r.path("reason").asText()).isEqualTo("SENSITIVE_SCREEN");
+        assertThat(r.path("sensitiveKind").asText()).isEqualTo(kind);
+        assertThat(r.path("source").asText()).isEqualTo("RULE");
+        assertThat(r.path("timing").path("aiMs").asLong()).isZero();
+        assertThat(r.has("target")).isFalse();
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 어르신이 직접 마치고 일반 화면으로 돌아오면 같은 세션에서 이어 감. */
+    @Test
+    void guidingResumesAfterSensitiveScreen() throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        call("/v1/guide/next", withSession(read("/contracts/c1/ok15-next-login-password.request.json"), sid));
+        JsonNode r = call("/v1/guide/next", screen(sid));
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).isEqualTo(3);
+        assertThat(r.has("sensitiveKind")).isFalse();
+    }
+
+    @Test
+    void payAppSayingGoBackOpensGoalApp() throws Exception {
+        String sid = startGuiding();
+        JsonNode r = call("/v1/guide/next", withSession(read("/contracts/c1/ok21-next-return-app.request.json"), sid));
+        assertThat(r.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(r.path("app").path("package").asText()).isEqualTo("com.korail.talk");
+        assertThat(r.path("say").asText()).isEqualTo("코레일톡으로 돌아갈게요");
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
     }
 
     // ---------- 도움 ----------
