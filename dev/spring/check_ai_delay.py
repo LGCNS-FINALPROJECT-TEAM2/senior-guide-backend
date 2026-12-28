@@ -17,11 +17,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCREEN = ROOT / "contracts/examples/baemin/ok01-next-ask-sauce.request.json"
-PICK = 4                # 예시 화면의 소스 「랜치」 칸. 누를 수 있고 돈 버튼이 아님
+PICK = 4                # 가짜 AI가 고르는 번호. 예시 화면의 소스 「랜치」 칸. 누를 수 있고 돈 버튼이 아님
 WAIT_AT = 8.0           # 서버가 「잠시만요」를 주는 때
 GIVE_UP_AT = 15.0       # 서버가 AI를 포기하는 때
 SLACK = 1.0             # 이만큼까지 늦어도 통과
 EARLY = 0.2             # 시계 차이로 이만큼까지 빨라도 통과
+ASK_AGAIN = 3.0         # WAIT 뒤 다시 묻기까지의 시간
 PHONE_TIMEOUT = 10.0    # 폰이 한 요청을 기다리는 시간
 
 # AI가 늦는 시간 → 나와야 하는 답의 순서
@@ -43,8 +44,9 @@ def judge(delay, steps, ai_calls):
     for s in steps:
         if s["tookSec"] >= PHONE_TIMEOUT:
             bad.append(f"{s['order']}번째 요청이 폰 제한 {PHONE_TIMEOUT:g}초를 넘김")
-        if s["hasTarget"] != (s["status"] == "GUIDE"):
-            bad.append(f"{s['order']}번째 답의 테두리 대상이 맞지 않음")
+        want = PICK if s["status"] == "GUIDE" else None
+        if s["hasTarget"] != (want is not None) or s["targetIdx"] != want:
+            bad.append(f"{s['order']}번째 답의 테두리 번호가 {want}이어야 하는데 {s['targetIdx']}")
     if got[0] == "WAIT":
         if not between(steps[0]["answeredAtSec"], WAIT_AT):
             bad.append(f"「잠시만요」가 {steps[0]['answeredAtSec']}초에 옴")
@@ -56,8 +58,11 @@ def judge(delay, steps, ai_calls):
             bad.append(f"직접 고르기가 {last['answeredAtSec']}초에 옴")
         if last["reason"] != "AI_RETRY_EXHAUSTED":
             bad.append(f"직접 고르기 이유가 {last['reason']}")
-    elif last["answeredAtSec"] > max(delay, WAIT_AT + 3 if len(got) > 1 else 0) + SLACK:
-        bad.append(f"안내가 {last['answeredAtSec']}초에 와서 늦음")
+    else:
+        # AI 답이 온 때와 다시 물은 때 가운데 늦은 쪽. 그보다 빠르면 AI가 늦지 않은 것이라 시험이 아님
+        guide_at = max(delay, WAIT_AT + ASK_AGAIN if len(got) > 1 else 0)
+        if not between(last["answeredAtSec"], guide_at):
+            bad.append(f"안내가 {guide_at:g}초쯤이어야 하는데 {last['answeredAtSec']}초에 옴")
     return bad
 
 
@@ -84,10 +89,12 @@ def run_case(guide, slow_ai, token, delay):
         asked = time.monotonic()
         res = http(guide + "/v1/guide/next", req, token)
         answered = time.monotonic()
+        target = res.get("target")
         steps.append({"order": len(steps) + 1, "stuck": req["stuck"], "askedAtSec": round(asked - begin, 2),
                       "answeredAtSec": round(answered - begin, 2), "tookSec": round(answered - asked, 2),
                       "status": res["status"], "reason": res.get("reason"),
-                      "retryAfterMs": res.get("retryAfterMs"), "hasTarget": res.get("target") is not None})
+                      "retryAfterMs": res.get("retryAfterMs"), "hasTarget": target is not None,
+                      "targetIdx": (target or {}).get("idx")})
         req["sessionId"] = res.get("sessionId") or req["sessionId"]
         if res["status"] != "WAIT":
             break
@@ -100,6 +107,13 @@ def run_case(guide, slow_ai, token, delay):
     return {"aiDelaySec": delay, "aiCalls": calls, "steps": steps, "pass": not problems, "problems": problems}
 
 
+def rounds(text):
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("1 이상이어야 함")
+    return n
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -107,7 +121,7 @@ def main():
     p.add_argument("--token-file", required=True, type=Path, help="시험 계정 토큰 파일. 내용은 찍지 않음")
     p.add_argument("--guide", default="http://127.0.0.1:18080")
     p.add_argument("--slow-ai", default="http://127.0.0.1:18099")
-    p.add_argument("--rounds", type=int, default=1, help="되풀이 횟수. 한 번에 약 30초")
+    p.add_argument("--rounds", type=rounds, default=1, help="되풀이 횟수(1 이상). 한 번에 약 30초")
     p.add_argument("--version", default="unknown", help="시험한 안내 서버의 커밋")
     p.add_argument("--out", type=Path, default=ROOT / "build/ai-delay")
     a = p.parse_args()
