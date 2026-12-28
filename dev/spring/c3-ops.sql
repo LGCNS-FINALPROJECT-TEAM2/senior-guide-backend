@@ -48,10 +48,10 @@ SELECT c.package, c.category,
   c.reason
 FROM ops.app_category c LEFT JOIN ops.application a USING(package);
 REVOKE ALL ON ops.app_support FROM PUBLIC;
-GRANT SELECT ON ops.app_support TO dotori_guide;
 REVOKE ALL ON ops.application,ops.app_category,ops.map_release FROM PUBLIC;
 GRANT USAGE ON SCHEMA ops TO dotori_guide;
-GRANT SELECT ON ops.app_category,ops.map_release TO dotori_guide;
+-- A2 (12/22): the guide reads the decision, not the underlying category or application.
+GRANT SELECT ON ops.app_support,ops.map_release TO dotori_guide;
 -- Only the reviewed, offline operator can execute this entry point. No web DML.
 -- The caller must validate the JSON schema, semantics, privacy and route first.
 CREATE FUNCTION ops.publish_korail(doc jsonb, expected integer, restore integer)

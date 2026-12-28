@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.dotori.account.TestDb;
 import com.dotori.account.sms.SmsSender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,15 +57,7 @@ class PhoneAuthApiTest {
     static final String PHONE = "01000000000";       // ok07 번호
     static final String OTHER_PHONE = "01099998888";
 
-    static final EmbeddedPostgres PG = startPostgres();
-
-    static EmbeddedPostgres startPostgres() {
-        try {
-            return EmbeddedPostgres.builder().start();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
+    static final EmbeddedPostgres PG = TestDb.start();
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {

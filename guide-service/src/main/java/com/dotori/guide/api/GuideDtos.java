@@ -3,6 +3,7 @@ package com.dotori.guide.api;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -11,6 +12,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 계약 C1 0.11.0의 intent · next · end 요청 · 응답(이번에 쓰는 칸만).
@@ -108,11 +110,21 @@ public final class GuideDtos {
             Integer versionCode) {
     }
 
-    public record Screen(String activity, @NotEmpty @Size(max = 300) List<@Valid Element> elements) {
+    public record Screen(String activity, @NotEmpty @Size(max = 300) List<@NotNull @Valid Element> elements) {
+
+        /** 같은 번호가 둘이면 AI가 고른 칸이 어느 것인지 알 수 없어 400(C1 「이 화면 안 번호」). */
+        @AssertTrue
+        public boolean isIdxUnique() {
+            if (elements == null) {
+                return true;
+            }
+            List<Integer> all = elements.stream().filter(Objects::nonNull).map(Element::idx).toList();
+            return all.stream().distinct().count() == all.size();
+        }
     }
 
     public record Element(
-            @NotNull Integer idx,
+            @NotNull @PositiveOrZero Integer idx,
             String rid,
             String cls,
             @Size(max = 300) String text,
@@ -129,6 +141,14 @@ public final class GuideDtos {
             Boolean checked,
             Boolean scrollable,
             Integer parentIdx) {
+
+        /**
+         * AI · 응답 · 기록에 써도 되는 글자. 앱이 값을 가려야 하는 칸(filled가 오거나 비밀번호)인데
+         * 값이 함께 오면 없는 것으로 본다(C1 Element.filled: 이 칸을 보내면 text는 null).
+         */
+        public String safeText() {
+            return filled != null || Boolean.TRUE.equals(password) ? null : text;
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -148,7 +168,16 @@ public final class GuideDtos {
             Ask ask,
             NextApp app,
             Blocked blocked,
-            Timing timing) {
+            Timing timing,
+            String sensitiveKind) {
+
+        /** 민감 화면이 아닌 답. sensitiveKind는 STOP + SENSITIVE_SCREEN일 때만 나감(C1 0.14.0). */
+        public NextResponse(String requestId, String snapshotId, String sessionId, String status, Target target,
+                            Scroll scroll, String say, String source, Double confidence, String expectNext,
+                            String reason, Long retryAfterMs, Ask ask, NextApp app, Blocked blocked, Timing timing) {
+            this(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence, expectNext,
+                    reason, retryAfterMs, ask, app, blocked, timing, null);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
