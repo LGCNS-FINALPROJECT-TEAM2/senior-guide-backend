@@ -1,8 +1,9 @@
 package com.dotori.account.sms;
 
 /**
- * 문자 보내기 구멍. 지금은 모의(MockSmsSender)만 있고, 진짜 문자 업체는 C2 작업에서 이 구멍에 끼운다.
- * 실패하면 SmsSendException을 던진다 → 503 SERVER_BUSY, 그 요청의 인증번호 줄은 저장되지 않는다.
+ * 문자 보내기 구멍. 평소는 모의(MockSmsSender), dotori.sms.provider=solapi면 진짜로 보냄(SolapiSmsSender).
+ * 확실히 안 나갔으면 SmsSendException → 503, 그 요청은 없던 일이 된다.
+ * 나갔는지 모르면 SmsUnknownException → 503, 보낸 수에는 센다.
  */
 public interface SmsSender {
 
