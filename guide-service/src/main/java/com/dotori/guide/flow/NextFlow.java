@@ -39,7 +39,8 @@ import org.springframework.stereotype.Service;
 /**
  * POST /v1/guide/next: 지금 화면에서 누를 칸 하나(C2 /ai/v1/pick).
  * 12/22: C2 history(최근 짚은 칸 3개, {@link PickHistory}) · step(커넥톰 없으면 other)을 채움.
- * 12/18 범위: 커넥톰 · 확인 뒤 짚기 · 이미지 · 학습 캐시는 아직 없음(AI만).
+ * 12/24: 예매 · 주문하기는 확인 뒤 짚기({@link ConfirmGate}, 기본 끔).
+ * 12/18 범위: 커넥톰 · 이미지 · 학습 캐시는 아직 없음(AI만).
  * 12/23: 민감 화면({@link SensitiveScreen})이면 AI를 부르지 않고 STOP + SENSITIVE_SCREEN, 세션은 이어짐.
  */
 @Service
@@ -57,6 +58,7 @@ public class NextFlow {
     private final ConsentReader consent;
     private final PickHistory history;
     private final NoConsentStop noConsent;
+    private final ConfirmGate confirms;
     private final long retryAfterMs;
     private final double minConfidence;
     private final boolean holdMoneyButtons;
@@ -73,7 +75,7 @@ public class NextFlow {
     static final String MONEY_SAY = "돈이 나가는 버튼이라 직접 눌러 주세요. 다음 화면도 직접 해 주세요";
 
     NextFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, PickHistory history,
-             NoConsentStop noConsent,
+             NoConsentStop noConsent, ConfirmGate confirms,
              @Value("${dotori.ai.retry-after}") Duration retryAfter,
              @Value("${dotori.ai.min-confidence}") double minConfidence,
              @Value("${dotori.guide.hold-money-buttons:true}") boolean holdMoneyButtons,
@@ -84,6 +86,7 @@ public class NextFlow {
         this.consent = consent;
         this.history = history;
         this.noConsent = noConsent;
+        this.confirms = confirms;
         this.retryAfterMs = retryAfter.toMillis();
         this.minConfidence = minConfidence;
         this.holdMoneyButtons = holdMoneyButtons;
@@ -119,9 +122,11 @@ public class NextFlow {
             noConsent.end(s);
             return stopNoConsent(req, null, t0);
         }
+        confirms.arrive(s, req);
         if (stopOnSensitiveScreen) {
             NextResponse held = sensitive(s, req, newSessionId, t0);
             if (held != null) {
+                confirms.forgetAnswer(s, req);
                 return held;
             }
         }
@@ -144,12 +149,24 @@ public class NextFlow {
         // 목록 끝: 같은 화면 번호라 아래로 가면 앞의 scroll 답이 다시 나감. 기억한 답을 찾거나 AI를 부르기 전에 끝냄(C1 0.18.0 「긴 목록」).
         // 사람 이름을 찾던 목록이면 되묻는 것이 계약이지만 지금은 송금 안내가 없어 모두 직접 고르기
         if (req.noMove()) {
+            // 같은 화면에 기억해 둔 「네」가 뒤의 재조회에서 다시 나가지 않게 함
+            confirms.forgetAnswer(s, req);
             return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "목록 끝까지 봤어요. 화면에서 직접 골라 주세요", t0);
+        }
+
+        // 예매 · 주문하기 확인의 「네 / 아니요」와 그 재전송은 AI를 부르지 않고 답함(C1 「확인 뒤 짚기 흐름」)
+        NextResponse decided = confirms.before(s, req, newSessionId, t0);
+        if (decided != null) {
+            if ("GUIDE".equals(decided.status()) && decided.target() != null) {
+                history.onScreen(s.getId(), req.snapshotId(), s.getPhase() == Phase.GUIDING);
+                history.guided(s.getId(), req.snapshotId(), decided.target().text());
+            }
+            return decided;
         }
 
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());
-        if (req.waiting()) {
+        if (req.waiting() && !confirms.staleAnswer(s, req)) {
             if (!jobs.exists(key)) {
                 return giveUp(req, newSessionId, t0);
             }
@@ -168,17 +185,21 @@ public class NextFlow {
 
         InFlightJobs.Outcome out = jobs.await(key);
         if (out.pending()) {
+            confirms.waited(s, req);
             return new NextResponse(req.requestId(), req.snapshotId(), newSessionId, "WAIT", null, null, "잠시만요",
                     "AI", null, null, "AI_TIMEOUT", retryAfterMs, null, null, null, timing(t0, 0));
         }
         if (out.error() != null) {
             log.info("pick give up session={} code={}", C2CallLog.hashJobId(s.getId()), out.error().code());
-            return giveUp(req, newSessionId, t0);
+            NextResponse gaveUp = giveUp(req, newSessionId, t0);
+            confirms.remember(s, req, gaveUp);
+            return gaveUp;
         }
-        NextResponse res = map(req, newSessionId, out.result(), req.screen().elements(), t0);
+        NextResponse res = map(s, req, newSessionId, out.result(), req.screen().elements(), t0);
         if ("GUIDE".equals(res.status()) && res.target() != null) {
             history.guided(s.getId(), req.snapshotId(), res.target().text());
         }
+        confirms.remember(s, req, res);
         return res;
     }
 
@@ -296,7 +317,8 @@ public class NextFlow {
         return useParent ? find(elements, picked.parentIdx()) : picked;
     }
 
-    private NextResponse map(NextRequest req, String sid, JsonNode out, List<Element> elements, long t0) {
+    private NextResponse map(GuideSession s, NextRequest req, String sid, JsonNode out, List<Element> elements,
+                             long t0) {
         long aiMs = out.path("meta").path("latency_ms").asLong(0);
         String say = out.path("say").isTextual() ? out.path("say").asText() : null;
         double confidence = out.path("confidence").asDouble(0);
@@ -315,10 +337,15 @@ public class NextFlow {
                         || Boolean.FALSE.equals(target.enabled()) || confidence < minConfidence) {
                     return pickByUser(req, sid, "AI_UNSURE", t0, aiMs);
                 }
+                // 예매 · 주문하기는 먼저 묻고 「네」 뒤에만 짚음(GUIDE_CONFIRM_MONEY_BUTTONS, 화면 313)
+                NextResponse asking = confirms.ask(s, req, sid, picked, target, confidence, t0, aiMs);
+                if (asking != null) {
+                    return asking;
+                }
                 if (holdMoneyButtons && (isMoneyButton(picked) || isMoneyButton(target))) {
                     log.info("money button held session={}", C2CallLog.hashJobId(req.sessionId()));
                     return new NextResponse(req.requestId(), req.snapshotId(), sid, "PICK_BY_USER", null, null,
-                            MONEY_SAY, "RULE", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
+                            MONEY_SAY, "AI", null, null, "AI_UNSURE", null, null, null, null, timing(t0, aiMs));
                 }
                 int idx = target.idx();
                 String expect = out.path("expect_next").isTextual() ? out.path("expect_next").asText() : null;
