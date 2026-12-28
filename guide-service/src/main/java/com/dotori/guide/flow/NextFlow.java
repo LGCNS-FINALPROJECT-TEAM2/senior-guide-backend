@@ -127,6 +127,12 @@ public class NextFlow {
                     ? "어떤 앱인지 먼저 말씀해 주세요" : "무엇을 할지 먼저 말씀해 주세요", t0);
         }
 
+        // 목록 끝: 같은 화면 번호라 아래로 가면 앞의 scroll 답이 다시 나감. 기억한 답을 찾거나 AI를 부르기 전에 끝냄(C1 0.18.0 「긴 목록」).
+        // 사람 이름을 찾던 목록이면 되묻는 것이 계약이지만 지금은 송금 안내가 없어 모두 직접 고르기
+        if (req.noMove()) {
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "목록 끝까지 봤어요. 화면에서 직접 골라 주세요", t0);
+        }
+
         String key = "pick:" + s.getId() + ":" + req.snapshotId();
         List<Map<String, Object>> candidates = candidates(req.screen().elements());
         if (req.waiting()) {
