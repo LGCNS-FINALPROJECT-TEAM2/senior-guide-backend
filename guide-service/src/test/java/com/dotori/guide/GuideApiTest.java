@@ -1511,6 +1511,64 @@ class GuideApiTest {
         call("/v1/guide/intent", nullItem, ACCOUNT, 400);
     }
 
+    /** 같은 번호가 둘이면 어느 칸인지 알 수 없어 엉뚱한 곳을 짚을 수 있음(우진님 12/27 배민). */
+    @Test
+    void repeatedElementNumberIs400() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode same = nextScreen(sid);
+        elements(same).addObject().put("idx", 3).put("text", "도착").put("role", "BUTTON").put("clickable", true)
+                .put("src", "A11Y");
+        assertThat(call("/v1/guide/next", same, ACCOUNT, 400).path("error").path("code").asText())
+                .isEqualTo("BAD_REQUEST");
+        ObjectNode textOnly = nextScreen(sid);
+        elements(textOnly).addObject().put("idx", 0).put("text", "안내").put("role", "TEXT").put("clickable", false)
+                .put("src", "A11Y");
+        call("/v1/guide/next", textOnly, ACCOUNT, 400);
+        ObjectNode negative = nextScreen(sid);
+        ((ObjectNode) elements(negative).get(3)).put("idx", -1);
+        call("/v1/guide/next", negative, ACCOUNT, 400);
+        ObjectNode empty = nextScreen(sid);
+        elements(empty).addNull();
+        call("/v1/guide/next", empty, ACCOUNT, 400);
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).isEmpty();
+        // 세션은 그대로라 바로 고쳐 보내면 이어짐
+        assertThat(call("/v1/guide/next", nextScreen(sid), ACCOUNT, 200).path("status").asText()).isEqualTo("GUIDE");
+    }
+
+    /** 앱이 규칙을 어기고 입력 값을 함께 보내도 AI와 응답으로 나가지 않는다(C1 Element.filled). */
+    @Test
+    void typedValueNeverLeavesTheServer() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode req = nextScreen(sid);
+        ((ObjectNode) elements(req).get(3)).put("text", "비밀값하나").put("desc", "받는 주소").put("role", "INPUT")
+                .put("editable", true).put("filled", true);
+        elements(req).addObject().put("idx", 20).put("text", "비밀값둘").put("role", "INPUT").put("clickable", false)
+                .put("editable", true).put("filled", false).put("src", "A11Y");
+        elements(req).addObject().put("idx", 21).put("text", "비밀값셋").put("role", "TEXT").put("clickable", false)
+                .put("filled", true).put("parentIdx", 3).put("src", "A11Y");
+        JsonNode r = call("/v1/guide/next", req, ACCOUNT, 200);
+        String sent = AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick"))).get(0).getBodyAsString();
+        assertThat(sent).doesNotContain("비밀값").contains("받는 주소").contains("열차 조회");
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).isEqualTo(3);
+        assertThat(r.toString()).doesNotContain("비밀값");
+        // 다음 화면의 최근 짚은 칸(history)에도 남지 않음
+        AI.resetRequests();
+        call("/v1/guide/next", nextScreen(sid).put("snapshotId", "snap_after"), ACCOUNT, 200);
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick"))).get(0).getBodyAsString())
+                .doesNotContain("비밀값");
+    }
+
+    private ObjectNode nextScreen(String sid) throws IOException {
+        return (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+    }
+
+    private static com.fasterxml.jackson.databind.node.ArrayNode elements(ObjectNode req) {
+        return (com.fasterxml.jackson.databind.node.ArrayNode) req.path("screen").path("elements");
+    }
+
     @Test
     void installedAppsGoToAiWithNames() throws Exception {
         // C1 0.16.3 · C2 0.6.5: 등록 앱만 이름을 붙여 넘기고, 이름을 모르는 앱은 뺌
