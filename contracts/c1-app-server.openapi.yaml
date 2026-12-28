@@ -128,6 +128,7 @@ info:
     5. `NO` → `STOP` + `USER_DECLINED`(「알겠어요. 누르지 않을게요」). **세션은 이어짐** — 화면이 바뀌면 다시 `next`, 같은 화면에서 [다시 해 볼게요](`stuck: USER`)면 다시 `CONFIRM`
     6. `confirmId`가 없거나 · 이미 썼거나 · 만료(확인 유효 시간, 아래 표)면 → 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음)
     - `confirmId`는 한 번만 씀(GUIDE를 준 뒤 같은 값이 다시 오면 6번). 다시 보내기(같은 `requestId`)는 공통 규칙대로 같은 답
+    - (0.18.0 [안] · 우진님 12/28) **예외: 버린 「네」는 같은 `requestId`로 늦게 다시 와도 강조하지 않아요.** 「네」가 못 쓰게 됐거나(칸 · 화면 · 목표 · 금액이 바뀜 · 유효 시간 지남 · 그 뒤 다른 화면을 물음) 새 `CONFIRM`을 이미 줬으면 옛 `GUIDE` 대신 `WAIT` + `reason: CONFIRM_CHANGED` + `retryAfterMs`(예시 fail19). AI를 부르지 않고 새 `confirmId`도 그대로예요. 앱은 다른 `WAIT`과 똑같이 해요: 아직 그 화면이면 새 `requestId` + `stuck: WAITING`으로 다시 묻고(→ 새 `CONFIRM`), 이미 다른 화면이면 `snapshotId`가 다르니 버려요
     - (0.14.0 · PLT-04 우진님 지적) 2번의 대답 요청은 **새 화면 요청**이에요. 서버는 `snapshotId`가 앞 작업과 다르다고 409를 주지 않고, 이 값을 세션의 마지막 화면으로 바꿔요. 「네」가 맞는지는 `confirmId` + 3 · 4번 대조가 봐요
     - (0.15.0 · 석주님 #10 의견) **앱이 꺼졌다 켜지면 확인을 다시 받아요.** 앱은 `confirmId`를 저장하지 않으니 켜진 뒤 `next`에 `confirmation`이 없어요. 서버는 `confirmation` 없는 `next`가 오면(`stuck: WAITING`은 예외, 바로 아래) 기억하던 확인을 버리고, 여전히 확인할 칸이면 처음처럼 `CONFIRM`(새 `confirmId`, `reason` 없음, 예시 ok29). 꺼지기 전에 들은 「네」는 쓰지 않아요
     - (0.18.0 · 석주님 · 우진님 12/24) **대답 뒤 `WAIT`이 오면 확인은 버리지 않아요.** 앱은 같은 `snapshotId` + `stuck: WAITING`으로 `confirmation` 없이 다시 물어요. 서버는 이 요청만 위 규칙의 예외로 보고 처음 받은 대답의 결과를 줘요: 「네」면 `GUIDE`(또는 4번), 「아니요」면 `STOP` + `USER_DECLINED`(세션 유지). 대답을 두 번 받지 않아요
@@ -881,7 +882,7 @@ components:
         | `SENSITIVE_SCREEN` | STOP | (0.14.0 · 12/15 팀 결정 SFR-037) 결제 · 송금 · 본인인증 · 로그인 · 회원가입 화면(C4 `wait_screens`). `sensitiveKind`가 같이 옴. 세션 유지, 어르신이 직접 마치고 일반 화면이 나오면 다시 `next`(공통 규칙 「민감 화면」) |
         | `OUT_OF_SCOPE` | STOP | 목표가 없을 때 돕지 않는 요청 · 지원 안 하는 앱(안내 끝). 되묻는 중 · 안내 중엔 이 값 대신 `notices` |
         | `USER_CANCELLED` | DONE | 어르신이 말로 그만두기 |
-        | `CONFIRM_CHANGED` | CONFIRM | 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
+        | `CONFIRM_CHANGED` | CONFIRM · WAIT | (`WAIT`은 0.18.0 [안]: 버린 「네」 요청이 같은 `requestId`로 늦게 다시 온 때) 「네」를 받았지만 대상 칸 · 금액 · 받는 사람 · 화면이 확인 때와 달라 **다시 확인**(새 `confirmId`) |
         | `USER_DECLINED` | STOP | 확인에 「아니요」 — 짚지 않음. 세션 유지 |
         | `NO_AI_CONSENT` | STOP | (0.17.0 뜻 변경 · 팀장 12/21) AI 국외 전송(`AI_OVERSEAS_TRANSFER`, 가입 때 필수) 동의가 꺼져 있어 **안내하지 않음**. 외부 AI를 부르지 않음 · 서버가 세션을 끝냄(앱은 `end`를 안 불러도 됨). (0.17.1) 서버가 읽지 못한 것은 이 값이 아니라 503 `SERVER_BUSY`(공통 규칙 「외부 AI 동의가 없을 때」). 0.9.0 ~ 0.16.3의 「외부 AI 없이 판단 중(GUIDE · PICK_BY_USER · ASK)」은 없앰 |
         | `AI_LIMIT` | PICK_BY_USER | (0.9.0 · 이름 [안]) 계정별 AI 호출 한도를 넘어 AI를 부르지 않음(C4 `ai_limit`). 지도 안 화면은 세지 않고 막지 않음 |

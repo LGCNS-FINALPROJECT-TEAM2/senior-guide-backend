@@ -638,6 +638,13 @@
     "note": "(0.16.1) 점검 · 넘침 → 「잠깐만요」, Retry-After 뒤 다시. 503은 DOWN만"
   },
   {
+    "file": "fail19-next-yes-late-resend.response.json",
+    "operationId": "guideNext",
+    "kind": "response",
+    "note": "(0.18.0 [안]) 버린 「네」 요청이 같은 requestId로 늦게 다시 옴: 옛 GUIDE 대신 WAIT + CONFIRM_CHANGED, AI 안 부름",
+    "httpStatus": 200
+  },
+  {
     "file": "ok33-traces-screen-key.request.json",
     "operationId": "guideTraces",
     "kind": "request",

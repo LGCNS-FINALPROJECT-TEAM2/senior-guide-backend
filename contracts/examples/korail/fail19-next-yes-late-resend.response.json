@@ -1,0 +1,13 @@
+{
+  "requestId": "6f0d2c1e-0039",
+  "snapshotId": "snap_0020",
+  "status": "WAIT",
+  "say": "잠시만요",
+  "reason": "CONFIRM_CHANGED",
+  "retryAfterMs": 3000,
+  "source": "RULE",
+  "timing": {
+    "serverMs": 4,
+    "aiMs": 0
+  }
+}
