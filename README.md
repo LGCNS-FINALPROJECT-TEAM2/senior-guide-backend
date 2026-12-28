@@ -38,7 +38,7 @@ Compose는 PostgreSQL에 `guide`, `account`, `ops` 스키마와 각각의 DB 역
 ./gradlew :guide-service:devToken
 ```
 
-열쇠와 토큰은 저장소 밖 `~/.dotori-dev`에 만들어집니다. 찍혀 나온 `GUIDE_JWT_PUBLIC_KEY=` 줄을 `.env.spring`에 넣습니다. 비밀키와 토큰은 저장소와 공개 채널에 올리지 않습니다. 새 DB 볼륨에는 시험 계정(`DEV_ACCOUNT_ID`, 기본 `acc_dev_1`)의 외부 AI 동의가 들어갑니다(`dev/spring/seed-dev-consent.sh`, 계정 서비스의 동의 표가 생기면 지웁니다). 동의가 꺼져 있으면 AI를 부르지 않고 STOP(NO_AI_CONSENT)으로 멈추고, 동의를 읽지 못하면 503 SERVER_BUSY로 답합니다(C1 0.17.1).
+열쇠와 토큰은 저장소 밖 `~/.dotori-dev`에 만들어집니다. 찍혀 나온 `GUIDE_JWT_PUBLIC_KEY=` 줄을 `.env.spring`에 넣습니다. 비밀키와 토큰은 저장소와 공개 채널에 올리지 않습니다. 새 DB 볼륨에서는 세 서버가 뜬 뒤 시험 계정(`DEV_ACCOUNT_ID`, 기본 `acc_dev_1`)의 외부 AI 동의를 한 번 넣습니다(아래 「동의 API」). 동의가 꺼져 있으면 AI를 부르지 않고 STOP(NO_AI_CONSENT)으로 멈추고, 동의를 읽지 못하면 503 SERVER_BUSY로 답합니다(C1 0.17.1).
 
 AI 답을 8초 안에 못 받으면 `WAIT`(`AI_TIMEOUT`, 3초 뒤 다시)를 주고, 서버는 같은 작업을 15초까지 계속합니다. 앱이 `stuck: WAITING`으로 다시 물으면 새로 부르지 않고 그 작업의 결과를 줍니다. 15초를 넘기면 포기 응답(`AI_RETRY_EXHAUSTED`)입니다. 일시적 실패는 같은 작업 번호로 1번만 다시 합니다. 진행 중 작업은 파드 메모리에 있어 서버가 여러 대이면 다시 묻기가 다른 서버로 갈 수 있습니다(확인 필요). 세션 원본은 `guide.guide_session` 표(Flyway `V1`)입니다. 커넥톰, 민감 화면 기다림, 확인 뒤 짚기, 화면 이미지, 요청 한도는 아직 없습니다.
 
@@ -50,6 +50,18 @@ AI 답을 8초 안에 못 받으면 `WAIT`(`AI_TIMEOUT`, 3초 뒤 다시)를 주
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/code -H "Content-Type: application/json" -d '{"phoneNumber":"01000000000","appVersion":"0.1.0"}'
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: application/json" -d '{"verifyId":"<위 응답의 verifyId>","code":"000000"}'
 ```
+
+### 동의 API (WBS 5.2.2.4, 계약 C1 `/v1/account/consents`)
+
+계정 서비스가 `GET`으로 지금 동의 상태를 주고, `PUT`으로 바뀐 항목을 받습니다. 둘 다 출입증이 필요하고 계정 번호는 출입증의 `sub`만 씁니다. 켬 · 끔이나 문구 판이 바뀔 때마다 `account.consent_event`에 한 줄이 쌓이고, 같은 요청을 다시 보내면 늘지 않습니다. 안내 서비스는 AI를 부르기 전마다 뷰 `account.consent_current`를 읽으므로 저장된 값은 다음 안내 요청부터 쓰입니다. 한 번도 고르지 않은 항목은 뷰에 줄이 없습니다(경로 공유 `ROUTE_SHARE`는 줄이 없으면 켬).
+
+새 DB 볼륨에서는 세 서버가 뜬 뒤 시험 계정과 외부 AI 동의를 한 번 넣습니다. 다시 실행해도 이미 고른 동의는 바꾸지 않습니다.
+
+```sh
+docker compose --env-file .env.spring -f compose.spring.yaml exec -T postgres sh /opt/dotori/seed-dev-consent.sh
+```
+
+이 API가 생기기 전에 만든 개발 DB에는 시험용 동의 표가 먼저 있어, 계정 서비스가 `non-empty schema` 오류로 시작하지 않을 수 있습니다. 그때만 DB를 백업하고 `ACCOUNT_BASELINE_ONCE=true`로 한 번 켭니다. 시험용 동의는 새 표로 옮겨지고 옛 표는 지워집니다. 한 번 켜진 뒤에는 이 값을 뺍니다. 안내 서비스의 DB 역할 `dotori_guide`가 없으면 이행이 멈춥니다.
 
 중지할 때는 아래 명령을 사용합니다. 개발 데이터 볼륨은 유지됩니다.
 

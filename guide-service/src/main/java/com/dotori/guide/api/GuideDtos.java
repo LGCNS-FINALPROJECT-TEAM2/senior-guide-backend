@@ -148,7 +148,16 @@ public final class GuideDtos {
             Ask ask,
             NextApp app,
             Blocked blocked,
-            Timing timing) {
+            Timing timing,
+            String sensitiveKind) {
+
+        /** 민감 화면이 아닌 답. sensitiveKind는 STOP + SENSITIVE_SCREEN일 때만 나감(C1 0.14.0). */
+        public NextResponse(String requestId, String snapshotId, String sessionId, String status, Target target,
+                            Scroll scroll, String say, String source, Double confidence, String expectNext,
+                            String reason, Long retryAfterMs, Ask ask, NextApp app, Blocked blocked, Timing timing) {
+            this(requestId, snapshotId, sessionId, status, target, scroll, say, source, confidence, expectNext,
+                    reason, retryAfterMs, ask, app, blocked, timing, null);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)

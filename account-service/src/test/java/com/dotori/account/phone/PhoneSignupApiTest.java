@@ -3,6 +3,7 @@ package com.dotori.account.phone;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.dotori.account.TestDb;
 import com.dotori.account.TestKeys;
 import com.dotori.account.sms.SmsSender;
 import com.dotori.account.token.JwtTokenIssuer;
@@ -62,15 +63,7 @@ class PhoneSignupApiTest {
     static final String PHONE = "01000000000";   // 계약 예시 번호
     static final String OTHER_PHONE = "01099998888";
 
-    static final EmbeddedPostgres PG = startPostgres();
-
-    static EmbeddedPostgres startPostgres() {
-        try {
-            return EmbeddedPostgres.builder().start();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
+    static final EmbeddedPostgres PG = TestDb.start();
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
@@ -189,7 +182,7 @@ class PhoneSignupApiTest {
 
     @BeforeEach
     void clean() {
-        db.sql("TRUNCATE phone_code, phone_guard, phone_verify_token, refresh_token, login_method, account").update();
+        db.sql("TRUNCATE phone_code, phone_guard, phone_verify_token, refresh_token, login_method, consent_event, account").update();
         sms.sent.clear();
         clock.reset();
     }
