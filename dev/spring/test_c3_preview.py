@@ -105,15 +105,23 @@ def run(ssh, signer, password):
             delays=[get(url,304,tag) for _ in range(20)]
             # Nearest-rank p95, n=20. Includes the SSH tunnel and a new client connection.
             print("304 20/20 | client median %.1f ms | p95 %.1f ms" % (median(delays),sorted(delays)[18]))
-            bad_maps = sorted((ROOT/"contracts/examples/korail-map").glob("bad*.json"))
-            require(len(bad_maps) == 15, "expected fifteen rejection fixtures")
-            for path in bad_maps:
+            examples = ROOT / "contracts/examples/korail-map"
+            manifest = load_file(examples / "manifest.json")
+            names = [entry["file"] for entry in manifest if entry["expect"] == "fail"]
+            if not names or len(names) != len(set(names)):
+                raise RuntimeError("Empty or duplicate rejection fixtures in manifest.json")
+            actual = {path.name for path in examples.glob("bad*.json") if path.is_file()}
+            if set(names) != actual:
+                raise RuntimeError("Rejection fixtures differ from manifest.json")
+            for name in names:
+                doc = load_file(examples / name)
                 try:
-                    publish(conn,load_file(path),1)
+                    publish(conn,doc,1)
                 except Hold:
                     continue
                 raise RuntimeError("bad fixture accepted")
             require(get(url,200)[0]==data,"last good revision")
+            print(f"Rejected {len(names)} bad maps; last good revision preserved")
             changed=copy.deepcopy(fixture)
             changed["features"][0]["name"]="수정 시험"
             require(publish(conn,changed,1)==2,"upgrade")

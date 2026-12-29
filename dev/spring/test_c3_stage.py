@@ -108,8 +108,14 @@ def run(connect):
                          (ops,"SELECT * FROM guide.sentinel"),(ops,"SELECT * FROM account.sentinel")]:
             denied(conn,cmd)
         print("Roles: 3 guide reads, 1 owner read, 12 denials")
-        bad=[load_file(f) for f in sorted(examples.glob("bad*.json"))]
-        require(len(bad)==15)
+        manifest = load_file(examples / "manifest.json")
+        names = [entry["file"] for entry in manifest if entry["expect"] == "fail"]
+        if not names or len(names) != len(set(names)):
+            raise RuntimeError("Empty or duplicate rejection fixtures in manifest.json")
+        actual = {path.name for path in examples.glob("bad*.json") if path.is_file()}
+        if set(names) != actual:
+            raise RuntimeError("Rejection fixtures differ from manifest.json")
+        bad = [load_file(examples / name) for name in names]
         old=dict(good,schema_version="c3/0.4.0")
         fake=copy.deepcopy(good)
         fake["features"][0]["name"]="synthetic@example.invalid"
@@ -125,7 +131,7 @@ def run(connect):
                 require(head()==first)
             else:
                 raise RuntimeError("bad map accepted")
-        print("Rejected 15 bad maps, old schema, synthetic private marker and 3 unusable routes; active release preserved")
+        print(f"Rejected {len(bad)} bad maps, old schema, synthetic private marker and {len(extra)} unusable routes; active release preserved")
         changed=copy.deepcopy(good)
         changed["features"][0]["name"]="수정 예시"
         def race(_):
