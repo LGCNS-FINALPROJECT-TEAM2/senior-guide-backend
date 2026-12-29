@@ -12,7 +12,8 @@
   S2 kind add · modify는 phase guiding에서만, cancel은 clarifying · guiding에서만
   S3 out_of_scope: idle이면 goal null, clarifying · guiding이면 goal = 입력 goal 그대로
   S4 입력 goal이 null이면 changes는 []
-  S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음
+  S5 changes = 입력 · 출력 slots 차이(add · set · remove 값까지). package · task는 changes에 없음.
+     (0.7.0) 한 값 ↔ 목록은 항목 하나짜리 목록으로 봄. 안내 중 다른 앱 · 할 일을 새로 요청하면(kind new) changes는 []
      같은 slot 변경은 모두 봄 · 목록 slot은 항목마다 add · remove(전체 set 금지) · 한 값 slot은 변경 하나만 (규칙 14)
   S6 book_ticket 칸 타입: 값이 있을 때만(칸 없음 · null은 통과) date YYYY-MM-DD · time HH:MM · passengers 1 이상 정수 ·
      departure · arrival 글자. (0.6.0) 모든 칸 선택 — ready여도 필수 칸 없음(PLT-01 ③ · SFR-016 말하지 않은 값은 되묻지 않음)
@@ -24,6 +25,11 @@
   S10 (0.6.0) meta.llm_latency_ms가 있으면 latency_ms 이하 (모델 시간은 전체 시간 안에 있음)
   S11 (0.6.7 · 우진님 #30 12/22) 새 요청(kind new) + clarify면 clarify.about과 missing의 모든 값(0.6.8)은 package · task만.
      말하지 않은 slot(날짜 · 인원 · 출발역 등)은 되묻지 않고 화면에서 고름. 이미 정한 값을 바꾸는 modify(ok07)는 예외
+  S9 · S12 (0.7.0 · 목록 밖 앱 이름) goal.app_name이 글자면 package null 허용(출력은 ready이거나 입력 goal 그대로인 out_of_scope만, 입력은 어느 phase든) ·
+     ready(new · add · modify)는 goal.package와 goal.app_name 중 하나만 글자 · task null = 앱 열기만이라 new에서만(add · modify는 글자) ·
+     pick 입력 goal에는 app_name 없음 (둘 중 하나만 · add · modify task · S9 좁히기는 준우님 #41 12/23)
+  S13 (0.7.0) reselect_seat true는 guiding의 modify + ready에서만, 입력 할 일은 book_ticket, package · task 그대로(slot은 같이 바뀔 수 있고 그때는 S5대로 changes에 적음)
+  S14 (0.7.0) pick_targets는 모두 candidates[].idx 중 enabled가 false가 아닌 것
 """
 import datetime
 import json
@@ -63,10 +69,18 @@ def _package_null(goal):
     return isinstance(goal, dict) and "package" in goal and goal["package"] is None
 
 
+def _app_name(goal):
+    """(0.7.0) 목록 밖 앱 이름이 글자로 있는지"""
+    return isinstance(goal, dict) and isinstance(goal.get("app_name"), str) and bool(goal["app_name"].strip())
+
+
 def check_package_null(q, a):
-    """S9 (0.6.0): 앱을 모를 때만 goal.package null"""
+    """S9 (0.6.0): 앱을 모를 때만 goal.package null. (0.7.0) 목록 밖 앱 이름(app_name)이 있으면 허용"""
     probs = []
-    if _package_null(a.get("goal")):
+    if _package_null(a.get("goal")) and _app_name(a.get("goal")) and (
+            a.get("status") == "ready" or (a.get("status") == "out_of_scope" and a.get("goal") == q.get("goal"))):
+        pass  # 0.7.0: 목록 밖 앱 이름으로 ready, 또는 하던 goal을 그대로 돌려준 out_of_scope
+    elif _package_null(a.get("goal")):
         if a.get("status") == "out_of_scope":
             # 앱을 되묻던 중 범위 밖 말: 입력 goal을 그대로 돌려줄 때만 (우진님 리뷰 12/17)
             if q.get("phase") != "clarifying" or q.get("asked") != "package" or a.get("goal") != q.get("goal"):
@@ -74,10 +88,43 @@ def check_package_null(q, a):
         elif a.get("status") != "clarify" or "package" not in (a.get("missing") or []):
             probs.append(f"S9 출력 goal.package가 null인데 status {a.get('status')!r} · missing {a.get('missing')} "
                          "(clarify + missing에 package일 때만)")
-    if _package_null(q.get("goal")):
+    if _package_null(q.get("goal")) and not _app_name(q.get("goal")):
         if q.get("phase") != "clarifying" or q.get("asked") != "package":
             probs.append(f"S9 입력 goal.package가 null인데 phase {q.get('phase')!r} · asked {q.get('asked')!r} "
                          "(clarifying + asked package일 때만)")
+    return probs
+
+
+def check_ready_target(a):
+    """S12 (0.7.0): 앱은 package · app_name 중 하나만. ready(new · add · modify)는 앱이 있어야 하고, task null(앱 열기만)은 new에서만"""
+    probs = []
+    g = a.get("goal")
+    named = isinstance(g, dict) and isinstance(g.get("app_name"), str)
+    if named and not g["app_name"].strip():
+        probs.append("S12 goal.app_name이 공백뿐")
+    if named and isinstance(g.get("package"), str):
+        probs.append("S12 goal.package와 goal.app_name이 둘 다 있음 (지원 앱이면 package만)")
+    if a.get("status") != "ready" or a.get("kind") not in ("new", "add", "modify"):
+        return probs
+    if not isinstance(g, dict) or not (isinstance(g.get("package"), str) or _app_name(g)):
+        probs.append("S12 ready인데 앱이 없음: goal.package도 goal.app_name도 없음 (task는 new면 null이어도 됨 = 앱 열기만)")
+    if a.get("kind") in ("add", "modify") and not (isinstance(g, dict) and isinstance(g.get("task"), str)):
+        probs.append(f"S12 kind {a.get('kind')} + ready인데 goal.task가 글자가 아님 (앱 열기만은 new에서만)")
+    return probs
+
+
+def check_reselect_seat(q, a):
+    """S13 (0.7.0): 좌석 다시 고르기는 안내 중인 기차표 예매의 modify + ready에서만, 앱 · 할 일은 그대로"""
+    if a.get("reselect_seat") is not True:
+        return []
+    probs = []
+    before, after = q.get("goal") or {}, a.get("goal") or {}
+    if q.get("phase") != "guiding" or a.get("kind") != "modify" or a.get("status") != "ready":
+        probs.append("S13 reselect_seat는 guiding의 modify + ready에서만")
+    if before.get("task") != "book_ticket":
+        probs.append(f"S13 reselect_seat인데 하던 할 일이 book_ticket이 아님: {before.get('task')!r}")
+    if any(before.get(k) != after.get(k) for k in ("package", "task")):
+        probs.append("S13 reselect_seat인데 앱 · 할 일이 바뀜 (하던 목표 그대로)")
     return probs
 
 
@@ -105,7 +152,8 @@ def check_changes(before, after, changes):
     - 같은 slot의 변경은 모두 모아서 봐요(마지막 것만 보지 않음)
     - 목록 slot: 항목마다 add(value = 더한 항목) · remove(before = 뺀 항목).
       더한 항목들 = 출력 − 입력, 뺀 항목들 = 입력 − 출력 (같은 항목 여러 개도 셈). 목록 전체 set은 금지.
-      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음
+      입력에 없던 목록 slot은 빈 목록에서, 출력에서 사라진 목록 slot은 빈 목록으로 본 것과 같음.
+      (0.7.0) 한쪽만 목록이면 한 값은 항목 하나짜리 목록과 같음: 「짜장면」 → ["짜장면", "탕수육"]은 add 탕수육 하나
     - 한 값 slot: 변경은 하나만. 없던 칸 → add, 있던 칸 값 바뀜 → set(before 포함), 칸 없어짐 → remove
     """
     # C2 0.6.0에서 slot 생략과 null은 모두 말하지 않은 값이다.
@@ -124,10 +172,8 @@ def check_changes(before, after, changes):
         cs = by_slot.get(slot, [])
         b, a = before.get(slot), after.get(slot)
         if _is_list_slot(before, after, slot):
-            if (slot in before and not isinstance(b, list)) or (slot in after and not isinstance(a, list)):
-                probs.append(f"S5 {slot}이 목록 ↔ 한 값으로 바뀜 (목록 slot은 목록으로만)")
-                continue
-            b, a = b or [], a or []
+            # (0.7.0) 한쪽만 목록이면 한 값은 항목 하나짜리 목록으로 봄(메뉴 하나는 글자, 더하면 목록)
+            b, a = ([] if v is None else v if isinstance(v, list) else [v] for v in (b, a))
             want_add = Counter(_key(x) for x in a) - Counter(_key(x) for x in b)
             want_rm = Counter(_key(x) for x in b) - Counter(_key(x) for x in a)
             got_add, got_rm = Counter(), Counter()
@@ -197,6 +243,13 @@ def check_keep_asked(q, a):
     return probs
 
 
+def is_other_job(q, a):
+    """S5 예외(0.7.0 · 준우님): 안내 중 다른 앱이나 할 일을 새로 요청(kind new)하면 바꾸기가 아니라 새 목표라 changes는 []"""
+    before, after = q.get("goal"), a.get("goal")
+    return (q.get("phase") == "guiding" and a.get("kind") == "new" and isinstance(before, dict) and isinstance(after, dict)
+            and any(before.get(k) != after.get(k) for k in ("package", "task")))
+
+
 def check_intent(q, a):
     probs = []
     phase, kind, status = q.get("phase"), a.get("kind"), a.get("status")
@@ -221,7 +274,10 @@ def check_intent(q, a):
     if in_goal is None and changes:
         probs.append("S4 입력 goal이 null(처음 요청)인데 changes가 비어 있지 않음")
     # S5
-    if in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
+    if is_other_job(q, a):
+        if changes:
+            probs.append("S5 안내 중 다른 앱 · 할 일을 새로 요청했는데 changes가 비어 있지 않음 (새 목표라 [])")
+    elif in_goal is not None and isinstance(out_goal, dict) and kind != "cancel":
         probs += check_changes(in_goal.get("slots") or {}, out_goal.get("slots") or {}, changes)
     else:
         for c in changes:
@@ -242,6 +298,8 @@ def check_intent(q, a):
             probs.append(f"S11 새 요청의 missing에 {extra}가 있음 (새 요청은 package · task만, 나머지는 화면에서 고름)")
     # S9 · S10
     probs += check_package_null(q, a)
+    probs += check_ready_target(a)
+    probs += check_reselect_seat(q, a)
     probs += check_meta(a)
     return probs
 
@@ -252,10 +310,17 @@ def check_pick(q, a):
         idxs = {c.get("idx") for c in q.get("candidates") or []}
         if a.get("pick") not in idxs:
             probs.append(f"S7 pick {a.get('pick')}이 candidates {sorted(idxs)}에 없음")
+    if a.get("pick_targets"):
+        ok = {c.get("idx") for c in q.get("candidates") or [] if c.get("enabled") is not False}
+        wrong = [i for i in a["pick_targets"] if i not in ok]
+        if wrong:
+            probs.append(f"S14 pick_targets {wrong}이 고를 수 있는 candidates {sorted(ok)}에 없음")
     probs += check_goal_types(q.get("goal"), "입력 goal")
     goal = q.get("goal")
     if isinstance(goal, dict) and not isinstance(goal.get("package"), str):
         probs.append("S9 pick 입력 goal.package는 늘 글자 (null 안 됨)")
+    if isinstance(goal, dict) and goal.get("app_name") is not None:
+        probs.append("S12 pick 입력 goal에는 app_name이 없음 (0.7.0, 지원 앱만 /pick)")
     probs += check_meta(a)
     return probs
 

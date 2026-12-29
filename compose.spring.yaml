@@ -45,6 +45,13 @@ services:
       # 개발용 고정 인증번호: ACCOUNT_PROFILES=dev와 함께 켬. 프로필 없이 켜면 계정 서비스가 안 뜸
       SPRING_PROFILES_ACTIVE: ${ACCOUNT_PROFILES:-}
       ACCOUNT_DEV_FIXED_CODE: ${ACCOUNT_DEV_FIXED_CODE:-}
+      # 문자: mock(기본, 안 보냄) 또는 solapi(진짜로 보냄, 키 · 비밀 · 발신 번호가 모두 있어야 뜸)
+      ACCOUNT_SMS_PROVIDER: ${ACCOUNT_SMS_PROVIDER:-mock}
+      ACCOUNT_SOLAPI_API_KEY: ${ACCOUNT_SOLAPI_API_KEY:-}
+      ACCOUNT_SOLAPI_API_SECRET: ${ACCOUNT_SOLAPI_API_SECRET:-}
+      ACCOUNT_SOLAPI_FROM: ${ACCOUNT_SOLAPI_FROM:-}
+      # 문자 끝줄 앱 해시 11자(비밀 아님). 비면 끝줄 없이 보냄
+      ACCOUNT_SMS_APP_HASH: ${ACCOUNT_SMS_APP_HASH:-}
       # 시험용 동의 표가 먼저 있는 옛 개발 DB에서 처음 켤 때 한 번만 true(README 「동의 API」). 평소에는 끔
       SPRING_FLYWAY_BASELINE_ON_MIGRATE: ${ACCOUNT_BASELINE_ONCE:-false}
       SPRING_FLYWAY_BASELINE_VERSION: "0"

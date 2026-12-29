@@ -338,6 +338,206 @@ class GuideApiTest {
         assertThat(yes.path("goal").path("slots").path("arrival").asText()).isEqualTo("부산");
     }
 
+    // ---------- 확인에 「아니요」 해도 들은 값을 지키기(BUG-012 · SFR-018 · SFR-019 · SFR-051) ----------
+
+    /** 도착역만 부산으로 바꾼 AI 답. */
+    private ObjectNode toBusan() throws IOException {
+        ObjectNode modify = (ObjectNode) c2("ok01-intent-new");
+        modify.put("kind", "modify");
+        ((ObjectNode) modify.path("goal").path("slots")).put("arrival", "부산");
+        modify.putArray("changes").addObject().put("slot", "arrival").put("op", "set").put("value", "부산")
+                .put("before", "대전");
+        modify.put("confirm", "도착역을 부산으로 바꿀까요?");
+        return modify;
+    }
+
+    /** 안내 중 새로 말한 일(다른 할 일)의 AI 답. */
+    private ObjectNode newJob() throws IOException {
+        ObjectNode other = (ObjectNode) c2("ok01-intent-new");
+        ((ObjectNode) other.path("goal")).put("task", "check_ticket").putObject("slots");
+        other.put("confirm", "코레일톡에서 표를 확인할까요?");
+        return other;
+    }
+
+    /** 첫 요청 → 「맞으세요?」 → 「아니요」까지. */
+    private String declineFirst() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        JsonNode first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200);
+        String sid = first.path("sessionId").asText();
+        JsonNode no = call("/v1/guide/intent", voice(sid, "아니요", "50"), ACCOUNT, 200);
+        assertThat(no.path("status").asText()).isEqualTo("ASK");
+        assertThat(no.path("ask").path("type").asText()).isEqualTo("QUESTION");
+        assertThat(no.path("goal")).as("들은 값 그대로(C1 예시 korail ok24)").isEqualTo(first.path("goal"));
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/intent")))).as("AI 안 부름").hasSize(1);
+        return sid;
+    }
+
+    @Test
+    void afterNoOnlyTheNewValueChanges() throws Exception {
+        String sid = declineFirst();
+        JsonNode before = goalInDb(sid);
+        stubAi("/ai/v1/intent", toBusan(), 0);
+        JsonNode ask = call("/v1/guide/intent", voice(sid, "부산으로", "51"), ACCOUNT, 200);
+        AI.verify(postRequestedFor(urlEqualTo("/ai/v1/intent"))
+                .withRequestBody(matchingJsonPath("$.phase", equalTo("guiding")))
+                .withRequestBody(matchingJsonPath("$.step", equalTo("other")))
+                .withRequestBody(matchingJsonPath("$.goal.slots.arrival", equalTo("대전"))));
+        assertThat(ask.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        ObjectNode expected = before.deepCopy();
+        ((ObjectNode) expected.path("slots")).put("arrival", "부산");
+        assertThat(goalInDb(sid)).as("도착역만 바뀜").isEqualTo(expected);
+
+        // 아직 앱을 안 열었으니 「네」면 앱을 엶
+        JsonNode yes = call("/v1/guide/intent", voice(sid, "네", "52"), ACCOUNT, 200);
+        assertThat(yes.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(yes.path("goal").path("slots").path("arrival").asText()).isEqualTo("부산");
+    }
+
+    @Test
+    void afterNoTwiceStillKeepsValues() throws Exception {
+        String sid = declineFirst();
+        stubAi("/ai/v1/intent", toBusan(), 0);
+        call("/v1/guide/intent", voice(sid, "부산으로", "51"), ACCOUNT, 200);
+        JsonNode no = call("/v1/guide/intent", voice(sid, "아니요", "53"), ACCOUNT, 200);
+        assertThat(no.path("status").asText()).isEqualTo("ASK");
+        assertThat(no.path("goal").path("slots").path("arrival").asText()).isEqualTo("부산");
+    }
+
+    /** 도착역만 말했는데 AI가 날짜까지 바꿔 보내면 쓰지 않음. */
+    @Test
+    void afterNoUnsaidChangeIsRejected() throws Exception {
+        String sid = declineFirst();
+        JsonNode before = goalInDb(sid);
+        ObjectNode wrong = toBusan();
+        ((ObjectNode) wrong.path("goal").path("slots")).put("date", "2026-12-30");
+        stubAi("/ai/v1/intent", wrong, 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "부산으로", "51"), ACCOUNT, 200);
+        assertThat(r.path("reason").asText()).isEqualTo("AI_RETRY_EXHAUSTED");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+    }
+
+    /** 무엇을 바꿀지 듣는 동안 화면이 와도 짚지 않고 AI도 안 부름. */
+    @Test
+    void nextAfterNoDoesNotPick() throws Exception {
+        String sid = declineFirst();
+        stubAi("/ai/v1/pick", tap(), 0);
+        JsonNode r = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 「맞으세요?」에 아직 답하지 않았으면 화면이 와도, 재조회(WAITING)여도 짚지 않고 AI도 안 부름(우진님 #58 12/28). */
+    @Test
+    void nextBeforeAnswerDoesNotPick() throws Exception {
+        stubAi("/ai/v1/intent", c2("ok01-intent-new"), 0);
+        String first = call("/v1/guide/intent", c1("ok02-intent-voice.request"), ACCOUNT, 200)
+                .path("sessionId").asText();
+        assertHeldUntilAnswer(first);
+        call("/v1/guide/intent", voice(first, "아니요", "50"), ACCOUNT, 200);
+        stubAi("/ai/v1/intent", toBusan(), 0);
+        call("/v1/guide/intent", voice(first, "부산으로", "51"), ACCOUNT, 200);
+        assertHeldUntilAnswer(first);
+    }
+
+    /** 안내 중 새로 말한 일 · 바꾸기도 답하기 전에는 같음. 「아니요」 하면 하던 안내로 다시 짚음. */
+    @Test
+    void nextBeforeAnswerWhileGuidingDoesNotPick() throws Exception {
+        for (ObjectNode asked : new ObjectNode[] {newJob(), toBusan()}) {
+            String sid = startGuiding();
+            stubAi("/ai/v1/intent", asked, 0);
+            call("/v1/guide/intent", voice(sid, "표 확인해 줘", "56"), ACCOUNT, 200);
+            assertHeldUntilAnswer(sid);
+            call("/v1/guide/intent", voice(sid, "아니요", "57"), ACCOUNT, 200);
+            JsonNode again = call("/v1/guide/next", withSession(c1("ok04-next-ai.request"), sid), ACCOUNT, 200);
+            assertThat(again.path("status").asText()).isEqualTo("GUIDE");
+            AI.resetAll();
+        }
+    }
+
+    private void assertHeldUntilAnswer(String sid) throws Exception {
+        stubAi("/ai/v1/pick", tap(), 0);
+        ObjectNode next = (ObjectNode) withSession(c1("ok04-next-ai.request"), sid);
+        for (boolean waiting : new boolean[] {false, true}) {
+            if (waiting) {
+                next.put("stuck", "WAITING");
+            }
+            JsonNode r = call("/v1/guide/next", next, ACCOUNT, 200);
+            assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(r.path("target").isObject()).isFalse();
+        }
+        assertThat(phaseInDb(sid)).as("확인은 그대로 기다림").isEqualTo("CONFIRMING");
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 그때 범위 밖 말을 하면 안내를 시작하지 않고 다시 물음. 값은 그대로. */
+    @Test
+    void outOfScopeAfterNoAsksAgain() throws Exception {
+        String sid = declineFirst();
+        stubAi("/ai/v1/intent", c2("ok06-intent-out-of-scope"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "화면 밝게 해 줘", "54"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("ASK");
+        assertThat(r.path("notices")).isNotEmpty();
+        assertThat(r.path("goal").path("slots").path("arrival").asText()).isEqualTo("대전");
+        assertThat(phaseInDb(sid)).isEqualTo("IDLE");
+    }
+
+    @Test
+    void cancelAfterNoClearsGoal() throws Exception {
+        String sid = declineFirst();
+        stubAi("/ai/v1/intent", c2("ok05-intent-cancel"), 0);
+        JsonNode r = call("/v1/guide/intent", voice(sid, "그만할래", "55"), ACCOUNT, 200);
+        assertThat(r.path("status").asText()).isEqualTo("DONE");
+        assertThat(goalInDbOrNull(sid)).isNull();
+    }
+
+    /** 안내 중 새 일을 말하고 「아니요」 → 하던 안내가 이어짐. */
+    @Test
+    void decliningNewJobReturnsToGuiding() throws Exception {
+        String sid = startGuiding();
+        JsonNode before = goalInDb(sid);
+        stubAi("/ai/v1/intent", newJob(), 0);
+        JsonNode ask = call("/v1/guide/intent", voice(sid, "표 확인해 줘", "56"), ACCOUNT, 200);
+        assertThat(ask.path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        JsonNode no = call("/v1/guide/intent", voice(sid, "아니요", "57"), ACCOUNT, 200);
+        assertThat(no.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+        assertThat(phaseInDb(sid)).isEqualTo("GUIDING");
+    }
+
+    /** 새 일에 「네」면 전처럼 앱을 엶. 그 뒤에는 옛 목표로 돌아가지 않음. */
+    @Test
+    void acceptingNewJobOpensApp() throws Exception {
+        String sid = startGuiding();
+        stubAi("/ai/v1/intent", newJob(), 0);
+        call("/v1/guide/intent", voice(sid, "표 확인해 줘", "56"), ACCOUNT, 200);
+        JsonNode yes = call("/v1/guide/intent", voice(sid, "네", "57"), ACCOUNT, 200);
+        assertThat(yes.path("status").asText()).isEqualTo("OPEN_APP");
+        assertThat(goalInDb(sid).path("task").asText()).isEqualTo("check_ticket");
+        assertThat(sql("select resume_goal::text from guide.guide_session where id = '" + sid + "'")).isNull();
+    }
+
+    /** 새 일을 되묻는 단계를 거친 뒤 「아니요」 해도 하던 안내로 돌아옴. */
+    @Test
+    void decliningNewJobAfterClarifyReturnsToGuiding() throws Exception {
+        String sid = startGuiding();
+        JsonNode before = goalInDb(sid);
+        ObjectNode which = appClarifyWithOptions("코레일톡");
+        ((ObjectNode) which.path("goal")).put("task", "check_ticket").putObject("slots");
+        stubAi("/ai/v1/intent", which, 0);
+        assertThat(call("/v1/guide/intent", voice(sid, "표 확인해 줘", "58"), ACCOUNT, 200)
+                .path("ask").path("type").asText()).isEqualTo("QUESTION");
+        stubAi("/ai/v1/intent", newJob(), 0);
+        assertThat(call("/v1/guide/intent", voice(sid, "코레일톡", "59"), ACCOUNT, 200)
+                .path("ask").path("type").asText()).isEqualTo("CONFIRM");
+        JsonNode no = call("/v1/guide/intent", voice(sid, "아니요", "60"), ACCOUNT, 200);
+        assertThat(no.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(goalInDb(sid)).isEqualTo(before);
+    }
+
+    private String goalInDbOrNull(String sid) throws Exception {
+        return sql("select goal::text from guide.guide_session where id = '" + sid + "'");
+    }
+
     @Test
     void askingForAppSendsNoGoalWithoutPackage() throws Exception {
         ObjectNode clarify = (ObjectNode) c2("ok01-intent-new");

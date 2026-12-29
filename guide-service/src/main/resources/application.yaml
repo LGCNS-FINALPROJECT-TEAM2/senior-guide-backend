@@ -64,6 +64,8 @@ dotori:
     check-changes: ${GUIDE_CHECK_CHANGES:true}
     # 앱 열기만(task null) = 「네」 뒤 OPEN_APP만 · 목록 밖 앱 이름(app_name) = STOP OUT_OF_SCOPE · 되묻는 중 no_installed_app = STOP(C2 0.7.0 · C1 0.18.0)
     app-open-rules: ${GUIDE_APP_OPEN_RULES:true}
+    # 확인에 「아니요」 해도 들은 값을 지우지 않음. 안내 중 새로 말한 일이면 하던 안내로 돌아감(BUG-012 · C1 예시 korail ok24)
+    keep-goal-on-decline: ${GUIDE_KEEP_GOAL_ON_DECLINE:true}
   consent:
     # account.consent_current 의 외부 AI 전송 동의 kind 이름
     ai-kind: AI_OVERSEAS_TRANSFER
