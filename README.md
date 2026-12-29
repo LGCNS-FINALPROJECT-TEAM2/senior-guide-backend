@@ -61,6 +61,22 @@ curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: app
 docker compose --env-file .env.spring -f compose.spring.yaml exec -T postgres sh /opt/dotori/seed-dev-consent.sh
 ```
 
+#### 가족 시험 계정 (WBS 5.2.2.2)
+
+가족마다 계정(`acc_family_01`부터)과 짧은 토큰을 하나씩 씁니다. 토큰은 `devToken`이 만든 열쇠로 서명하므로 서버 설정과 기존 `acc_dev_1` 토큰은 그대로입니다. 유효 기간은 최대 7일이고, 결과는 `~/.dotori-dev/family`에 계정마다 파일 하나로 저장됩니다.
+
+```sh
+./gradlew :guide-service:familyTokens -PfamilyCount=5 -PfamilyUntil=2026-12-31T23:59:00+09:00
+```
+
+계정 서비스가 한 번 떠서 동의 표가 생긴 뒤, DB에 계정을 만듭니다. 외부 AI 전송에 실제로 동의한 가족의 번호만 동의를 넣습니다. 동의가 없는 계정은 AI를 부르지 않고 STOP(NO_AI_CONSENT)으로 멈춥니다. 시험이 끝나면 `close`로 모든 가족 계정의 동의를 끕니다. 마지막에 계정별 동의 상태가 표로 나옵니다.
+
+```sh
+docker compose --env-file .env.spring -f compose.spring.yaml exec -T postgres sh -s -- accounts 5 < dev/spring/seed-family.sh
+docker compose --env-file .env.spring -f compose.spring.yaml exec -T postgres sh -s -- consent 1 2 5 < dev/spring/seed-family.sh
+docker compose --env-file .env.spring -f compose.spring.yaml exec -T postgres sh -s -- close < dev/spring/seed-family.sh
+```
+
 이 API가 생기기 전에 만든 개발 DB에는 시험용 동의 표가 먼저 있어, 계정 서비스가 `non-empty schema` 오류로 시작하지 않을 수 있습니다. 그때만 DB를 백업하고 `ACCOUNT_BASELINE_ONCE=true`로 한 번 켭니다. 시험용 동의는 새 표로 옮겨지고 옛 표는 지워집니다. 한 번 켜진 뒤에는 이 값을 뺍니다. 안내 서비스의 DB 역할 `dotori_guide`가 없으면 이행이 멈춥니다.
 
 중지할 때는 아래 명령을 사용합니다. 개발 데이터 볼륨은 유지됩니다.

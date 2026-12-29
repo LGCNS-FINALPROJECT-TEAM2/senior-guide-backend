@@ -42,17 +42,22 @@ public final class DevTokenTool {
     private static KeyPair loadOrCreate(Path dir) throws Exception {
         Path priv = dir.resolve("dev-jwt-private.b64");
         Path pub = dir.resolve("dev-jwt-public.b64");
-        KeyFactory rsa = KeyFactory.getInstance("RSA");
         if (Files.exists(priv) && Files.exists(pub)) {
-            PrivateKey p = rsa.generatePrivate(new PKCS8EncodedKeySpec(decode(priv)));
-            PublicKey q = rsa.generatePublic(new X509EncodedKeySpec(decode(pub)));
-            return new KeyPair(q, p);
+            return load(dir);
         }
         Files.createDirectories(dir);
         KeyPair keys = TestTokens.generate();
         Files.writeString(priv, Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
         Files.writeString(pub, Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
         return keys;
+    }
+
+    /** 이미 있는 열쇠만 읽는다. 없으면 새로 만들지 않고 실패한다(새 열쇠로 찍은 토큰은 서버가 안 받음). */
+    static KeyPair load(Path dir) throws Exception {
+        KeyFactory rsa = KeyFactory.getInstance("RSA");
+        PrivateKey p = rsa.generatePrivate(new PKCS8EncodedKeySpec(decode(dir.resolve("dev-jwt-private.b64"))));
+        PublicKey q = rsa.generatePublic(new X509EncodedKeySpec(decode(dir.resolve("dev-jwt-public.b64"))));
+        return new KeyPair(q, p);
     }
 
     private static byte[] decode(Path p) throws Exception {
