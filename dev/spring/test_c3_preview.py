@@ -106,7 +106,7 @@ def run(ssh, signer, password):
             # Nearest-rank p95, n=20. Includes the SSH tunnel and a new client connection.
             print("304 20/20 | client median %.1f ms | p95 %.1f ms" % (median(delays),sorted(delays)[18]))
             bad_maps = sorted((ROOT/"contracts/examples/korail-map").glob("bad*.json"))
-            require(len(bad_maps) == 10, "expected ten rejection fixtures")
+            require(len(bad_maps) == 15, "expected fifteen rejection fixtures")
             for path in bad_maps:
                 try:
                     publish(conn,load_file(path),1)

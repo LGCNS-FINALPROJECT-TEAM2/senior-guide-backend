@@ -305,7 +305,7 @@
     "operationId": "aiIntent",
     "kind": "response",
     "httpStatus": 200,
-    "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 날짜을 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
+    "note": "틀린 예시(뜻): 새 요청에서 말하지 않은 날짜를 되물음. 새 요청은 앱 · 할 일만 되묻고 나머지는 화면에서 고름 (S11 · 우진님 #30 12/22)",
     "pair": "bad10-intent-new-clarify-date.request.json",
     "expect": "semantic_fail"
   },
