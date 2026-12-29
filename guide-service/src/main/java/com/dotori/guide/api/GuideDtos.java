@@ -120,6 +120,16 @@ public final class GuideDtos {
         }
     }
 
+    /** CONFIRM에 대한 「네 / 아니요」(C1 next.confirmation). */
+    public record Confirmation(
+            @NotBlank @Size(max = 64) String confirmId,
+            @NotNull @Pattern(regexp = "YES|NO") String answer) {
+
+        public boolean yes() {
+            return "YES".equals(answer);
+        }
+    }
+
     public record AppInfo(
             @NotBlank @JsonProperty("package") String packageName,
             String versionName,
