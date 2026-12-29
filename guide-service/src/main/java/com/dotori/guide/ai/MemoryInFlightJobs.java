@@ -30,6 +30,8 @@ class MemoryInFlightJobs implements InFlightJobs {
 
     private static final Logger log = LoggerFactory.getLogger(MemoryInFlightJobs.class);
     private static final Duration KEEP_AFTER_DEADLINE = Duration.ofSeconds(60);
+    /** 읽기 제한 시계와 벽시계가 어긋나는 몇 ms를 봐주는 폭. 이 안에서 읽기가 끊기면 마감으로 본다. */
+    private static final long CLOCK_SLACK_MS = 50;
 
     private record Job(String sessionId, Instant startedAt, CompletableFuture<JsonNode> result, Future<?> task) {
     }
@@ -83,7 +85,7 @@ class MemoryInFlightJobs implements InFlightJobs {
             } catch (AiCallException e) {
                 // 읽기 제한과 작업 마감이 같은 값이라, 마감까지 답을 못 읽은 것은 연결 문제가 아니라 마감으로 남김
                 // (우진님 12/23 실기기 시험: 늦은 AI가 give up code=CONNECTION으로 남아 원인을 못 가름)
-                if (e.readStopped() && remainingMs(started) <= 0) {
+                if (e.readStopped() && remainingMs(started) <= CLOCK_SLACK_MS) {
                     log.info("ai read stopped at deadline job={}", C2CallLog.hashJobId(key));
                     result.completeExceptionally(new AiCallException("JOB_DEADLINE", false, "deadline"));
                     return;
@@ -117,12 +119,15 @@ class MemoryInFlightJobs implements InFlightJobs {
         }
         long remaining = remainingMs(job.startedAt());
         long wait = Math.max(0, Math.min(waitBudget.toMillis(), remaining));
+        // 남은 시간을 다 기다렸으면 그것으로 마감. 벽시계를 다시 보면 몇 ms 어긋날 때 WAIT가 한 번 더 나가
+        // 직접 고르기가 15초 대신 18초에 왔음(5.1.2.2 지연 시험)
+        boolean untilDeadline = remaining <= waitBudget.toMillis();
         try {
             JsonNode value = job.result().get(wait, TimeUnit.MILLISECONDS);
             jobs.remove(key);
             return new Outcome(value, null);
         } catch (TimeoutException e) {
-            if (remainingMs(job.startedAt()) <= 0) {
+            if (untilDeadline || remainingMs(job.startedAt()) <= 0) {
                 close(key, job);
                 return new Outcome(null, new AiCallException("JOB_DEADLINE", false, "deadline"));
             }

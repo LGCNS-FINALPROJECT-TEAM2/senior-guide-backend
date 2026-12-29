@@ -1,0 +1,19 @@
+# 5.1.2.2 배민 지연 시험용. compose.spring.yaml 위에 얹어 버튼 판단만 늦게 답하는 가짜 AI로 바꾼다.
+# 실행 방법은 dev/spring/README-delay.md
+services:
+  guide:
+    environment:
+      AI_PICK_BASE_URL: http://slow-ai:8080
+
+  slow-ai:
+    image: python:3.12-alpine
+    command: ["python", "-u", "/opt/slow_ai.py"]
+    volumes:
+      - ./dev/spring/slow_ai.py:/opt/slow_ai.py:ro
+    ports:
+      - "127.0.0.1:${SLOW_AI_PORT:-18099}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/control"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
