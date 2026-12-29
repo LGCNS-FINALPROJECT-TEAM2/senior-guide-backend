@@ -78,12 +78,12 @@ final class ConfirmState {
     }
 
     /**
-     * 이미 지나간 화면의 재조회(WAITING)나 재전송(같은 requestId)인지.
+     * 이미 지나간 화면의 재조회(WAITING) · 목록 끝(NO_MOVE) · 재전송(같은 requestId)인지.
      * AI 답을 기다리는 사이 새 화면이 왔으면 그 답도 여기서 옛 화면이 된다. 같은 화면이라도 새 요청이면 옛 것이 아님.
      */
     boolean isLate(NextRequest req) {
         return !req.snapshotId().equals(current) && screens.contains(req.snapshotId())
-                && (req.waiting() || requests.contains(req.requestId()));
+                && (req.waiting() || req.noMove() || requests.contains(req.requestId()));
     }
 
     /** 이 요청이 바꿔도 되는 기록. */
