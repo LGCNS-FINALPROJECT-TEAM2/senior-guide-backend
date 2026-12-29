@@ -309,6 +309,42 @@ class ConfirmFlowTest {
         assertNotGuided(call(NEXT, w));
     }
 
+    /** 「아니요」 뒤 재조회인데 그 버튼이 꺼지거나 번호가 바뀌거나 사라졌으면 옛 거절 말고 지금 화면을 봄. */
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "moved", "removed"})
+    void waitingAfterNoChecksButtonAgain(String what) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "1", "예매", "12월 5일"));
+        JsonNode no = call(NEXT, answer(screen(sid, "2", "예매", "12월 5일"), asked, "NO"));
+        assertThat(no.path("reason").asText()).isEqualTo("USER_DECLINED");
+        // 그대로면 거절을 유지함
+        assertThat(call(NEXT, waiting(sid, "12월 5일", "req_same")).path("reason").asText())
+                .isEqualTo("USER_DECLINED");
+        ObjectNode w = waiting(sid, "12월 5일", "req_w");
+        switch (what) {
+            case "disabled" -> button(w).put("enabled", false);
+            case "moved" -> {
+                button(w).put("idx", 42);
+                stubPick(((ObjectNode) tap(0.95)).put("pick", 42));
+            }
+            default -> ((ArrayNode) w.path("screen").path("elements")).remove(3);
+        }
+        JsonNode r = call(NEXT, w);
+        assertNotGuided(r);
+        assertThat(r.path("reason").asText()).isNotEqualTo("USER_DECLINED");
+        if ("moved".equals(what)) {
+            assertAsked(r, "예매");
+            assertThat(r.path("target").path("idx").asInt()).isEqualTo(42);
+            assertThat(confirmId(r)).isNotEqualTo(confirmId(asked));
+        } else {
+            assertThat(r.path("status").asText()).as(r.toString()).isEqualTo("PICK_BY_USER");
+        }
+        // 버튼이 원래대로 돌아와도 버린 거절은 살아나지 않음
+        stubPick(tap(0.95));
+        assertAsked(call(NEXT, waiting(sid, "12월 5일", "req_back")), "예매");
+    }
+
     /** 유효 시간은 처음 물은 때부터. 「네」가 시간을 늘리지 않음. */
     @Test
     void yesDoesNotExtendExpiry() throws Exception {
