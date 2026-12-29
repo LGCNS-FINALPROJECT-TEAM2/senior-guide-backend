@@ -1,6 +1,8 @@
 package com.dotori.account.api;
 
+import com.dotori.account.phone.PhoneProperties;
 import com.dotori.account.sms.SmsSendException;
+import com.dotori.account.sms.SmsUnknownException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -22,6 +24,12 @@ class ApiErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiErrorHandler.class);
 
+    private final PhoneProperties phone;
+
+    ApiErrorHandler(PhoneProperties phone) {
+        this.phone = phone;
+    }
+
     record ErrorBody(String code, String message) {}
 
     record ErrorResponse(ErrorBody error, String traceId) {}
@@ -42,11 +50,15 @@ class ApiErrorHandler {
         return api(new ApiException(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "request shape is wrong", null));
     }
 
-    /** 문자 업체 장애 · 시간 초과 → 503 SERVER_BUSY(C1 /v1/auth/phone/code). 인증번호 줄은 되돌려진다. */
+    /**
+     * 문자 업체 장애 · 시간 초과 → 503 SERVER_BUSY(C1 /v1/auth/phone/code).
+     * 나갔는지 모르면 보낸 것으로 세므로, 다시 받기 간격(60초)을 알려 준다. 더 짧으면 다시 눌러도 429를 만난다.
+     */
     @ExceptionHandler(SmsSendException.class)
     ResponseEntity<ErrorResponse> smsDown(SmsSendException e) {
         log.warn("sms send failed: {}", e.getMessage());
-        return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_BUSY", "sms unavailable", 30L));
+        return api(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVER_BUSY", "sms unavailable",
+                e instanceof SmsUnknownException ? phone.resendInterval().toSeconds() : 30L));
     }
 
     /** 연결이 끊긴 채 @Transactional이 시작되면 DataAccessException이 아니라 TransactionException으로 온다. */

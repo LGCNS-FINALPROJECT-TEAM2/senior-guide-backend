@@ -43,7 +43,7 @@ def validate(doc, app_version="7.1.5"):
     problems=semantics(doc)
     if problems:
         raise Hold("C3_SEMANTICS")
-    if (doc["package"]!=PKG or doc["schema_version"]!="c3/0.4.0"
+    if (doc["package"]!=PKG or doc["schema_version"]!="c3/0.5.0"
             or doc.get("category")!="TRAVEL_AND_LOCAL"
             or not any(f["key"]=="book_ticket" for f in doc["features"])):
         raise Hold("WRONG_TARGET")

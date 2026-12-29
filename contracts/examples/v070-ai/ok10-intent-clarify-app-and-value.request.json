@@ -1,0 +1,15 @@
+{
+  "text": "코레일톡으로 부산",
+  "today": "2026-12-03",
+  "phase": "clarifying",
+  "goal": {
+    "package": null,
+    "version": null,
+    "task": "book_ticket",
+    "slots": {
+      "arrival": "대전"
+    }
+  },
+  "asked": "package",
+  "step": null
+}

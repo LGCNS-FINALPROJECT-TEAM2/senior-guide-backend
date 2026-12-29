@@ -1,0 +1,15 @@
+{
+  "text": "탕수육도 추가해 줘",
+  "today": "2026-12-03",
+  "phase": "guiding",
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {
+      "menu": "짜장면"
+    }
+  },
+  "asked": null,
+  "step": "other"
+}

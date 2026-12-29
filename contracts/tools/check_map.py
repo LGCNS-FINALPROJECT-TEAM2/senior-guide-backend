@@ -8,7 +8,8 @@
   M1 화면 key · 선 id가 겹치지 않음
   M2 선 · 업무 경로 · 완료 화면이 지도에 있는 화면만 가리킴
   M3 STOP 화면(못 읽는 보안 화면) · WAIT 화면(민감 화면, 0.6.0)에서 나가는 TAP · SCROLL · PICK_BY_USER 선이 없음(짚지 않음)
-  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만(엔진이 만드는 값 RESERVED는 예외, 0.6.1: 날짜 값 · 홈 표시값). 날짜 값(date_*)은 그 업무 slots에 date가 있을 때만(0.6.2)
+  M10 (0.7.0) 선의 target_slot은 그 업무 slots에 있는 이름만
+  M4 빈칸 {x}는 그 업무의 slots에 있는 이름만(엔진이 만드는 값 RESERVED는 예외, 0.6.1: 날짜 값 · 홈 표시값). 날짜 값(date_*)은 그 업무 slots에 date가 있을 때만(0.6.2). 0.7.0: date_md 추가
   M5 업무 경로의 다음 화면은 선을 따라 갈 수 있음(앞 화면이 STOP이면 어르신이 직접 가므로 예외. WAIT 화면은 WAIT 선으로 이어 둠)
   M6 완료 조건 after 화면이 경로에서 완료 화면보다 앞
   M7 CONFIRM 화면(결제 · 송금 화면으로 들어가는 버튼이 있는 화면)에서 나가는 TAP은 confirm: true(말하고 확인 뒤 짚기)
@@ -30,10 +31,11 @@ SLOT = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 RESERVED = {
     "button_text",  # 짚을 버튼의 화면 글자
     "date_home", "date_ym", "date_d", "date_say",  # slot date에서 만듦
+    "date_md",  # (C3 0.7.0 · 서현님 · 우진님 12/22) 달력 칸 찾기용 「1월 5일」(연도 없음). date_say는 읽어 주는 말 「2027년 1월 5일」
     "home_departure", "home_passengers", "home_seat",  # 예매 홈 칸에서 읽음
 }
 # (0.6.2 · 박준우 #25 리뷰) 날짜 빈칸은 slot date에서 만드니 그 업무 slots에 date가 있을 때만 허용
-DATE_RESERVED = {"date_home", "date_ym", "date_d", "date_say"}
+DATE_RESERVED = {"date_home", "date_ym", "date_d", "date_say", "date_md"}
 
 
 def strings(x):
@@ -82,6 +84,8 @@ def semantics(m):
             for slot in SLOT.findall(s):
                 if slot not in allowed and (slot not in RESERVED or (slot in DATE_RESERVED and "date" not in allowed)):
                     errs.append(f"M4 선 {e['id']}: 빈칸 {{{slot}}}가 업무 slots에 없음")
+        if e.get("target_slot") is not None and e["target_slot"] not in allowed:
+            errs.append(f"M10 선 {e['id']}: target_slot {e['target_slot']}가 업무 slots에 없음")
         if e.get("feature") and e["feature"] not in feats:
             errs.append(f"M2 선 {e['id']}.feature = {e['feature']} 없는 업무")
 

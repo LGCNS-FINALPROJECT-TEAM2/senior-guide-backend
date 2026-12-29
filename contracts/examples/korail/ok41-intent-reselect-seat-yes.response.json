@@ -1,0 +1,18 @@
+{
+  "sessionId": "gs_8a1f",
+  "requestId": "6f0d2c1e-0041",
+  "utteranceId": "utt_0041",
+  "status": "GUIDE",
+  "goal": {
+    "package": "com.korail.talk",
+    "task": "book_ticket",
+    "slots": {
+      "departure": "서울",
+      "arrival": "대전",
+      "date": "2026-12-05",
+      "passengers": 2
+    }
+  },
+  "say": "좌석을 다시 고르게 안내할게요",
+  "reselectSeat": true
+}
