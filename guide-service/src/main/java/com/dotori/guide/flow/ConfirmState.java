@@ -27,9 +27,14 @@ final class ConfirmState {
     /**
      * 확인과 관련된 답(질문 · 「네」로 짚음 · 「아니요」). app · fingerprint는 WAIT 재조회 때 화면이 그대로인지 봄.
      * guided = 「네」로 짚은 버튼(짚은 답이 아니면 null). 다시 짚기 전에 그 버튼이 그대로인지 봄.
+     * declined = 「아니요」 한 버튼과 그 자리(거절이 아니면 null). 재조회 때 그대로인지 봄.
      */
     record Answered(String snapshotId, Map<String, Object> goal, Instant expiresAt, String app,
-                    String fingerprint, Asked guided, NextResponse response) {
+                    String fingerprint, Asked guided, Declined declined, NextResponse response) {
+    }
+
+    /** 「아니요」 한 버튼과 그때 누를 칸 번호. 그때 이미 없었으면 idx는 null. */
+    record Declined(Asked asked, Integer idx) {
     }
 
     /** 확인과 상관없는 끝난 답. 화면 글자는 남기지 않고 화면 전체의 해시만 둔다. */

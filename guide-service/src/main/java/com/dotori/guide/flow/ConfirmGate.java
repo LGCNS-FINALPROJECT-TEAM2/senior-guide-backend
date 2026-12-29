@@ -10,6 +10,7 @@ import com.dotori.guide.api.GuideDtos.Target;
 import com.dotori.guide.api.GuideDtos.Timing;
 import com.dotori.guide.flow.ConfirmState.Answered;
 import com.dotori.guide.flow.ConfirmState.Asked;
+import com.dotori.guide.flow.ConfirmState.Declined;
 import com.dotori.guide.flow.ConfirmState.Plain;
 import com.dotori.guide.flow.ConfirmState.Slot;
 import com.dotori.guide.safety.ConfirmRules;
@@ -102,7 +103,7 @@ class ConfirmGate {
             st.answering(req.requestId());
             if (!c.yes()) {
                 // 번호가 만료됐어도 「아니요」는 그대로 받음(다시 묻지 않음)
-                return remember(st, s, req, clock.instant().plus(ttl), null,
+                return remember(st, s, req, clock.instant().plus(ttl), null, declinedOn(asked, s, req),
                         new NextResponse(req.requestId(), req.snapshotId(), sid, "STOP", null,
                         null, DECLINED_SAY, "RULE", 1.0, null, "USER_DECLINED", null, null, null, null,
                         timing(t0, 0)));
@@ -119,7 +120,7 @@ class ConfirmGate {
             }
             String text = shown(button);
             // 유효 시간은 처음 물은 때부터. 「네」가 시간을 늘리지 않음
-            return remember(st, s, req, asked.expiresAt(), asked,
+            return remember(st, s, req, asked.expiresAt(), asked, null,
                     new NextResponse(req.requestId(), req.snapshotId(), sid, "GUIDE",
                     new Target(NextFlow.targetOf(req.screen().elements(), button).idx(), text), null,
                     "'" + text + "'를 누르세요", "RULE", 1.0, null, null, null, null, null, null, timing(t0, 0))
@@ -171,7 +172,7 @@ class ConfirmGate {
                     && !amount.equals(slot.changedAmount)
                     ? "금액이 바뀌었어요. " : "화면이 바뀌어서 다시 여쭤볼게요. ";
             slot.asked = asked;
-            return remember(st, s, req, asked.expiresAt(), null,
+            return remember(st, s, req, asked.expiresAt(), null, null,
                     new NextResponse(req.requestId(), req.snapshotId(), sid, "CONFIRM",
                     new Target(target.idx(), shown(button)), null, null, "AI", confidence, null,
                     changed ? "CONFIRM_CHANGED" : null, null, null, null, null, timing(t0, aiMs))
@@ -271,7 +272,9 @@ class ConfirmGate {
             }
         }
         boolean usable = a != null && a.snapshotId().equals(req.snapshotId()) && a.goal().equals(goalOf(s))
-                && clock.instant().isBefore(a.expiresAt()) && (a.guided() == null || a == latest && stillThere(a, s, req));
+                && clock.instant().isBefore(a.expiresAt()) && (a.guided() == null || a == latest && stillThere(a, s, req))
+                && !(req.waiting() && a.declined() != null
+                && !a.declined().equals(declinedOn(a.declined().asked(), s, req)));
         if (!usable) {
             return null;
         }
@@ -311,10 +314,23 @@ class ConfirmGate {
                 NextFlow.targetOf(req.screen().elements(), button).idx());
     }
 
+    /**
+     * 「아니요」 한 버튼이 이 화면 어디에 있는지. 재조회 때 이 값이 달라지면(꺼짐 · 번호 바뀜 · 사라짐) 옛 거절을 쓰지 않는다
+     * (우진님 #55 12/29). 거절할 때 이미 없던 버튼은 계속 없으면 같은 것으로 본다.
+     */
+    private static Declined declinedOn(Asked asked, GuideSession s, NextRequest req) {
+        if (asked == null) {
+            return null;
+        }
+        Element button = sameButton(asked, s, req);
+        return new Declined(asked, button == null ? null
+                : NextFlow.targetOf(req.screen().elements(), button).idx());
+    }
+
     private NextResponse remember(ConfirmState st, GuideSession s, NextRequest req, Instant expiresAt, Asked guided,
-                                  NextResponse res) {
+                                  Declined declined, NextResponse res) {
         Answered a = new Answered(req.snapshotId(), goalOf(s), expiresAt, req.app().packageName(),
-                ConfirmRules.fingerprint(req.screen().elements()), guided, res);
+                ConfirmRules.fingerprint(req.screen().elements()), guided, declined, res);
         st.slot(req).latest = a;
         st.remember(req, a);
         return res;
