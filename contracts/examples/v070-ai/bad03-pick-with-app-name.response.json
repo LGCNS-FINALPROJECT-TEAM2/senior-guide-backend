@@ -1,0 +1,15 @@
+{
+  "action": "TAP",
+  "pick": 3,
+  "scroll": null,
+  "say": "승차권 예매를 누르세요",
+  "confidence": 0.93,
+  "meta": {
+    "latency_ms": 1700,
+    "llm_latency_ms": 1450,
+    "input_tokens": 2050,
+    "output_tokens": 120,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v3.6"
+  }
+}

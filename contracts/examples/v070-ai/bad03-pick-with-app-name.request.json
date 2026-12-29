@@ -1,0 +1,22 @@
+{
+  "goal": {
+    "package": "com.korail.talk",
+    "version": null,
+    "task": "book_ticket",
+    "slots": {},
+    "app_name": "코레일톡"
+  },
+  "step": "search",
+  "candidates": [
+    {
+      "idx": 3,
+      "text": "승차권 예매",
+      "role": "BUTTON"
+    },
+    {
+      "idx": 4,
+      "text": "승차권 확인",
+      "role": "BUTTON"
+    }
+  ]
+}
