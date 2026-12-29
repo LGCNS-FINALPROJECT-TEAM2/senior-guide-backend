@@ -1,16 +1,35 @@
-"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
+"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 · S12(0.7.0) 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
 PR #9 준우님 2차 리뷰(fd870bc 기준)의 확인 사례를 그대로 넣었어요."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null  # noqa: E402
+from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target, check_reselect_seat  # noqa: E402
 
 
 def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
 def rm(b, slot="recipient"): return {"slot": slot, "op": "remove", "before": b}
 def st(v, b, slot="passengers"): return {"slot": slot, "op": "set", "value": v, "before": b}
+
+
+class DirectPickAndSeat(unittest.TestCase):  # S13 · S14 (0.7.0)
+    def seat(self, phase="guiding", task="book_ticket", out_task=None, kind="modify"):
+        q = {"phase": phase, "goal": {"package": "p", "task": task, "slots": {}}}
+        a = {"kind": kind, "status": "ready", "reselect_seat": True,
+             "goal": {"package": "p", "task": out_task or task, "slots": {}}}
+        return check_reselect_seat(q, a)
+
+    def test_seat(self):
+        self.assertEqual(self.seat(), [])
+        for bad in ({"phase": "idle"}, {"task": "order_food"}, {"out_task": "check_ticket"}, {"kind": "add"}):
+            self.assertNotEqual(self.seat(**bad), [], bad)
+
+    def test_targets(self):
+        q = {"goal": {"package": "p", "task": "t"}, "candidates": [{"idx": 0}, {"idx": 2, "enabled": False}]}
+        for targets, ok in (([0], True), ([0, 9], False), ([2], False)):
+            a = {"action": "PICK_BY_USER", "pick_mode": "EACH", "pick_targets": targets}
+            self.assertEqual(check_pick(q, a) == [], ok, targets)
 
 
 class ListSlot(unittest.TestCase):
@@ -47,8 +66,29 @@ class ListSlot(unittest.TestCase):
         it = {"menu": "짜장면", "quantity": 2}
         self.ok({"items": []}, {"items": [it]}, [add(it, "items")])
 
-    def test_list_to_scalar_rejected(self):
-        self.bad({"recipient": ["손녀"]}, {"recipient": "손녀"}, [])
+    def test_one_value_equals_one_item_list(self):  # 준우님 #41 12/24: 메뉴 하나는 글자, 더하면 목록
+        one, two = {"menu": "짜장면"}, {"menu": ["짜장면", "탕수육"]}
+        self.ok(one, two, [add("탕수육", "menu")])
+        self.ok(two, one, [rm("탕수육", "menu")])
+        self.ok({"recipient": ["손녀"]}, {"recipient": "손녀"}, [])
+        self.bad(one, two, [])
+        self.bad(one, two, [add("군만두", "menu")])
+        self.bad(one, two, [st(["짜장면", "탕수육"], "짜장면", "menu")])
+        self.bad(one, {"menu": ["짬뽕", "탕수육"]}, [add("탕수육", "menu")])
+
+    def test_other_job_has_no_changes(self):  # 준우님 #41 12/24: 안내 중 새 요청은 changes []
+        def run(kind, phase, package, task, changes):
+            q = {"phase": phase, "goal": {"package": "p", "task": "t", "slots": {"date": "2026-12-05"}}}
+            a = {"kind": kind, "status": "ready", "changes": changes,
+                 "goal": {"package": package, "task": task, "slots": {"menu": "짜장면"}}}
+            return [x for x in check_intent(q, a) if x.startswith("S5")]
+        diff = [rm("2026-12-05", "date"), add("짜장면", "menu")]
+        self.assertEqual(run("new", "guiding", "p2", "t2", []), [])
+        self.assertEqual(run("new", "guiding", "p", "t2", []), [])
+        self.assertNotEqual(run("new", "guiding", "p2", "t2", diff), [])
+        self.assertNotEqual(run("new", "guiding", "p", "t", []), [])  # 같은 일이면 예외 아님
+        self.assertNotEqual(run("modify", "guiding", "p", "t", []), [])
+        self.assertNotEqual(run("new", "clarifying", "p2", "t2", []), [])
 
 
 class ScalarSlot(unittest.TestCase):
@@ -206,6 +246,65 @@ class NewAsksAppTaskOnly(unittest.TestCase):  # S11 (C2 0.6.7 · 우진님 #30 1
         self.assertNotEqual(self.run_("new", "task", ["task", "date"]), [])
         self.assertNotEqual(self.run_("new", "package", ["package", "passengers"]), [])
         self.assertEqual(self.run_("modify", "date", ["date"]), [])
+
+
+class AppName(unittest.TestCase):  # S9 · S12 (C2 0.7.0 목록 밖 앱 이름)
+    def g(self, **kw):
+        base = {"package": None, "version": None, "task": None, "slots": {}}
+        base.update(kw)
+        return base
+
+    def test_ready_with_app_name_ok(self):
+        q = {"phase": "idle", "goal": None, "asked": None}
+        a = {"kind": "new", "status": "ready", "goal": self.g(app_name="우리메모"), "missing": []}
+        self.assertEqual(check_package_null(q, a), [])
+        self.assertEqual(check_ready_target(a), [])
+
+    def test_open_app_only_ok(self):  # 「코레일톡 열어 줘」 = package만, task null (AI PR #23)
+        a = {"kind": "new", "status": "ready", "goal": self.g(package="com.korail.talk"), "missing": []}
+        self.assertEqual(check_ready_target(a), [])
+
+    def test_ready_without_app_rejected(self):
+        a = {"kind": "new", "status": "ready", "goal": self.g(task="book_ticket"), "missing": []}
+        self.assertNotEqual(check_ready_target(a), [])
+
+    def test_ready_package_null_without_app_name_still_rejected(self):
+        q = {"phase": "idle", "goal": None, "asked": None}
+        a = {"kind": "new", "status": "ready", "goal": self.g(task="book_ticket"), "missing": []}
+        self.assertNotEqual(check_package_null(q, a), [])
+
+    def test_input_app_name_goal_any_phase_ok(self):
+        q = {"phase": "guiding", "goal": self.g(app_name="우리메모"), "asked": None}
+        a = {"kind": "new", "status": "out_of_scope", "goal": q["goal"], "missing": []}
+        self.assertEqual(check_package_null(q, a), [])
+
+    def test_app_name_does_not_skip_other_status(self):  # 준우님 #41: S9를 통째로 건너뛰지 않음
+        g = self.g(app_name="우리메모")
+        q = {"phase": "idle", "goal": None, "asked": None}
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "clarify", "goal": g, "missing": ["task"]}), [])
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "out_of_scope", "goal": g, "missing": []}), [])
+        q = {"phase": "guiding", "goal": self.g(app_name="다른앱"), "asked": None}
+        self.assertNotEqual(check_package_null(q, {"kind": "new", "status": "out_of_scope", "goal": g, "missing": []}), [])
+
+    def test_package_and_app_name_together_rejected(self):  # 준우님 #41
+        for status in ("ready", "clarify"):
+            a = {"kind": "new", "status": status, "goal": self.g(package="com.korail.talk", app_name="코레일톡"), "missing": []}
+            self.assertNotEqual(check_ready_target(a), [])
+
+    def test_blank_app_name_rejected(self):  # 준우님 #41: 스키마와 같은 기준
+        a = {"kind": "new", "status": "ready", "goal": self.g(app_name="  "), "missing": []}
+        self.assertNotEqual(check_ready_target(a), [])
+
+    def test_add_modify_need_task(self):  # 준우님 #41: 앱 열기만은 new에서만
+        for kind in ("add", "modify"):
+            a = {"kind": kind, "status": "ready", "goal": self.g(package="com.korail.talk"), "missing": []}
+            self.assertNotEqual(check_ready_target(a), [])
+            a["goal"]["task"] = "book_ticket"
+            self.assertEqual(check_ready_target(a), [])
+
+    def test_pick_with_app_name_rejected(self):
+        q = {"goal": {"package": "com.korail.talk", "task": "book_ticket", "slots": {}, "app_name": "코레일톡"}, "candidates": [{"idx": 0}]}
+        self.assertNotEqual(check_pick(q, {"action": "UNKNOWN", "meta": {"latency_ms": 1}}), [])
 
 
 if __name__ == "__main__":

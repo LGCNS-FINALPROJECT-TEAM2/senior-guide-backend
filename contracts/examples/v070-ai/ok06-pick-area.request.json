@@ -1,0 +1,60 @@
+{
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {}
+  },
+  "step": "search",
+  "candidates": [
+    {
+      "idx": 1,
+      "text": "검색",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        180,
+        1040,
+        300
+      ],
+      "src": "A11Y"
+    },
+    {
+      "idx": 3,
+      "text": "가게 A",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        500,
+        1040,
+        760
+      ],
+      "src": "A11Y"
+    },
+    {
+      "idx": 5,
+      "text": "가게 B",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "bounds": [
+        40,
+        780,
+        1040,
+        1040
+      ],
+      "src": "A11Y"
+    }
+  ],
+  "info": [
+    "가게 목록"
+  ],
+  "history": []
+}

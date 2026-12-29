@@ -53,5 +53,35 @@
     "file": "bad10-date-placeholder-no-date-slot.json",
     "expect": "fail",
     "note": "업무 slots에 date가 없는데 날짜 빈칸 {date_say} · {date_ym} · {date_d}를 씀(M4, 박준우 #25 리뷰 12/17)"
+  },
+  {
+    "file": "bad11-category-omitted.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/22 회의) category 칸을 뺌 → 틀림. 모르면 칸을 빼지 말고 null로"
+  },
+  {
+    "file": "bad12-target-slot-unknown.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/22 우진님) target_slot이 업무 slots에 없는 이름(seat_class) → M10 틀림"
+  },
+  {
+    "file": "bad13-app-version-to-null.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 우진님 #41) 맨 위 app_version_range.to가 null → 틀림. 확인한 버전까지 꼭 적음"
+  },
+  {
+    "file": "bad14-package-too-long.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 우진님 #41) package 201자 → 틀림(200자까지)"
+  },
+  {
+    "file": "bad15-edge-id-too-long.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 준우님 #41) 선 id 65자 → 틀림(64자까지, C1 edgeId와 같음)"
+  },
+  {
+    "file": "bad16-help-too-long.json",
+    "expect": "fail",
+    "note": "(C3 0.7.0 · 12/24) help 121자 → 틀림(120자까지)"
   }
 ]

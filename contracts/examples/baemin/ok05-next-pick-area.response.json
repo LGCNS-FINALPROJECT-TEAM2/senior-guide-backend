@@ -1,0 +1,19 @@
+{
+  "requestId": "b0000000-0011",
+  "snapshotId": "snap_b011",
+  "status": "PICK_BY_USER",
+  "target": null,
+  "scroll": null,
+  "say": "원하시는 가게를 골라 주세요",
+  "source": "AI",
+  "confidence": 0.95,
+  "timing": {
+    "serverMs": 2310,
+    "aiMs": 2140
+  },
+  "pickMode": "AREA",
+  "pickTargets": [
+    3,
+    5
+  ]
+}

@@ -20,5 +20,26 @@
     "httpStatus": 200,
     "expect": "schema_fail",
     "note": "틀린 예시: ASK인데 ask 없음"
+  },
+  {
+    "file": "ok02-pick-popup-close.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "note": "(0.7.0 [안]) baemin ok04를 서버가 옮긴 것: true · false는 그대로, null · 없음은 is_popup을 뺌"
+  },
+  {
+    "file": "ok02-pick-popup-close.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok02-pick-popup-close.request.json",
+    "note": "이름이 같은 닫기 둘 중 팝업 안의 칸"
+  },
+  {
+    "file": "bad02-pick-popup-not-boolean.request.json",
+    "operationId": "aiPick",
+    "kind": "request",
+    "expect": "schema_fail",
+    "note": "틀림(0.7.0): is_popup이 글자"
   }
 ]

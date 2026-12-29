@@ -1,0 +1,20 @@
+{
+  "action": "PICK_BY_USER",
+  "pick": null,
+  "scroll": null,
+  "say": "원하시는 가게를 골라 주세요",
+  "confidence": 0.95,
+  "expect_next": "가게 화면",
+  "meta": {
+    "latency_ms": 1730,
+    "input_tokens": 980,
+    "output_tokens": 45,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  },
+  "pick_mode": "AREA",
+  "pick_targets": [
+    3,
+    5
+  ]
+}
