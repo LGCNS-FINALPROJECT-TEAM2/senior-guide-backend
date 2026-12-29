@@ -28,11 +28,16 @@ public final class TestTokens {
     }
 
     public static String sign(String accountId, KeyPair keys, Instant expiresAt) {
+        return sign(accountId, keys, Instant.now(), expiresAt);
+    }
+
+    /** 이미 만료된 토큰은 발급 시각도 만료보다 앞이어야 「만료」로 거절된다. */
+    public static String sign(String accountId, KeyPair keys, Instant issuedAt, Instant expiresAt) {
         try {
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
                     .subject(accountId)
                     .issuer("dotori-account-dev")
-                    .issueTime(new Date())
+                    .issueTime(Date.from(issuedAt))
                     .expirationTime(Date.from(expiresAt))
                     .build();
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);

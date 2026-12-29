@@ -31,3 +31,15 @@ tasks.register('devToken', JavaExec) {
         args project.property('devKeyDir')
     }
 }
+
+// 가족 시험용 짧은 토큰: ./gradlew :guide-service:familyTokens -PfamilyCount=5 -PfamilyUntil=2026-12-31T23:59:00+09:00
+// devToken이 만든 열쇠를 그대로 쓰고, 열쇠 폴더의 family/에 가족마다 파일 하나씩 만듦(토큰은 화면에 안 찍음)
+tasks.register('familyTokens', JavaExec) {
+    group = 'dotori'
+    description = '가족 시험 계정의 짧은 출입증을 가족 수만큼 만든다 (저장소 밖에 저장)'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.dotori.guide.dev.FamilyTokenTool'
+    jvmArgs '-Dstdout.encoding=UTF-8'
+    args project.findProperty('devKeyDir') ?: "${System.getProperty('user.home')}/.dotori-dev".toString(),
+            project.findProperty('familyCount') ?: '', project.findProperty('familyUntil') ?: ''
+}

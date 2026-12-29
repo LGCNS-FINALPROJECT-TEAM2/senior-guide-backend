@@ -71,8 +71,36 @@ class MemoryInFlightJobsTest {
     }
 
     @Test
+    void readStoppedFewMsBeforeDeadlineIsDeadline() throws Exception {
+        assertThat(codeWhenFailsAt(Duration.ofMillis(14_995), true)).isEqualTo("JOB_DEADLINE");
+    }
+
+    @Test
     void connectFailureAfterDeadlineKeepsItsCode() throws Exception {
         assertThat(codeWhenFailsAt(Duration.ofSeconds(16), false)).isEqualTo("CONNECTION");
+    }
+
+    /**
+     * 마감까지 기다렸는데 벽시계가 조금 늦게 가도 「잠시만요」를 한 번 더 주지 않는다(5.1.2.2).
+     * 시계를 멈춰 두고 실제로만 0.3초 기다리게 해 두 시계가 어긋난 때를 만든다.
+     */
+    @Test
+    void waitingUntilDeadlineIsDeadlineEvenIfClockLags() {
+        MemoryInFlightJobs shortJobs = new MemoryInFlightJobs(clock, Duration.ofSeconds(8), Duration.ofMillis(300));
+        CountDownLatch never = new CountDownLatch(1);
+        shortJobs.start("job-lag", "gs_1", headers -> {
+            try {
+                never.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return JsonNodeFactory.instance.objectNode();
+        }, "trace-1");
+
+        InFlightJobs.Outcome out = shortJobs.await("job-lag");
+
+        assertThat(out.pending()).isFalse();
+        assertThat(out.error().code()).isEqualTo("JOB_DEADLINE");
     }
 
     private String codeWhenFailsAt(Duration at, boolean readStopped) throws Exception {
