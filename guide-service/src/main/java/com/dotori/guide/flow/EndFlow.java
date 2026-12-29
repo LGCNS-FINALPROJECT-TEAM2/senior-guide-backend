@@ -22,13 +22,16 @@ public class EndFlow {
     private final Clock clock;
     private final PickHistory history;
     private final RequestLedger ledger;
+    private final ConfirmGate confirms;
 
-    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock, PickHistory history, RequestLedger ledger) {
+    EndFlow(SessionStore store, InFlightJobs jobs, Clock clock, PickHistory history, RequestLedger ledger,
+            ConfirmGate confirms) {
         this.store = store;
         this.jobs = jobs;
         this.clock = clock;
         this.history = history;
         this.ledger = ledger;
+        this.confirms = confirms;
     }
 
     public EndResponse handle(String accountId, EndRequest req) {
@@ -40,6 +43,7 @@ public class EndFlow {
         jobs.cancelSession(s.getId());
         history.clear(s.getId());
         ledger.clear(s.getId());
+        confirms.clear(s.getId());
         s.end(req.endType(), clock.instant());
         store.save(s);
         String say = "COMPLETED".equals(req.endType()) ? "수고하셨어요" : "안내를 마칠게요";
