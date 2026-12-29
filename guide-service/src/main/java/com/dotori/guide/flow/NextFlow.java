@@ -151,6 +151,14 @@ public class NextFlow {
                     ? "어떤 앱인지 먼저 말씀해 주세요" : "무엇을 할지 먼저 말씀해 주세요", t0);
         }
 
+        // 목록 끝: 같은 화면 번호라 아래로 가면 앞의 scroll 답이 다시 나감. 기억한 답을 찾거나 AI를 부르기 전에 끝냄(C1 0.18.0 「긴 목록」).
+        // 사람 이름을 찾던 목록이면 되묻는 것이 계약이지만 지금은 송금 안내가 없어 모두 직접 고르기
+        if (req.noMove()) {
+            // 같은 화면에 기억해 둔 「네」가 뒤의 재조회에서 다시 나가지 않게 함
+            confirms.forgetAnswer(s, req);
+            return rule(req, newSessionId, "PICK_BY_USER", "AI_UNSURE", "목록 끝까지 봤어요. 화면에서 직접 골라 주세요", t0);
+        }
+
         // 예매 · 주문하기 확인의 「네 / 아니요」와 그 재전송은 AI를 부르지 않고 답함(C1 「확인 뒤 짚기 흐름」)
         NextResponse decided = confirms.before(s, req, newSessionId, t0);
         if (decided != null) {

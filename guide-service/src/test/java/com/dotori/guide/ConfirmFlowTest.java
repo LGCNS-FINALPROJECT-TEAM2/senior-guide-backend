@@ -21,6 +21,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -425,6 +426,56 @@ class ConfirmFlowTest {
             assertThat(r.path("status").asText()).isEqualTo("GUIDE");
             assertThat(r.path("confirmedId").asText()).isEqualTo(confirmId(asked));
         }
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+    }
+
+    /** 목록 끝(NO_MOVE)은 기억한 「네」보다 먼저 답하고, 그 뒤 재조회와 늦은 재전송에도 옛 「네」로 짚지 않음. */
+    @ParameterizedTest
+    @ValueSource(strings = {"waiting", "resend"})
+    void listEndDropsYes(String after) throws Exception {
+        String sid = startGuiding();
+        stubPick(tap(0.95));
+        ObjectNode yes = askedThenYes(sid);
+        AI.resetRequests();
+        ObjectNode end = waiting(sid, "12월 5일", "req_end");
+        end.put("stuck", "NO_MOVE");
+        JsonNode r = call(NEXT, end);
+        assertNotGuided(r);
+        assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+        AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
+        assertNotGuided(call(NEXT, "resend".equals(after) ? yes : waiting(sid, "12월 5일", "req_w")));
+    }
+
+    /** 앞 목록에서 보낸 NO_MOVE가 새 화면의 질문이나 「네」 뒤에 늦게 와도, 새 확인 번호와 「네」는 그대로(우진님 #54 12/29). */
+    @ParameterizedTest
+    @CsvSource({"before yes, yes", "after yes, waiting", "after yes, resend"})
+    void lateListEndKeepsNewYes(String when, String after) throws Exception {
+        String sid = startGuiding();
+        ObjectNode scroll = tap(0.95);
+        scroll.put("action", "SCROLL").putNull("pick");
+        scroll.putObject("scroll").put("dir", "NEXT");
+        stubPick(scroll);
+        ObjectNode list = screen(sid, "1", "출발", "12월 5일");
+        assertThat(call(NEXT, list).path("scroll").path("dir").asText()).isEqualTo("NEXT");
+        stubPick(tap(0.95));
+        JsonNode asked = call(NEXT, screen(sid, "2", "예매", "12월 5일"));
+        assertAsked(asked, "예매");
+        ObjectNode yes = answer(screen(sid, "3", "예매", "12월 5일"), asked, "YES");
+        if ("after yes".equals(when)) {
+            assertThat(call(NEXT, yes).path("status").asText()).isEqualTo("GUIDE");
+        }
+        AI.resetRequests();
+        ObjectNode end = list.deepCopy();
+        end.put("requestId", "req_end").put("stuck", "NO_MOVE");
+        assertThat(call(NEXT, end).path("status").asText()).isEqualTo("PICK_BY_USER");
+        ObjectNode next = yes;
+        if ("waiting".equals(after)) {
+            next = screen(sid, "3", "예매", "12월 5일");
+            next.put("requestId", "req_w3").put("stuck", "WAITING");
+        }
+        JsonNode r = call(NEXT, next);
+        assertThat(r.path("status").asText()).as(r.toString()).isEqualTo("GUIDE");
+        assertThat(r.path("confirmedId").asText()).isEqualTo(confirmId(asked));
         AI.verify(0, postRequestedFor(urlEqualTo("/ai/v1/pick")));
     }
 

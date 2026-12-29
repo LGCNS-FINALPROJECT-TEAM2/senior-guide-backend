@@ -131,6 +131,37 @@ class PickHistoryTest {
         assertThat(pickedTexts(lastPick())).containsExactly("출발", "역 고르기");
     }
 
+    /** 넘겨도 목록이 그대로(NO_MOVE)면 AI를 부르지 않고, 같은 화면 번호로 기억한 scroll 답도 다시 주지 않음(C1 0.18.0). */
+    @Test
+    void listEndAsksUserToPick() throws Exception {
+        String sid = startGuiding();
+        ObjectNode scroll = (ObjectNode) read("/contracts/c2/ok02-pick-tap.response.json");
+        scroll.put("action", "SCROLL").putNull("pick");
+        scroll.putObject("scroll").put("dir", "NEXT");
+        AI.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json").withBody(mapper.writeValueAsBytes(scroll))));
+        ObjectNode first = screen(sid, 1, "수서");
+        assertThat(call(first).path("scroll").path("dir").asText()).isEqualTo("NEXT");
+
+        ObjectNode end = first.deepCopy();
+        end.put("requestId", "req-0001-end").put("stuck", "NO_MOVE");
+        for (int i = 0; i < 2; i++) { // 다시 보내도 같은 답
+            JsonNode r = call(end);
+            assertThat(r.path("status").asText()).isEqualTo("PICK_BY_USER");
+            assertThat(r.path("reason").asText()).isEqualTo("AI_UNSURE");
+            assertThat(r.path("source").asText()).isEqualTo("RULE");
+            assertThat(r.path("snapshotId").asText()).isEqualTo(first.path("snapshotId").asText());
+            assertThat(r.path("say").asText()).isEqualTo("목록 끝까지 봤어요. 화면에서 직접 골라 주세요");
+            assertThat(r.has("scroll")).isFalse();
+        }
+        assertThat(AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")))).hasSize(1);
+
+        // 목록 끝을 말한 뒤에도 새 화면이면 안내가 이어짐
+        AI.resetAll();
+        stubPick(0);
+        assertThat(call(screen(sid, 2, "출발")).path("status").asText()).isEqualTo("GUIDE");
+    }
+
     @Test
     void keepsOnlyLastThree() throws Exception {
         String sid = startGuiding();

@@ -103,6 +103,11 @@ public final class GuideDtos {
         public boolean waiting() {
             return "WAITING".equals(stuck);
         }
+
+        /** 넘겼는데 목록이 그대로(목록 끝, C1 0.18.0). 화면 번호는 앞의 scroll 답과 같다. */
+        public boolean noMove() {
+            return "NO_MOVE".equals(stuck);
+        }
     }
 
     /** CONFIRM에 대한 「네 / 아니요」(C1 next.confirmation). */
