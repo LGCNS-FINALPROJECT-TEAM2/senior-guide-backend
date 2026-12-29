@@ -50,7 +50,7 @@ class VerifiedCutoverTest {
                     """);
                 String schema = Files.readString(ROOT.resolve("dev/spring/c3-ops.sql"));
                 // These synthetic fixtures model the release table after the separate format migration.
-                String oldConstraint = "body->>'schema_version'='c3/0.4.0'";
+                String oldConstraint = "body->>'schema_version'='c3/0.5.0'";
                 assertThat(schema).contains(oldConstraint);
                 statement.execute(schema.replace(oldConstraint,
                         "body->>'schema_version' IN ('c3/0.4.0','c3/0.5.0')"));

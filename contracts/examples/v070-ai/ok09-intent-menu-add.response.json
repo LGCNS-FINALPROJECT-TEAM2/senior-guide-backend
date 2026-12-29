@@ -1,0 +1,35 @@
+{
+  "kind": "add",
+  "status": "ready",
+  "goal": {
+    "package": "com.sampleapp",
+    "version": null,
+    "task": "order_food",
+    "slots": {
+      "menu": [
+        "짜장면",
+        "탕수육"
+      ]
+    }
+  },
+  "changes": [
+    {
+      "slot": "menu",
+      "op": "add",
+      "value": "탕수육"
+    }
+  ],
+  "unresolved": [],
+  "missing": [],
+  "clarify": null,
+  "out_of_scope": null,
+  "notices": [],
+  "confirm": "탕수육을 추가할까요?",
+  "meta": {
+    "latency_ms": 1650,
+    "input_tokens": 2300,
+    "output_tokens": 120,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai02-v1.0"
+  }
+}
