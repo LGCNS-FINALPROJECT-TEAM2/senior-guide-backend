@@ -55,11 +55,11 @@ class ConfirmRulesTest {
 
     private static Element el(int idx, String text, boolean clickable) {
         return new Element(idx, null, null, text, null, clickable ? "BUTTON" : "TEXT", clickable, false, false, false,
-                null, null, "A11Y", null, null, null, null);
+                null, null, "A11Y", null, null, null, null, null);
     }
 
     private static Element seat(String text, boolean checked) {
         return new Element(9, null, null, text, null, "BUTTON", true, false, false, false, null, null, "A11Y", null,
-                checked, null, null);
+                checked, null, null, null);
     }
 }

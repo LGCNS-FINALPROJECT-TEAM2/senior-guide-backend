@@ -255,6 +255,9 @@ public class NextFlow {
             c.put("scrollable", Boolean.TRUE.equals(e.scrollable()));
             c.put("src", e.src());
             c.put("parent_idx", e.parentIdx());
+            if (e.isPopup() != null) { // 앱이 팝업 안인지 모르면 칸을 뺌(C2 0.7.0)
+                c.put("is_popup", e.isPopup());
+            }
             c.put("rid", e.rid());
             c.put("cls", e.cls());
             if (e.bounds() != null && e.bounds().size() == 4) {

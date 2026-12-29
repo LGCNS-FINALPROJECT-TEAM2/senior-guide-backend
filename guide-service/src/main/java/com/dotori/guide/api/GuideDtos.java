@@ -156,7 +156,8 @@ public final class GuideDtos {
             Boolean enabled,
             Boolean checked,
             Boolean scrollable,
-            Integer parentIdx) {
+            Integer parentIdx,
+            Boolean isPopup) {
 
         /**
          * AI · 응답 · 기록에 써도 되는 글자. 앱이 값을 가려야 하는 칸(filled가 오거나 비밀번호)인데
