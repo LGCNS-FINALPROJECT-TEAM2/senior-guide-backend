@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -180,6 +181,39 @@ class PickHistoryTest {
         assertThat(lastPick().path("step").asText()).isEqualTo("other");
     }
 
+    /** 앱의 isPopup은 true · false만 AI에 is_popup으로 넘기고, null · 없음이면 칸을 뺌(C1 0.18.0 · C2 0.7.0). */
+    @Test
+    void popupFlagReachesAi() throws Exception {
+        String sid = startGuiding();
+        stubPick(0);
+        ObjectNode req = screen(sid, 1, "출발");
+        ((ObjectNode) req.path("screen")).set("elements",
+                read("/contracts/c1/baemin-ok04-next-popup-close.request.json").path("screen").path("elements"));
+        JsonNode r = call(req);
+        assertThat(r.path("status").asText()).isEqualTo("GUIDE");
+        assertThat(r.path("target").path("idx").asInt()).as("글자 칸 3번을 고르면 부모 버튼").isEqualTo(2);
+
+        JsonNode expected = read("/contracts/c2/baemin-ok02-pick-popup-close.request.json").path("candidates");
+        assertThat(popupFlags(lastPick().path("candidates"))).isEqualTo(popupFlags(expected))
+                .containsExactly("0=false", "2=true", "3=true", "4=false", "5=없음", "6=없음");
+    }
+
+    /** 후보는 150개까지: 150번째는 표시가 그대로 가고 151번째는 후보에 없음. 순번이 아니라 앱 번호(idx)에 붙음. */
+    @Test
+    void popupFlagAtCandidateLimit() throws Exception {
+        String sid = startGuiding();
+        stubPick(0);
+        ObjectNode req = screen(sid, 1, "출발");
+        ArrayNode elements = ((ObjectNode) req.path("screen")).putArray("elements");
+        for (int i = 1; i <= 151; i++) {
+            elements.addObject().put("idx", i + 2).put("text", "칸" + i).put("role", "BUTTON")
+                    .put("clickable", true).put("src", "A11Y").put("isPopup", i >= 150);
+        }
+        call(req);
+        List<String> flags = popupFlags(lastPick().path("candidates"));
+        assertThat(flags).hasSize(150).endsWith("151=false", "152=true");
+    }
+
     @Test
     void endedSessionForgetsHistory() throws Exception {
         String sid = startGuiding();
@@ -234,6 +268,14 @@ class PickHistoryTest {
         List<LoggedRequest> all = AI.findAll(postRequestedFor(urlEqualTo("/ai/v1/pick")));
         assertThat(all).isNotEmpty();
         return mapper.readTree(all.get(all.size() - 1).getBodyAsString());
+    }
+
+    private static List<String> popupFlags(JsonNode candidates) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode c : candidates) {
+            out.add(c.path("idx").asInt() + "=" + (c.has("is_popup") ? c.path("is_popup").toString() : "없음"));
+        }
+        return out;
     }
 
     private static List<String> pickedTexts(JsonNode pickInput) {

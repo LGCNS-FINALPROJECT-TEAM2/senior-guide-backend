@@ -192,7 +192,7 @@ class SensitiveScreenTest {
             Element e = elements[i];
             return new Element(i, e.rid(), e.cls(), e.text(), e.desc(), e.role(), e.clickable(), e.selected(),
                     e.editable(), e.password(), e.filled(), e.bounds(), e.src(), e.enabled(), e.checked(),
-                    e.scrollable(), e.parentIdx());
+                    e.scrollable(), e.parentIdx(), e.isPopup());
         }).toList();
     }
 
@@ -219,12 +219,12 @@ class SensitiveScreenTest {
     /** 앱이 값을 가리고 채워졌는지만 보낸 칸. */
     private static Element filledOnly() {
         return new Element(0, null, null, null, null, "TEXT", false, false, false, false, true, null, "A11Y", true,
-                null, null, null);
+                null, null, null, null);
     }
 
     private static Element element(String text, String desc, boolean clickable, boolean editable, boolean password,
                                    Integer parent) {
         return new Element(0, null, null, text, desc, "TEXT", clickable, false, editable, password, null, null,
-                "A11Y", true, null, null, parent);
+                "A11Y", true, null, null, parent, null);
     }
 }
