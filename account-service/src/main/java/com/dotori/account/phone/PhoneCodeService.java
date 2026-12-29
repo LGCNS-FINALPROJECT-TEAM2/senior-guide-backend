@@ -2,6 +2,7 @@ package com.dotori.account.phone;
 
 import com.dotori.account.api.ApiException;
 import com.dotori.account.sms.SmsSender;
+import com.dotori.account.sms.SmsUnknownException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,9 +55,11 @@ public class PhoneCodeService {
     /**
      * POST /v1/auth/phone/code. 판단 순서: 막힘 → 60초에 1번 → 하루 5통 → 앞 번호 끝내기 → 새 번호 저장 → 문자.
      * 가입한 번호인지는 여기서 절대 다르게 답하지 않는다(번호를 넣어 회원 여부를 알아내지 못하게, C1).
-     * 문자 보내기가 실패하면 예외가 나가면서 이 트랜잭션 전체가 되돌려진다(보낸 수도 안 올라감).
+     * 문자가 확실히 안 나갔으면 예외가 나가면서 이 트랜잭션 전체가 되돌려진다(보낸 수도 안 올라감).
+     * 나갔는지 모르면(SmsUnknownException) 되돌리지 않는다: 되돌리면 업체가 느릴 때 60초 · 하루 5통 한도 없이
+     * 문자가 계속 나가고 요금이 붙는다. 어르신은 60초 뒤 새 번호를 받는다.
      */
-    @Transactional
+    @Transactional(noRollbackFor = SmsUnknownException.class)
     public Issued sendCode(String phoneNumber) {
         Instant now = clock.instant();
         String phoneKey = hasher.phoneKey(phoneNumber);

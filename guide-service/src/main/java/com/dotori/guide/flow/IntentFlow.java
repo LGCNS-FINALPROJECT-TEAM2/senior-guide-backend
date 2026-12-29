@@ -51,6 +51,8 @@ public class IntentFlow {
             "아니", "아니요", "아니오", "아뇨", "아니에요", "틀려", "틀려요", "틀렸어요");
 
     static final String CLARIFY_LIMIT = "CLARIFY_LIMIT";
+    /** 확인 중(CONFIRMING)의 asked 자리 표시: 안내 중 새로 말한 일이라 「네」면 앱을 열고, 「아니요」면 하던 안내로 돌아감. AI에는 안 보냄 */
+    private static final String NEW_WHILE_GUIDING = "new_while_guiding";
     private final SessionStore store;
     private final InFlightJobs jobs;
     /**
@@ -70,6 +72,7 @@ public class IntentFlow {
     private final boolean newAsksAppTaskOnly;
     private final boolean checkChanges;
     private final boolean appOpenRules;
+    private final boolean keepGoalOnDecline;
     private final RequestLedger ledger;
 
     IntentFlow(SessionStore store, InFlightJobs jobs, AiClient ai, ConsentReader consent, ObjectMapper mapper,
@@ -80,6 +83,7 @@ public class IntentFlow {
                @Value("${dotori.guide.new-asks-app-task-only:true}") boolean newAsksAppTaskOnly,
                @Value("${dotori.guide.check-changes:true}") boolean checkChanges,
                @Value("${dotori.guide.app-open-rules:true}") boolean appOpenRules,
+               @Value("${dotori.guide.keep-goal-on-decline:true}") boolean keepGoalOnDecline,
                RequestLedger ledger) {
         this.store = store;
         this.jobs = jobs;
@@ -95,6 +99,7 @@ public class IntentFlow {
         this.newAsksAppTaskOnly = newAsksAppTaskOnly;
         this.checkChanges = checkChanges;
         this.appOpenRules = appOpenRules;
+        this.keepGoalOnDecline = keepGoalOnDecline;
         this.ledger = ledger;
     }
 
@@ -202,7 +207,12 @@ public class IntentFlow {
             return stopNoConsent(s, req);
         }
         Map<String, Object> before = s.getResumeGoal();
-        if (before != null) {
+        boolean openNew = "YES".equals(value) && NEW_WHILE_GUIDING.equals(s.getAsked());
+        s.setAsked(null);
+        if (openNew) {
+            // 안내 중 말한 새 일에 「네」: 하던 목표는 버리고 처음 요청처럼 앱을 엶
+            s.setResumeGoal(null);
+        } else if (before != null) {
             // 안내 중에 바꾼 목표의 확인: 앱을 다시 열지 않고 지금 화면에서 이어 감(통합 뒤 수정)
             s.setResumeGoal(null);
             s.setPhase(Phase.GUIDING);
@@ -229,14 +239,24 @@ public class IntentFlow {
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "OPEN_APP", null, null,
                     null, new AppRef(pkg, null), Goals.toC1(s.getGoal()), Goals.openSay(pkg), null);
         }
-        // 「아니요」면 같은 세션에서 무엇을 바꿀지 묻는다(AI 안 부름, C1 0.8.0)
+        // 「아니요」면 같은 세션에서 무엇을 바꿀지 묻는다(AI 안 부름, C1 0.8.0). 들은 값은 그대로 둬서
+        // 「부산으로」라고만 해도 도착역만 바뀐다(C1 예시 korail ok24, BUG-012). 앱만 열기(task null)는 지킬 값이 없음
         s.setPhase(Phase.IDLE);
-        s.setGoal(null);
-        s.setAsked(null);
+        if (!keepGoalOnDecline || Goals.toC1(s.getGoal()) == null) {
+            s.setGoal(null);
+        }
         store.save(s);
-        String q = "어떻게 바꿀까요?";
-        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", null, null,
-                new Ask("QUESTION", q, null), null, null, q, null);
+        return askWhatToChange(s, req, null, "어떻게 바꿀까요?");
+    }
+
+    private static IntentResponse askWhatToChange(GuideSession s, IntentRequest req, List<Notice> notices, String say) {
+        return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", notices, null,
+                new Ask("QUESTION", "어떻게 바꿀까요?", null), null, Goals.toC1(s.getGoal()), say, null);
+    }
+
+    /** 시작 확인에 「아니요」 한 뒤 무엇을 바꿀지 듣는 중. 이때만 IDLE인데 목표가 있음. */
+    private static boolean changing(GuideSession s) {
+        return s.getPhase() == Phase.IDLE && s.getGoal() != null;
     }
 
     private IntentResponse startAi(String accountId, String traceId, GuideSession s, IntentRequest req,
@@ -283,10 +303,12 @@ public class IntentFlow {
                 in.put("step", "other");
             }
             default -> {
-                in.put("phase", "idle");
-                in.put("goal", null);
+                // 「어떻게 바꿀까요?」에 답하는 중이면 하던 목표를 고치는 말로 넘김: C2에서 바꾸기(modify)는 guiding에서만 됨
+                boolean changing = changing(s);
+                in.put("phase", changing ? "guiding" : "idle");
+                in.put("goal", changing ? s.getGoal() : null);
                 in.put("asked", null);
-                in.put("step", null);
+                in.put("step", changing ? "other" : null);
             }
         }
         in.put("external_ai", externalAi);
@@ -359,6 +381,7 @@ public class IntentFlow {
         if ("cancel".equals(out.path("kind").asText())) {
             s.setPhase(Phase.IDLE);
             s.setGoal(null);
+            s.setResumeGoal(null);
             store.save(s);
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "DONE", nullIfEmpty(notices),
                     null, null, null, null, "알겠어요. 그만할게요", "USER_CANCELLED");
@@ -402,15 +425,23 @@ public class IntentFlow {
         requireChangesMatch(s, goal, out);
         boolean sameApp = Goals.packageOf(goal).equals(Goals.packageOf(s.getGoal()));
         // 안내 중 같은 앱에서 바꾸기 · 더하기면 바꾸기 전 목표를 두고 확인만 받음(「네」 뒤 OPEN_APP으로 가지 않음)
-        s.setResumeGoal(s.getPhase() == Phase.GUIDING && sameApp && ("modify".equals(kind) || "add".equals(kind))
-                ? s.getGoal() : null);
+        boolean editing = s.getPhase() == Phase.GUIDING && sameApp && ("modify".equals(kind) || "add".equals(kind));
+        s.setResumeGoal(editing ? s.getGoal() : guidedGoal(s));
+        s.setAsked(!editing && s.getResumeGoal() != null ? NEW_WHILE_GUIDING : null);
         s.setGoal(goal);
         s.setPhase(Phase.CONFIRMING);
-        s.setAsked(null);
         s.setClarifyCount(0);
         store.save(s);
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
                 new Ask("CONFIRM", confirm, YES_NO), null, Goals.toC1(goal), confirm, null);
+    }
+
+    /** 안내하던 목표. 새 일을 되묻거나 확인받는 동안 들고 있다가 「아니요」면 되돌림(BUG-012 · SFR-051). 안내 중이 아니었으면 null. */
+    private Map<String, Object> guidedGoal(GuideSession s) {
+        if (!keepGoalOnDecline) {
+            return null;
+        }
+        return s.getPhase() == Phase.GUIDING ? s.getGoal() : s.getResumeGoal();
     }
 
     /**
@@ -426,7 +457,8 @@ public class IntentFlow {
         }
         String kind = out.path("kind").asText();
         boolean edit = "modify".equals(kind) || "add".equals(kind);
-        boolean sentToAi = s.getPhase() == Phase.CLARIFYING || s.getPhase() == Phase.GUIDING;
+        boolean sentToAi = s.getPhase() == Phase.CLARIFYING || s.getPhase() == Phase.GUIDING
+                || changing(s);
         boolean sameJob = Goals.sameApp(before, goal)
                 && Objects.equals(before.get("task"), goal.get("task"));
         if (!edit && !(sentToAi && sameJob)) {
@@ -514,6 +546,7 @@ public class IntentFlow {
         });
         List<String> options = "package".equals(about)
                 ? apps.appOptions(raw, installed) : (raw.isEmpty() ? null : raw);
+        s.setResumeGoal(guidedGoal(s));
         if (count > clarifyLimit) {
             return overLimit(s, req, goal, notices, about, options, count);
         }
@@ -555,10 +588,10 @@ public class IntentFlow {
         }
         log.info("new request asked slot, skipped session={}", logId(s));
         String confirm = Goals.appName(Goals.packageOf(goal)) + "에서 안내할게요. 말씀 안 하신 건 화면에서 골라 주세요. 맞으세요?";
-        s.setResumeGoal(null);
+        s.setResumeGoal(guidedGoal(s));
+        s.setAsked(s.getResumeGoal() != null ? NEW_WHILE_GUIDING : null);
         s.setGoal(goal);
         s.setPhase(Phase.CONFIRMING);
-        s.setAsked(null);
         s.setClarifyCount(0);
         store.save(s);
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", nullIfEmpty(notices), null,
@@ -606,6 +639,9 @@ public class IntentFlow {
             String q = "아까 여쭌 것에 답해 주세요";
             return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "ASK", all, null,
                     new Ask("QUESTION", q, null), null, Goals.toC1(s.getGoal()), message, null);
+        }
+        if (changing(s)) {
+            return askWhatToChange(s, req, all, message);
         }
         // 안내 중: 알리고 이어 감. 폰은 지금 화면으로 next
         return new IntentResponse(s.getId(), req.requestId(), req.utteranceId(), "GUIDE", all, null,

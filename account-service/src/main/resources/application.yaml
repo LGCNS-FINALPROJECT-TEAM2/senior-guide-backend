@@ -37,6 +37,17 @@ dotori:
     refresh-ttl: 30d
     # 서명 비밀키(PKCS#8 PEM, 또는 머리줄 없는 base64). 비면 어느 프로필이든 서버가 안 뜸
     private-key: ${ACCOUNT_JWT_PRIVATE_KEY:}
+  sms:
+    # mock = 아무 데도 안 보냄(기본) · solapi = 진짜로 보냄(요금이 나감). 다른 값이면 서버가 안 뜸
+    provider: ${ACCOUNT_SMS_PROVIDER:mock}
+    solapi:
+      base-url: https://api.solapi.com
+      # solapi로 켰는데 셋 중 하나라도 비면 서버가 안 뜸. 발신 번호는 솔라피에 등록한 번호, 숫자만
+      api-key: ${ACCOUNT_SOLAPI_API_KEY:}
+      api-secret: ${ACCOUNT_SOLAPI_API_SECRET:}
+      from: ${ACCOUNT_SOLAPI_FROM:}
+      connect-timeout: 2s
+      timeout: 5s              # 답을 끝까지 받는 시간. 이 동안 DB 연결 하나를 잡고 있어 길게 두지 않음
   phone:
     # 숫자는 C4 phone_code 그대로(한도 2개는 [안]). 바꾸면 C4도 같이
     code-ttl: 10m              # expires_ms 600000

@@ -11,6 +11,8 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    // 가짜 솔라피(안내 서비스와 같은 판)
+    testImplementation 'org.wiremock:wiremock-standalone:3.13.1'
     // 시험용 진짜 PostgreSQL 17을 Docker 없이 띄움(안내 서비스와 같은 방식)
     testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
     testImplementation enforcedPlatform('io.zonky.test.postgres:embedded-postgres-binaries-bom:17.5.0')
