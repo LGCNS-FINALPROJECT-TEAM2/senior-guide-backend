@@ -11,7 +11,7 @@
 | 파일 | 계약 | 주인 · 승인 | 기록된 버전 |
 |---|---|---|---|
 | `c1-app-server.openapi.yaml` | C1 폰 앱 ↔ 서버 (카카오 로그인 · 시작 · 다음 · 결과 · 끝). 0.7.0: 카카오 인증 · 확인 뒤 짚기(`CONFIRM`) · STOP은 못 읽는 보안 화면만 · 0.9.0: 사진 요청 · 사용 기록 · 앱 판 | 김우석 · 송석주 | 0.18.0 초안 (12/24 확정 초안: 외부 AI 동의 필수 · 꺼짐 STOP · 못 읽음 503 · 강조 0.9 이상 · choices 없음 + 옛 PR #17 · 우진님 2:33 · no_installed_app) |
-| `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기 · 처음 보는 화면 분석) | 김우석 · 박준우 | 0.7.0 초안 (`app_name` · PoolTimeout = `AI_BUSY`) |
+| `c2-server-ai.openapi.yaml` | C2 서버 ↔ AI (의도 파악 · 칸 고르기 · 처음 보는 화면 분석) | 김우석 · 박준우 | 0.7.1 초안 (`app_name` · PoolTimeout = `AI_BUSY`) |
 | `c3-connectome.schema.json` · `c3-maps.openapi.yaml` | C3 커넥톰 지도 파일 모양 · 지원 앱 목록 · 지도 내려받기 · 앱 지원 단계 | 박준우 · 송석주 | 0.7.0 초안 (category 생략 금지 · 지도 파일 `c3/0.5.0`) |
 | `examples/korail-map/` | C3 코레일 예매 지도(설명용, 「예매」는 확인 뒤 짚기 · 결제 화면은 WAIT · 도착역 목록 밖이면 아래로 넘기기) + 틀린 지도 10개(0.7.0 category 생략 포함) | | |
 | `c4-common.yaml` | C4 공통 상태 · 오류 코드 · 시간 한도 · 민감 화면 · **C2 오류 → C1 응답 짝** · 하위 호환 · AI 한도 | 파트장 세 분 | 0.4.0 초안 |
@@ -25,11 +25,11 @@
 | `examples/v090/` | C1 0.9.0 새 칸 예시 23개: 사진 요청 한 바퀴 · 사진 못 보냄 · LEARN · choices · scroll AUTO · 미동의 STOP(0.17.0) · goal로 다시 열기 · AI 한도 · traces 두 번 · 413 · 426 · 틀린 예시 7(0.17.0: 미동의 choices · frameSig 63자 · 사진과 못 보낸 이유 함께) | | |
 | `examples/v040-ai/` | C2 0.4.0 예시 12개: analyze 요청 · 응답 · label · does 후보 · alt_pick · DONE · external_ai false · user_context · 틀린 예시 3 | | |
 | `examples/v060-ai/` | C2 0.6.0 예시 21개(정상 요청 6 · 정상 응답 7 · 오류 예시 8). 값 없는 book_ticket ready · 앱 모름(package null) clarify · 값 없는 pick · llm_latency_ms · 앱을 되묻던 중 범위 밖 답 | | |
-| `examples/v070-ai/` | C2 0.7.0 예시 6개: 목록 밖 앱 이름(`app_name`)으로 ready · 틀린 예시 3(task도 app_name도 없음 · 빈 app_name · pick에 app_name) | | |
+| `examples/v070-ai/` | C2 0.7.0 예시 6개: 목록 밖 앱 이름(`app_name`)으로 ready · 틀린 예시 3(task도 app_name도 없음 · 빈 app_name · pick에 app_name) · (0.7.1) 사진 분석 `/analyze` 정상 3 · 틀린 응답 2 · 400과 502 예시 7 | | |
 | `examples/apps/` | C3 0.3.0 `GET /v1/apps/{package}` 예시 7개(지원 단계 다섯 · 틀린 예시 2) | | |
 | `examples/scenarios.md` | 확인 장면 8개 — C1 · C2 예시를 이어 읽는 순서 | | |
-| `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S12 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
-| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경 · 생략과 null) · S6 · S8 · S9 · S10 · S11(새 요청 되묻기) · S12(0.7.0 `app_name`) 단위 시험 | | |
+| `tools/check_semantics.py` | C2 뜻 검사 S1 ~ S14 · `/analyze` A1 ~ A6 (모양으로 못 잡는 규칙, 서버 의미 검사와 같은 규칙) | | |
+| `tools/test_check_semantics.py` | 뜻 검사 S5(목록 · 같은 slot 여러 변경 · 생략과 null) · S6 · S8 · S9 · S10 · S11(새 요청 되묻기) · S12(0.7.0 `app_name`) · A1 ~ A6(0.7.1 `/analyze`) 단위 시험 | | |
 | `tools/check_map.py` | C3 지도 모양 + 뜻 검사 M1 ~ M10(없는 화면 · STOP · WAIT 화면에서 짚기 · 확인 없이 결제 화면으로 들어가기 · 모르는 빈칸 · 경로 끊김 · 확인 단계 말풍선 빼기 등). 발행 전 운영도 같은 규칙 | | |
 | `tools/check_map_select.py` | C3 발행본 고르기 · 철회 재조회 예시(`examples/map-select/cases.json`): 200 · 304 · 404와 판 번호 | | |
 | `tools/test_intent_change.py` | 안내 중 바꾸기 「네」 · 「아니요」 예시(korail ok38 · ok39)에서 도착역만 바뀌는지 비교 | | |

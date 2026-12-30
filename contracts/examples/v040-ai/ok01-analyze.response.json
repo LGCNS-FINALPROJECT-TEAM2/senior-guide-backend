@@ -55,15 +55,7 @@
       "danger": false
     }
   ],
-  "edges": [
-    {
-      "action": "TAP",
-      "target": {
-        "rid": "com.korail.talk:id/btn_done"
-      },
-      "label": "선택 완료"
-    }
-  ],
+  "edges": [],
   "unsure": [
     {
       "idx": null,

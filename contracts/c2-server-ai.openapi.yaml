@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 효자손 C2 · 서버 ↔ AI 계약
-  version: 0.7.0
+  version: 0.7.1
   summary: 의도 파악(AI-02) · 칸 고르기 · 처음 보는 화면 분석(0.4.0) 요청 · 응답 · 실패
   description: |
     **이 파일이 C2 계약의 원본이에요.** 안내 서버(Spring)의 AI 클라이언트와 AI 서비스(FastAPI)는 이 파일을 따라요.
@@ -15,12 +15,12 @@ info:
     | 항목 | 규칙 |
     |---|---|
     | 이름 | **JSON 키 `snake_case`**(AI-02와 같게). 정해진 값은 소문자(AI-02) 또는 `UPPER_SNAKE`(칸 고르기 `action`, 오류 `code`) |
-    | 모르는 칸 | 받는 쪽은 모르는 칸을 무시해요 |
+    | 모르는 칸 | 받는 쪽은 모르는 칸을 무시해요. (0.7.1) 예외 둘: `/analyze`의 `image` 안 모르는 칸, `/analyze` 맨 위의 **보내면 안 되는 이름**(아래 `/analyze` 「400으로 거절」)은 400 |
     | 요청 헤더 | `X-Trace-Id`(폰 요청부터 이어지는 추적 번호) · `X-Job-Id`(**판단 작업 번호**: 같은 화면 판단 · 같은 발언 해석은 다시 해도 같은 값) · `X-Request-Id`(**AI 호출 한 번마다** 새 값) · `X-Attempt`(그 작업의 몇 번째 호출, 1부터) · `X-Timeout-Ms`(이 호출에 쓸 수 있는 최대 시간) |
     | 성공 | HTTP 200 + 결과 본문(맨 끝에 `meta`) |
     | 실패 | HTTP 4xx · 5xx + `{ "error": { code, message, retryable, retry_after_ms, upstream_status }, "meta" }` |
     | 개인정보 | 계정 정보 · 기기 정보는 보내지 않음. 화면 글자는 폰에서 가린 뒤. AI 서비스는 `text`(어르신 말) · 화면 글자를 로그에 원문으로 남기지 않음. (0.4.0) 화면 사진(`/analyze` `image`)도 저장 · 로그 안 함 |
-    | 외부 AI 동의 (0.4.0 · 0.6.6) | (0.6.6 · 팀장 12/21 결정) 외부 AI 전송 동의(C1 `AI_OVERSEAS_TRANSFER`)는 가입 때 필수예요. 동의가 꺼져 있으면 **서버는 C2를 부르지 않고** C1 `STOP` + `NO_AI_CONSENT`로 세션을 끝내요(C4 `no_ai_consent_response`). 서버가 동의를 읽지 못해도 C2를 부르지 않아요(C1 503 `SERVER_BUSY`). 그래서 `external_ai`는 **늘 true**로 와요(칸은 남김, 서버는 false를 보내지 않음). 0.4.0 ~ 0.6.5의 「false면 국내 분류 모델로 판단하거나 `UNKNOWN`」 경로는 없앰. AI 서비스는 false를 받으면 지금처럼 모델 없이 `UNKNOWN`(모양 그대로)이고, 서버 쪽 오류로 보고 기록해요 |
+    | 외부 AI 동의 (0.4.0 · 0.6.6) | (0.6.6 · 팀장 12/21 결정) 외부 AI 전송 동의(C1 `AI_OVERSEAS_TRANSFER`)는 가입 때 필수예요. 동의가 꺼져 있으면 **서버는 C2를 부르지 않고** C1 `STOP` + `NO_AI_CONSENT`로 세션을 끝내요(C4 `no_ai_consent_response`). 서버가 동의를 읽지 못해도 C2를 부르지 않아요(C1 503 `SERVER_BUSY`). 그래서 `external_ai`는 **늘 true**로 와요(칸은 남김, 서버는 false를 보내지 않음). 0.4.0 ~ 0.6.5의 「false면 국내 분류 모델로 판단하거나 `UNKNOWN`」 경로는 없앰. AI 서비스는 false를 받으면 지금처럼 모델 없이 `UNKNOWN`(모양 그대로)이고, 서버 쪽 오류로 보고 기록해요. (0.7.1) **`/analyze`는 400 `BAD_REQUEST`**: 응답에 `UNKNOWN`을 담을 곳이 없고, 빈 결과를 주면 서버가 학습 캐시에 저장할 수 있어서예요 |
     | 처음 분석 (0.4.0) | `/analyze` = 처음 보는 화면 한 번 분석(L1, ADR-13). 결과는 서버가 학습 캐시(`guide.learn_cache`)에 두고, 같은 틀(`frame_sig`)이면 `/pick` 후보에 `label` · `does`로 채워 줌 |
     | 막힌 화면 (0.5.0) | 대상 앱이 진행을 막은 화면(품절 · 마감 · 조건 안 맞음 · 지역 밖 · 결제 실패)이면 `/pick`이 `blocked: { reason, message }`를 채우고 `action: UNKNOWN`(TBD-42 · SFR-052). 어르신이 말하지 않아도 화면에서 생기는 막힘이라 `/intent`의 `out_of_scope`(이번 말만 건너뜀)와 따로 둠. 모양은 `out_of_scope`와 같음. 서버는 C1 `STOP` + `SCREEN_BLOCKED`로 넘김(세션 유지). **`payment_failed`는 서버가 C4 결제 실패 규칙과 같은 C1 `ASK`로 바꿈** |
     | 말하지 않은 값 (0.6.0 · 0.6.5 · 12/22 팀장) | 계약 모양에서 할 일별 slot은 **모두 선택**이에요(칸을 빼거나 null 가능). 값이 있을 때만 형식을 검사해요. AI-02 설정의 slot도 **모두 선택**이라 **말하지 않은 값은 되묻지 않고** 비워 둔 채 `ready`, 대상 앱 화면에서 어르신이 직접 골라요(코레일 도착역 · 날짜도 같음, 예시 v060-ai `ok08-intent-unsaid-date-ready`). **되묻는 것은 앱(`package`)과 할 일(`task`)뿐**이에요(`missing`에는 이 둘만, 상한 C4 `clarify_limit`). 서버는 어느 slot이 비었는지 검사하지 않아요 (0.6.7 · 우진님 12/22) **새 요청(`kind: new`)에서 되묻는 것은 `package` · `task`뿐**: `clarify.about`이 그 밖의 slot(날짜 · 인원 · 출발역 등)이면 검사 S11에서 걸러요. 이미 정한 값을 바꾸는 `modify`(korail-ai ok07 「다른 날로 바꿀래」)는 그 slot을 되물을 수 있어요 |
@@ -66,7 +66,7 @@ info:
     | 502 | `UPSTREAM_CONNECTION` | 모델 API 연결 끊김 · 연결 시간 초과 | true | 남은 시간 안에서 다시 | F4 |
     | 502 | `SCHEMA_INVALID` | 모델 출력이 형식 · 의미 규칙과 다름 | true | `retry_hint`를 붙여 다시 | F5 |
     | 502 | `MODEL_REFUSED` | 모델이 안전 이유로 거절 | false | 다시 안 함, 직접 고르기 | F7 |
-    | 502 | `UPSTREAM_CONFIG` | 모델 API 400 · 401 · 403 · 404 · **비용 한도** | false | 다시 안 함, 운영 경보 | F7 |
+    | 502 | `UPSTREAM_CONFIG` | 모델 API 400 · 401 · 403 · 404 · **비용 한도** · (0.7.1) AI 서비스의 **모델 설정 누락**(모델을 부르기 전이라 `upstream_status: null`) | false | 다시 안 함, 운영 경보 | F7 |
     | 400 | `BAD_REQUEST` | 서버가 보낸 요청 모양이 틀림 | false | 다시 안 함, 개발 오류 확인 | F7 |
     | 503 | `AI_BUSY` | AI 서비스 동시 처리 한도가 꽉 참(모델 호출 전 거절). (0.7.0 · 12/22 회의) **AI 서비스 안 httpx `PoolTimeout`**(모델 API 연결 자리를 못 얻어 모델을 부르기 전에 멈춤)도 새 코드 없이 이 값 | true | 폰에 `WAIT`(`AI_BUSY`), 전체 마감 안에서 자리 다시 잡기 | F12 |
     | 500 | `INTERNAL_ERROR` | AI 서비스 코드의 예상 못 한 예외 | false | 다시 안 함(같은 입력이면 같은 오류), 경보, 회로 차단 횟수에 셈 → 직접 고르기 · 다시 말해 달라기 | F7 · F8 |
@@ -161,7 +161,17 @@ paths:
         - **사용자 말 · 목표 · 사용자 번호는 넣지 않아요**(화면만 봄). 그래서 결과를 다른 분 안내에도 써요
         - 응답의 화면 글자는 **틀 요소만** 옮겨 적어요(내용 · 개인 값 없음)
         - 같은 판단 작업의 시간 · 다시 하기 · 실패 코드 규칙은 `/pick`과 같아요(15초 마감은 C1 첫 요청부터)
-        - `edges`는 C3 Edge 후보(`to` 비움, `source: ai`)이고 서버가 사람 검토 · 사용 기록으로 맞춘 뒤에만 발행해요(C3 「지키는 규칙」)
+        - (0.7.1) `edges`는 C3 Edge의 **재료**예요. AI는 `action` · `target` · `label`만 줘요. `source: ai`는 **서버가** C3로 바꿀 때 붙이고, `to`는 도착 화면을 확인한 뒤 채워요. 사람 검토 · 사용 기록으로 맞춘 뒤에만 발행해요(C3 「지키는 규칙」)
+        - (0.7.1) `screen.pick_by_user: true`면 어르신이 고르는 화면이라 `edges`는 `[]`예요. 어기면 모델 출력 오류(`SCHEMA_INVALID`)
+        - (0.7.1) `SCHEMA_INVALID` 뒤 다시 부르기도 `/pick`과 같아요: `retry_hint`를 붙여 같은 작업에서 **최대 1번**, C1 첫 요청부터 15초 안에서만
+
+        **400으로 거절** (0.7.1, 모두 모델을 부르지 않음, `BAD_REQUEST`)
+        1. 맨 위에 보내면 안 되는 이름이 하나라도 있음: `text` · `goal` · `user_id` · `user` · `phone` · `account` · `device` · `history` · `slots`. 값이 null이어도 거절해요. 이 밖의 모르는 칸은 무시해요
+        2. `candidates[].idx`가 겹침(어느 버튼인지 알 수 없음)
+        3. 사진이 잘못됨: `image.data`가 base64가 아니거나, 파일 머리글이 `image.format`과 다름
+        4. `external_ai: false`
+
+        오류의 `message`에는 칸 이름과 이유만 적고, 화면 글자나 사진 내용은 넣지 않아요
       parameters:
         - $ref: '#/components/parameters/TraceId'
         - $ref: '#/components/parameters/JobId'
@@ -681,7 +691,7 @@ components:
             masked: { const: true }
         screen:
           type: object
-          description: '(0.6.4 · 서현님 12/19) 폰 화면 크기(화면 좌표 기준, 픽셀). 서버가 C1 next `device.screenW` · `screenH`를 그대로 옮김. 폰이 줄여 보낸 사진(`image.width` · `height`)과 `candidates[].bounds`(화면 좌표)의 비율을 알아 사진 위에 번호를 그리고, 응답 `elements[].box`를 화면 좌표로 바꾸는 데 씀. C1에 값이 없으면 칸을 뺌(선택)'
+          description: '(0.6.4 · 서현님 12/19) 폰 화면 크기(화면 좌표 기준, 픽셀). 서버가 C1 next `device.screenW` · `screenH`를 그대로 옮김. 폰이 줄여 보낸 사진(`image.width` · `height`)과 `candidates[].bounds`(화면 좌표)의 비율을 알아 사진 위에 번호를 그리고, 응답 `elements[].box`를 화면 좌표로 바꾸는 데 씀. (0.7.1) **줄인 사진이면 꼭 넣어요.** C1에 값이 없어 원래 크기를 모르면 서버는 `/analyze`를 부르지 않고 사진 없이 판단해요. 줄이지 않은 사진(사진 크기 = 화면 크기)일 때만 뺄 수 있어요'
           required: [w, h]
           properties:
             w: { type: integer, minimum: 1 }
@@ -703,6 +713,8 @@ components:
           properties:
             screen_key: { type: [string, 'null'] }
             tapped_text: { type: [string, 'null'], maxLength: 80 }
+        external_ai: { type: boolean, default: true, description: '(0.7.1) `/pick`과 같은 칸. 서버는 늘 true로 보냄(동의가 꺼지면 부르지 않음). false면 400 `BAD_REQUEST`' }
+        retry_hint: { type: [string, 'null'], description: '(0.7.1) SCHEMA_INVALID 뒤 다시 할 때만. 검증 경로 · 기대 형식만(화면 글자 · 사진 내용 금지)' }
     AnalyzeOutput:
       type: object
       required: [screen, elements, edges, unsure, meta]
@@ -742,13 +754,26 @@ components:
                 then: { required: [box], properties: { box: { type: array } } }
         edges:
           type: array
-          description: 'C3 Edge 후보 — to 비움, source ai. 서버가 검토 뒤에만 발행'
+          description: '(0.7.1) C3 Edge의 재료. `source` · `to`는 AI가 주지 않고 서버가 채움. `screen.pick_by_user: true`면 빈 배열. 서버가 검토 뒤에만 발행'
           items:
             type: object
             required: [action, target]
             properties:
               action: { type: string, enum: [TAP, SCROLL] }
-              target: { type: object, additionalProperties: true, description: C3 선택자 모양 }
+              target:
+                type: object
+                description: '(0.7.1) C3 `Selector`와 같은 칸만. 접근성 ID(`rid`)는 C3 선택자에 없어 쓰지 않음'
+                additionalProperties: false
+                properties:
+                  role: { type: string, enum: [BUTTON, TEXT, INPUT, TAB, IMAGE, OTHER] }
+                  text: { type: string }
+                  text_has: { type: string }
+                  text_not_has: { type: string }
+                  region: { type: string, enum: [top, main, bottom, sheet, dialog] }
+                  screen_has: { type: array, items: { type: string } }
+                  pick: { type: string, enum: [only, first_from_top, nearest_to_text] }
+                  near_text: { type: string }
+                anyOf: [ { required: [text] }, { required: [text_has] }, { required: [role, pick] } ]
               label: { type: [string, 'null'] }
         unsure:
           type: array

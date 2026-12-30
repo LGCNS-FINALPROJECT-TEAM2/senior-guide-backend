@@ -1,11 +1,11 @@
-"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 · S12(0.7.0) 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
+"""check_semantics S5(규칙 14) · S6 · S8 · S9 · S10 · S11 · S12(0.7.0) · A1 ~ A6(0.7.1) 단위 시험. 쓰는 법: python contracts/tools/test_check_semantics.py
 PR #9 준우님 2차 리뷰(fd870bc 기준)의 확인 사례를 그대로 넣었어요."""
 import pathlib
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from check_semantics import check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target, check_reselect_seat  # noqa: E402
+from check_semantics import ANALYZE_BANNED, check_analyze, check_analyze_request, check_changes, check_goal_types, check_intent, check_meta, check_package_null, check_pick, check_ready_target, check_reselect_seat  # noqa: E402
 
 
 def add(v, slot="recipient"): return {"slot": slot, "op": "add", "value": v}
@@ -30,6 +30,44 @@ class DirectPickAndSeat(unittest.TestCase):  # S13 · S14 (0.7.0)
         for targets, ok in (([0], True), ([0, 9], False), ([2], False)):
             a = {"action": "PICK_BY_USER", "pick_mode": "EACH", "pick_targets": targets}
             self.assertEqual(check_pick(q, a) == [], ok, targets)
+
+
+class Analyze(unittest.TestCase):  # A1 ~ A6 (0.7.1)
+    def req(self, **k):
+        q = {"image": {"format": "jpeg", "data": "/9j/4AAQ", "width": 100, "height": 200},
+             "screen": {"w": 200, "h": 400}, "candidates": [{"idx": 1, "bounds": [0, 0, 150, 50]}, {"idx": 2}]}
+        q.update(k)
+        return q
+
+    def test_request(self):
+        self.assertEqual(check_analyze_request(self.req(external_ai=True, retry_hint=None, new_field=1)), [])
+        for name in ANALYZE_BANNED:  # 값이 null이어도 거절
+            self.assertNotEqual(check_analyze_request(self.req(**{name: None})), [], name)
+        img = self.req()["image"]
+        for bad in ({"external_ai": False}, {"candidates": [{"idx": 1}, {"idx": 1}]},
+                    {"image": {**img, "data": "사진"}}, {"image": {**img, "data": "aGVsbG8="}},
+                    {"image": {**img, "format": "webp"}}):
+            self.assertNotEqual(check_analyze_request(self.req(**bad)), [], bad)
+            self.assertEqual(check_analyze(self.req(**bad), {}, 400), [])
+        self.assertNotEqual(check_analyze(self.req(), {}, 400), [])
+
+    def test_response(self):
+        ok = {"screen": {"pick_by_user": True}, "elements": [{"idx": 1}, {"idx": None}], "edges": [], "unsure": []}
+        self.assertEqual(check_analyze(self.req(), ok), [])
+        self.assertNotEqual(check_analyze(self.req(screen=None), ok), [])
+        self.assertNotEqual(check_analyze(self.req(), {**ok, "edges": [{}]}), [])
+        self.assertNotEqual(check_analyze(self.req(), {**ok, "elements": [{"idx": 9}]}), [])
+
+    def test_selector_same_as_c3(self):  # 계약 C2의 target이 C3 Selector와 어긋나지 않게
+        import json
+        import yaml
+        root = pathlib.Path(__file__).parent.parent
+        c2 = yaml.safe_load((root / "c2-server-ai.openapi.yaml").read_text(encoding="utf-8"))
+        c3 = json.loads((root / "c3-connectome.schema.json").read_text(encoding="utf-8"))["$defs"]["Selector"]
+        out = c2["components"]["schemas"]["AnalyzeOutput"]["properties"]["edges"]["items"]["properties"]["target"]
+        self.assertEqual(out["anyOf"], c3["anyOf"])
+        self.assertEqual({k: v.get("enum") for k, v in out["properties"].items()},
+                         {k: v.get("enum") for k, v in c3["properties"].items()})
 
 
 class ListSlot(unittest.TestCase):

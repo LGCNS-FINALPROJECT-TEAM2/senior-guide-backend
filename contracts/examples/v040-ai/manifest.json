@@ -9,8 +9,9 @@
     "file": "ok01-analyze.response.json",
     "operationId": "aiAnalyze",
     "kind": "response",
-    "note": "(0.4.0) 화면 · 칸 뜻 · 선 후보(to 비움). 트리에 없는 칸은 idx null + box",
-    "httpStatus": 200
+    "note": "(0.4.0 · 0.7.1) 화면 · 칸 뜻. 트리에 없는 칸은 idx null + box. 어르신이 고르는 화면이라 edges는 빈 배열",
+    "httpStatus": 200,
+    "pair": "ok01-analyze.request.json"
   },
   {
     "file": "ok02-pick-learn-labels.request.json",

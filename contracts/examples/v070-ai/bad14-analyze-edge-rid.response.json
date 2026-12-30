@@ -1,0 +1,59 @@
+{
+  "screen": {
+    "name": "승차권 예매",
+    "purpose": "역을 고르고 열차를 찾음",
+    "step": "search",
+    "risk": "none",
+    "pick_by_user": false,
+    "more_below": false
+  },
+  "elements": [
+    {
+      "idx": 1,
+      "label": "출발역",
+      "role": "BUTTON",
+      "region": "MIDDLE",
+      "frame": true,
+      "does": "출발역 고르기 화면을 엶",
+      "goes_to_step": "search",
+      "danger": false
+    },
+    {
+      "idx": 2,
+      "label": "도착역",
+      "role": "BUTTON",
+      "region": "MIDDLE",
+      "frame": true,
+      "does": "도착역 고르기 화면을 엶",
+      "goes_to_step": "search",
+      "danger": false
+    },
+    {
+      "idx": 3,
+      "label": "열차 조회",
+      "role": "BUTTON",
+      "region": "MIDDLE",
+      "frame": true,
+      "does": "열차 목록을 엶",
+      "goes_to_step": "other",
+      "danger": false
+    }
+  ],
+  "edges": [
+    {
+      "action": "TAP",
+      "target": {
+        "rid": "com.korail.talk:id/btn_done"
+      },
+      "label": "열차 조회"
+    }
+  ],
+  "unsure": [],
+  "meta": {
+    "latency_ms": 5200,
+    "input_tokens": 2300,
+    "output_tokens": 360,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai05-v0.1"
+  }
+}

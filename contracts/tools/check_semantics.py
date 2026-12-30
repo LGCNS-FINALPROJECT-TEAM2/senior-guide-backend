@@ -30,7 +30,16 @@
      pick 입력 goal에는 app_name 없음 (둘 중 하나만 · add · modify task · S9 좁히기는 준우님 #41 12/23)
   S13 (0.7.0) reselect_seat true는 guiding의 modify + ready에서만, 입력 할 일은 book_ticket, package · task 그대로(slot은 같이 바뀔 수 있고 그때는 S5대로 changes에 적음)
   S14 (0.7.0) pick_targets는 모두 candidates[].idx 중 enabled가 false가 아닌 것
+  /analyze (0.7.1) 200의 요청은 A1 ~ A4를 지켜야 하고, 400의 요청은 하나 이상 어겨야 함
+  A1 맨 위에 보내면 안 되는 이름(ANALYZE_BANNED)이 없음 · external_ai는 false가 아님
+  A2 candidates[].idx가 겹치지 않음
+  A3 image.data는 base64이고 머리글이 image.format과 같음
+  A4 후보 좌표가 사진 밖이면(줄인 사진) screen이 있음 (부르기 전 서버 몫, 400 규칙은 아님)
+  A5 screen.pick_by_user true면 edges는 []
+  A6 elements[].idx · unsure[].idx는 null이거나 candidates[].idx 중 하나
 """
+import base64
+import binascii
 import datetime
 import json
 import pathlib
@@ -325,6 +334,48 @@ def check_pick(q, a):
     return probs
 
 
+ANALYZE_BANNED = ("text", "goal", "user_id", "user", "phone", "account", "device", "history", "slots")
+
+
+def check_analyze_request(q):
+    """A1 ~ A3 (0.7.1): AI 서비스가 모델을 부르지 않고 400으로 거절하는 요청"""
+    probs = [f"A1 맨 위에 보내면 안 되는 이름 {k!r}" for k in ANALYZE_BANNED if k in q]
+    if q.get("external_ai") is False:
+        probs.append("A1 external_ai가 false")
+    idxs = [c.get("idx") for c in q.get("candidates") or []]
+    if len(idxs) != len(set(idxs)):
+        probs.append(f"A2 candidates idx가 겹침 {idxs}")
+    image = q.get("image") or {}
+    try:
+        raw = base64.b64decode(image.get("data") or "", validate=True)
+    except (binascii.Error, ValueError):
+        return probs + ["A3 image.data가 base64가 아님"]
+    real = "jpeg" if raw[:3] == b"\xff\xd8\xff" else "webp" if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" else None
+    if real != image.get("format"):
+        probs.append(f"A3 image.data 머리글({real})이 format({image.get('format')})과 다름")
+    return probs
+
+
+def check_analyze(q, a, status=200):
+    probs = check_analyze_request(q)
+    if status == 400:
+        return [] if probs else ["400인데 요청에 거절할 이유(A1 ~ A3)가 없음"]
+    if status != 200:
+        return probs
+    image = q.get("image") or {}
+    outside = any(b[2] > image.get("width", 0) or b[3] > image.get("height", 0)
+                  for b in (c.get("bounds") for c in q.get("candidates") or []) if b)
+    if outside and not q.get("screen"):
+        probs.append("A4 후보 좌표가 사진 밖(줄인 사진)인데 screen이 없음")
+    if (a.get("screen") or {}).get("pick_by_user") and a.get("edges"):
+        probs.append("A5 pick_by_user true인데 edges가 있음")
+    ok = {c.get("idx") for c in q.get("candidates") or []} | {None}
+    wrong = [e.get("idx") for k in ("elements", "unsure") for e in a.get(k) or [] if e.get("idx") not in ok]
+    if wrong:
+        probs.append(f"A6 idx {wrong}이 candidates에 없음")
+    return probs + check_meta(a)
+
+
 def main(ex_dir):
     ex_dir = pathlib.Path(ex_dir)
     manifest = json.loads((ex_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -335,7 +386,10 @@ def main(ex_dir):
             continue
         checked += 1
         q, a = load(m["pair"]), load(m["file"])
-        probs = check_intent(q, a) if m["operationId"] == "aiIntent" else check_pick(q, a)
+        if m["operationId"] == "aiAnalyze":
+            probs = check_analyze(q, a, m.get("httpStatus", 200))
+        else:
+            probs = check_intent(q, a) if m["operationId"] == "aiIntent" else check_pick(q, a)
         if m.get("expect") == "semantic_fail":
             if probs:
                 print(f"ok   {m['file']} 틀린 예시를 잡음 → {probs[0]}")
