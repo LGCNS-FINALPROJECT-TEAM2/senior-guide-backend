@@ -1,0 +1,78 @@
+{
+  "request_id": "6f0d2c1e-9101",
+  "app": {
+    "package": "com.korail.talk",
+    "version_name": "6.4.0",
+    "version_code": 640,
+    "category": "TRAVEL_AND_LOCAL"
+  },
+  "frame_sig": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+  "image": {
+    "format": "jpeg",
+    "data": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/",
+    "width": 576,
+    "height": 1280,
+    "masked": true
+  },
+  "screen": {
+    "w": 1080,
+    "h": 2400
+  },
+  "candidates": [
+    {
+      "idx": 1,
+      "text": "출발역",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": null,
+      "cls": "View",
+      "bounds": [
+        40,
+        300,
+        1040,
+        430
+      ]
+    },
+    {
+      "idx": 2,
+      "text": "도착역",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": null,
+      "cls": "View",
+      "bounds": [
+        40,
+        450,
+        1040,
+        580
+      ]
+    },
+    {
+      "idx": 3,
+      "text": "열차 조회",
+      "desc": null,
+      "role": "BUTTON",
+      "selected": false,
+      "editable": false,
+      "rid": null,
+      "cls": "View",
+      "bounds": [
+        40,
+        900,
+        1040,
+        1030
+      ]
+    }
+  ],
+  "info": [
+    "승차권 예매"
+  ],
+  "flow_hint": "검색 → 열차 목록 → 좌석 → 결제",
+  "from": null,
+  "external_ai": true,
+  "retry_hint": "edges: screen.pick_by_user가 true면 빈 배열"
+}

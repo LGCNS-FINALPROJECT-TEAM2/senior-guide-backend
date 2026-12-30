@@ -274,5 +274,91 @@
     "expect": "semantic_fail",
     "pair": "ok10-intent-clarify-app-and-value.request.json",
     "note": "(0.7.0) 되묻는 중 도착역이 바뀌었는데 changes가 비어 있음 → 틀림(S5)"
+  },
+  {
+    "file": "ok12-analyze-edges.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.7.1) 어르신이 고르지 않는 화면 분석"
+  },
+  {
+    "file": "ok12-analyze-edges.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 200,
+    "pair": "ok12-analyze-edges.request.json",
+    "note": "(0.7.1) 선 재료는 C3 선택자(role · text · pick)만. source · to는 서버가 채움"
+  },
+  {
+    "file": "ok13-analyze-retry.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.7.1) SCHEMA_INVALID 뒤 한 번만 다시. 검증 경로와 기대 형식만"
+  },
+  {
+    "file": "bad14-analyze-edge-rid.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.1): C3 선택자에 rid가 없음"
+  },
+  {
+    "file": "bad15-analyze-pick-by-user-edges.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "semantic_fail",
+    "pair": "ok12-analyze-edges.request.json",
+    "note": "틀림(0.7.1): 어르신이 고르는 화면인데 edges가 있음(A5)"
+  },
+  {
+    "file": "fail01-analyze-same-idx.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.7.1) 후보 번호가 겹치는 요청"
+  },
+  {
+    "file": "fail01-analyze-same-idx.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 400,
+    "pair": "fail01-analyze-same-idx.request.json",
+    "note": "(0.7.1) 모델을 부르지 않고 400"
+  },
+  {
+    "file": "fail02-analyze-wrong-format.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.7.1) format은 webp인데 사진은 JPEG"
+  },
+  {
+    "file": "fail02-analyze-wrong-format.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 400,
+    "pair": "fail02-analyze-wrong-format.request.json",
+    "note": "(0.7.1) 모델을 부르지 않고 400"
+  },
+  {
+    "file": "fail03-analyze-no-external.request.json",
+    "operationId": "aiAnalyze",
+    "kind": "request",
+    "note": "(0.7.1) 외부 AI false. 서버는 실제로 보내지 않음"
+  },
+  {
+    "file": "fail03-analyze-no-external.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 400,
+    "pair": "fail03-analyze-no-external.request.json",
+    "note": "(0.7.1) UNKNOWN을 담을 곳이 없어 400"
+  },
+  {
+    "file": "fail04-analyze-config-missing.response.json",
+    "operationId": "aiAnalyze",
+    "kind": "response",
+    "httpStatus": 502,
+    "note": "(0.7.1) 모델을 부르기 전이라 upstream_status null. 다시 안 함"
   }
 ]
