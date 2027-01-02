@@ -8,10 +8,12 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -94,6 +96,26 @@ public class PhoneAccountService {
                 .param("now", at(now)).param("pk", phoneKey).update();
         markToken(phoneVerifyToken, "LOGIN_USED");
         return new Signed(accountId, tokens.issue(accountId));
+    }
+
+    // ------------------------------------------------------------------ 탈퇴(WithdrawService의 트랜잭션 안에서만 부름)
+
+    /** 이 계정의 번호별 한도 줄을 잠그고 그 번호들(phone_key)을 돌려준다. 같은 번호의 가입 · 로그인 · 인증은 탈퇴가 끝날 때까지 기다린다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<String> lockPhonesOf(String accountId) {
+        List<String> keys = db.sql("SELECT subject FROM login_method WHERE account_id = :a AND type = 'PHONE' ORDER BY subject")
+                .param("a", accountId).query(String.class).list();
+        keys.forEach(this::lockGuard);
+        return keys;
+    }
+
+    /** 남은 인증번호와 번호 확인 표를 지운다. 한도 줄(phone_guard)은 남긴다: 탈퇴하고 다시 가입해 하루 5통 한도를 피하지 못하게. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forgetVerifications(List<String> phoneKeys) {
+        for (String key : phoneKeys) {
+            db.sql("DELETE FROM phone_code WHERE phone_key = :pk").param("pk", key).update();
+            db.sql("DELETE FROM phone_verify_token WHERE phone_key = :pk").param("pk", key).update();
+        }
     }
 
     // ------------------------------------------------------------------ 작은 도움들

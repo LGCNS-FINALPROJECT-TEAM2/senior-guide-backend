@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,10 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
  * 안내 서비스는 같은 DB의 뷰(consent_current)를 AI를 부르기 전마다 읽어, 저장이 끝나면 다음 요청부터 바뀐 값이 쓰인다.
  */
 @Service
-class ConsentService {
+public class ConsentService {
 
     /** C1 ConsentState의 한 항목. 한 번도 안 골랐으면 termsVersion · updatedAt이 null. */
     record State(ConsentType type, boolean agreed, String termsVersion, Instant updatedAt) {}
+
+    /** 문구를 본 적 없는 항목을 탈퇴로 끌 때 남기는 판 이름. */
+    private static final String WITHDRAWN_VERSION = "account-withdrawn";
 
     private final JdbcClient db;
     private final Clock clock;
@@ -51,13 +55,23 @@ class ConsentService {
             if (old != null && old.agreed() == c.agreed() && old.termsVersion().equals(c.termsVersion())) {
                 continue;
             }
-            db.sql("""
-                    INSERT INTO consent_event (account_id, kind, agreed, terms_version, decided_at)
-                    VALUES (:a, :k, :agreed, :v, :at)""")
-                    .param("a", accountId).param("k", c.type().name()).param("agreed", c.agreed())
-                    .param("v", c.termsVersion()).param("at", at).update();
+            insert(accountId, c.type(), c.agreed(), c.termsVersion(), at);
         }
         return state(accountId);
+    }
+
+    /**
+     * 탈퇴: 켜져 있는 항목을 모두 끈다(계정 줄을 잠근 WithdrawService의 트랜잭션 안에서만 부름).
+     * 고른 적 없이 기본으로 켜진 경로 공유도 끔으로 남긴다. 줄이 없으면 켬으로 읽히기 때문.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawAll(String accountId) {
+        OffsetDateTime at = clock.instant().atOffset(ZoneOffset.UTC);
+        for (State s : state(accountId)) {
+            if (s.agreed()) {
+                insert(accountId, s.type(), false, s.termsVersion() == null ? WITHDRAWN_VERSION : s.termsVersion(), at);
+            }
+        }
     }
 
     /** 출입증은 맞는데 계정이 없거나 탈퇴함 → 401 AUTH_EXPIRED(앱은 다시 로그인). */
@@ -67,6 +81,14 @@ class ConsentService {
         if (!"ACTIVE".equals(status)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_EXPIRED", "token missing or invalid", null);
         }
+    }
+
+    private void insert(String accountId, ConsentType type, boolean agreed, String termsVersion, OffsetDateTime at) {
+        db.sql("""
+                INSERT INTO consent_event (account_id, kind, agreed, terms_version, decided_at)
+                VALUES (:a, :k, :agreed, :v, :at)""")
+                .param("a", accountId).param("k", type.name()).param("agreed", agreed)
+                .param("v", termsVersion).param("at", at).update();
     }
 
     private List<State> state(String accountId) {

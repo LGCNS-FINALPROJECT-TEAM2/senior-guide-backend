@@ -48,6 +48,8 @@ AI 답을 8초 안에 못 받으면 `WAIT`(`AI_TIMEOUT`, 3초 뒤 다시)를 주
 
 새로 받기 표는 `/v1/auth/refresh`를 부를 때마다 바뀝니다. 같은 표가 10초 안에 다시 오면 방금 준 답을 그대로 주고, 그 뒤에 오면 그 계정의 표를 모두 끊습니다. `/v1/auth/logout`은 그 폰만 끊습니다. 10초 동안 둘 답은 옛 표에서 만든 열쇠로 암호화해 DB에 두므로 새 환경 변수는 없습니다.
 
+탈퇴(`DELETE /v1/account`)는 로그인 수단, 새로 받기 표, 남은 인증번호와 번호 확인 표를 바로 지우고 동의를 모두 끕니다. 번호별 발송 횟수는 하루 한도를 지키려고 남깁니다. 계정 줄은 `DELETED`와 탈퇴 시각만 남고, 계정 · 동의 이력 · 안내 기록은 자동 삭제 작업(WBS 5.9.1.5, 아직 없음)이 지웁니다. 간편 로그인 회사의 연결 끊기는 간편 로그인(WBS 5.2.3.2)과 같이 넣습니다.
+
 ```sh
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/code -H "Content-Type: application/json" -d '{"phoneNumber":"01000000000","appVersion":"0.1.0"}'
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: application/json" -d '{"verifyId":"<위 응답의 verifyId>","code":"000000"}'
