@@ -19,6 +19,8 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** C4 `c2_call_log`: C2를 부를 때마다 한 줄, 실패도 남기고, 화면 글자는 남기지 않는다. */
 class C2CallLogTest {
@@ -99,6 +101,37 @@ class C2CallLogTest {
         // 화면 글자 · 말 · 후보 글자는 어떤 칸에도 없음
         String raw = logs.list.get(0).getFormattedMessage();
         assertThat(raw).doesNotContain("출발", "홍길동", "010-1234-5678", "예매", "눌러 주세요");
+    }
+
+    /** C2 0.7.2: 같은 줄에서 원래 점수와 최종 점수 · 판단을 함께 찾는다. */
+    @Test
+    void modelConfidenceIsLoggedNextToFinalScore() throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody(PICK_OK.replace("\"confidence\":0.93", "\"confidence\":0.9,\"model_confidence\":0.82"))));
+
+        client.pick(pickInput(), new AiHeaders("trace-4", "job-4", 1, 8000));
+
+        JsonNode line = onlyLine();
+        assertThat(line.path("trace_id").asText()).isEqualTo("trace-4");
+        assertThat(line.path("action").asText()).isEqualTo("TAP");
+        assertThat(line.path("confidence").asDouble()).isEqualTo(0.9);
+        assertThat(line.path("model_confidence").asDouble()).isEqualTo(0.82);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"model_confidence\":null", ",\"model_confidence\":\"담기 버튼\""})
+    void missingOrOddModelConfidenceIsNull(String extra) throws Exception {
+        ai.stubFor(post(urlEqualTo("/ai/v1/pick")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody(PICK_OK.replace("\"confidence\":0.93", "\"confidence\":0.93" + extra))));
+
+        assertThat(client.pick(pickInput(), new AiHeaders("trace-5", "job-5", 1, 8000)).path("pick").asInt()).isEqualTo(3);
+
+        JsonNode line = onlyLine();
+        assertThat(line.has("model_confidence")).isTrue();
+        assertThat(line.path("model_confidence").isNull()).isTrue();
+        assertThat(logs.list.get(0).getFormattedMessage()).doesNotContain("담기");
     }
 
     @Test

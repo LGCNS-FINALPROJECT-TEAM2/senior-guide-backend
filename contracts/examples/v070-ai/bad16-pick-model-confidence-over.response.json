@@ -1,0 +1,16 @@
+{
+  "action": "TAP",
+  "pick": 5,
+  "scroll": null,
+  "say": "장바구니 보기를 눌러 주세요",
+  "confidence": 0.9,
+  "model_confidence": 82,
+  "expect_next": "장바구니 화면",
+  "meta": {
+    "latency_ms": 1730,
+    "input_tokens": 980,
+    "output_tokens": 45,
+    "model": "claude-haiku-5-5",
+    "prompt_version": "ai04-v1.0"
+  }
+}

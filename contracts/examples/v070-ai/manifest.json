@@ -274,5 +274,20 @@
     "expect": "semantic_fail",
     "pair": "ok10-intent-clarify-app-and-value.request.json",
     "note": "(0.7.0) 되묻는 중 도착역이 바뀌었는데 changes가 비어 있음 → 틀림(S5)"
+  },
+  {
+    "file": "ok14-pick-model-confidence.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "note": "(0.7.2) 모델은 0.82, AI 코드가 0.9로 올림 → 원래 점수를 model_confidence에"
+  },
+  {
+    "file": "bad16-pick-model-confidence-over.response.json",
+    "operationId": "aiPick",
+    "kind": "response",
+    "httpStatus": 200,
+    "expect": "schema_fail",
+    "note": "틀림(0.7.2): 점수는 0 ~ 1"
   }
 ]

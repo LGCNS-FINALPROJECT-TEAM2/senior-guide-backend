@@ -53,7 +53,8 @@ public final class C2CallLog {
                 m.put("action", text(response, "action"));
                 m.put("pick", number(response, "pick"));
                 m.put("alt_pick", number(response, "alt_pick"));
-                m.put("confidence", response.path("confidence").isNumber() ? response.path("confidence").asDouble() : null);
+                m.put("confidence", score(response, "confidence"));
+                m.put("model_confidence", score(response, "model_confidence"));   // AI 코드가 점수를 바꿨을 때의 원래 값(C2 0.7.2)
                 m.put("blocked_reason", text(response.path("blocked"), "reason"));
             }
         } else if ("intent".equals(operation) && response != null) {
@@ -90,6 +91,10 @@ public final class C2CallLog {
             return null;
         }
         return n.path(field).asLong();
+    }
+
+    private static Double score(JsonNode n, String field) {
+        return n.path(field).isNumber() ? n.path(field).asDouble() : null;
     }
 
     private static String text(JsonNode n, String field) {
