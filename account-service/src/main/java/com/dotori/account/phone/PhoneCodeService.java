@@ -174,13 +174,15 @@ public class PhoneCodeService {
 
     private record CodeRow(String phoneKey, String codeHash, Instant expiresAt, Instant closedAt) {}
 
-    /** 번호별 한도 줄을 (없으면 만들고) 잠가서 읽는다. 트랜잭션이 끝날 때까지 같은 번호의 다른 요청은 기다린다. */
+    /**
+     * 번호별 한도 줄을 (없으면 만들고) 잠가서 읽는다. 트랜잭션이 끝날 때까지 같은 번호의 다른 요청은 기다린다.
+     * 한 문장으로 하는 이유: 만들기와 잠그기 사이에 정리 작업이 그 줄을 지우면 읽을 줄이 없어진다.
+     */
     private Guard lockGuard(String phoneKey) {
-        db.sql("INSERT INTO phone_guard (phone_key) VALUES (:pk) ON CONFLICT DO NOTHING")
-                .param("pk", phoneKey).update();
         return db.sql("""
-                SELECT wrong_count, blocked_until, last_sent_at, sent_day, sent_today
-                FROM phone_guard WHERE phone_key = :pk FOR UPDATE""")
+                INSERT INTO phone_guard (phone_key) VALUES (:pk)
+                ON CONFLICT (phone_key) DO UPDATE SET phone_key = excluded.phone_key
+                RETURNING wrong_count, blocked_until, last_sent_at, sent_day, sent_today""")
                 .param("pk", phoneKey)
                 .query((rs, i) -> new Guard(rs.getInt(1),
                         instant(rs.getObject(2, OffsetDateTime.class)), instant(rs.getObject(3, OffsetDateTime.class)),

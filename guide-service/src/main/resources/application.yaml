@@ -49,7 +49,15 @@ dotori:
       enabled: ${GUIDE_PICK_HISTORY:true}
       # 이 시간 동안 next가 없는 세션의 기록은 버림
       idle-ttl: 30m
+  cleanup:
+    # 끝난 안내와 만료된 안내를 정리하는 시각(한국 시간, 매일 03:00). 끄려면 "-"
+    cron: ${GUIDE_CLEANUP_CRON:0 0 3 * * *}
+    # 목표를 비운 안내 기록(시각 · 끝난 이유)을 두는 기간
+    session-keep: 30d
+    batch: 1000
   guide:
+    # 마지막 요청 뒤 이만큼 지나면 이어지지 않음 → 404 또는 next의 goal로 새 세션(C4 session_idle 1800000)
+    session-idle: 30m
     # 같은 목표에서 말로 되묻기 몇 번까지(C4 clarify_limit 2 · 12/22 회의 2-01). 넘으면 버튼만 → 그래도 모호하면 STOP
     clarify-limit: ${DOTORI_GUIDE_CLARIFY_LIMIT:2}
     # 새 요청에서 AI가 앱 · 할 일 밖의 값(날짜 · 인원 등)을 되물으면 전하지 않고 시작 확인으로(C2 0.6.7 S11 · 우진님 #30)

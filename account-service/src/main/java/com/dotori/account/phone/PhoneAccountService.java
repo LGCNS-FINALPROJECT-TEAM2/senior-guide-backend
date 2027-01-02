@@ -156,11 +156,11 @@ public class PhoneAccountService {
                 .param("pk", phoneKey).query(String.class).optional().orElse(null);
     }
 
-    /** PhoneCodeService와 같은 잠금(번호별 한도 줄). 없으면 만들고 잠근다. */
+    /** PhoneCodeService와 같은 잠금(번호별 한도 줄). 없으면 만들고 잠근다. 한 문장으로 하는 이유도 같다. */
     private void lockGuard(String phoneKey) {
-        db.sql("INSERT INTO phone_guard (phone_key) VALUES (:pk) ON CONFLICT DO NOTHING").param("pk", phoneKey).update();
-        db.sql("SELECT phone_key FROM phone_guard WHERE phone_key = :pk FOR UPDATE")
-                .param("pk", phoneKey).query(String.class).single();
+        db.sql("""
+                INSERT INTO phone_guard (phone_key) VALUES (:pk)
+                ON CONFLICT (phone_key) DO UPDATE SET phone_key = excluded.phone_key""").param("pk", phoneKey).update();
     }
 
     private static ApiException taken() {

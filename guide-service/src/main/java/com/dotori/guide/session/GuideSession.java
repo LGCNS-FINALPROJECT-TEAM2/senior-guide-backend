@@ -79,7 +79,10 @@ public class GuideSession {
     public void setClarifyCount(int clarifyCount) { this.clarifyCount = clarifyCount; }
     public void touch(Instant now) { this.updatedAt = now; }
 
+    /** 끝나면 목표(말한 도착역 · 날짜 등)를 바로 비우고 시각과 끝난 이유만 남긴다(WBS 5.9.1.5). */
     public void end(String endType, Instant now) {
+        this.goal = null;
+        this.resumeGoal = null;
         this.endType = endType;
         this.endedAt = now;
         this.updatedAt = now;

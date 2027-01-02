@@ -2,8 +2,11 @@ package com.dotori.guide.session;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -13,8 +16,10 @@ class JpaSessionStore implements SessionStore {
 
     private final GuideSessionRepository repo;
     private final Clock clock;
+    private final Duration idle;
 
-    JpaSessionStore(GuideSessionRepository repo, Clock clock) {
+    JpaSessionStore(GuideSessionRepository repo, Clock clock, @Value("${dotori.guide.session-idle}") Duration idle) {
+        this.idle = idle;
         this.repo = repo;
         this.clock = clock;
     }
@@ -32,7 +37,9 @@ class JpaSessionStore implements SessionStore {
         if (sessionId == null) {
             return Optional.empty();
         }
-        return repo.findById(sessionId).filter(s -> s.getAccountId().equals(accountId));
+        Instant now = clock.instant();
+        boolean alive = repo.seen(sessionId, accountId, now, now.minus(idle)) == 1;
+        return repo.findById(sessionId).filter(s -> s.getAccountId().equals(accountId) && (alive || s.isEnded()));
     }
 
     @Override

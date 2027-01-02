@@ -24,6 +24,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${GUIDE_DB_PASSWORD:?Set GUIDE_DB_PASSWORD in .env.spring}
       AI_INTENT_BASE_URL: ${AI_INTENT_BASE_URL:-http://ai-mock}
       AI_PICK_BASE_URL: ${AI_PICK_BASE_URL:-http://ai-mock}
+      # 매일 03:00(한국) 안내 기록 정리. 끄려면 "-"
+      GUIDE_CLEANUP_CRON: ${GUIDE_CLEANUP_CRON:-0 0 3 * * *}
       GUIDE_JWT_PUBLIC_KEY: ${GUIDE_JWT_PUBLIC_KEY:?Run ./gradlew :guide-service:devToken and set GUIDE_JWT_PUBLIC_KEY in .env.spring}
 
   account:
@@ -52,6 +54,8 @@ services:
       ACCOUNT_SOLAPI_FROM: ${ACCOUNT_SOLAPI_FROM:-}
       # 문자 끝줄 앱 해시 11자(비밀 아님). 비면 끝줄 없이 보냄
       ACCOUNT_SMS_APP_HASH: ${ACCOUNT_SMS_APP_HASH:-}
+      # 매일 03:00(한국) 기간 지난 인증번호 · 토큰 · 발송 기록 정리. 끄려면 "-"
+      ACCOUNT_CLEANUP_CRON: ${ACCOUNT_CLEANUP_CRON:-0 0 3 * * *}
       # 시험용 동의 표가 먼저 있는 옛 개발 DB에서 처음 켤 때 한 번만 true(README 「동의 API」). 평소에는 끔
       SPRING_FLYWAY_BASELINE_ON_MIGRATE: ${ACCOUNT_BASELINE_ONCE:-false}
       SPRING_FLYWAY_BASELINE_VERSION: "0"

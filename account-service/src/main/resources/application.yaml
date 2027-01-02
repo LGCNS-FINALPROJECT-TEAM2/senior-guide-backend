@@ -30,6 +30,11 @@ management:
         enabled: true
 
 dotori:
+  cleanup:
+    # 기간이 지난 기록을 지우는 시각(한국 시간, 매일 03:00). 끄려면 "-"
+    cron: ${ACCOUNT_CLEANUP_CRON:0 0 3 * * *}
+    phone-guard-keep: 2d       # 번호별 발송 횟수 · 차단 기록: 마지막 발송 뒤 2일(12/28 우석님)
+    batch: 1000
   token:
     # 출입증 RS256 JWT(12/22 우석님 확정). 안내 서비스는 공개키(GUIDE_JWT_PUBLIC_KEY)로 확인하고 sub만 읽음
     issuer: dotori-account
