@@ -130,9 +130,10 @@ public class PhoneCodeService {
                 .param("id", verifyId)
                 .query((rs, i) -> new CodeRow(rs.getString(1), rs.getString(2),
                         instant(rs.getObject(3, OffsetDateTime.class)), instant(rs.getObject(4, OffsetDateTime.class))))
-                .single();
+                .optional().orElse(null);
         // 이미 끝난 번호 · 10분 지난 번호는 모르는 번호와 같은 답(C1 VERIFY_EXPIRED, 다시 받기)
-        if (row.closedAt() != null || !row.expiresAt().isAfter(now)) {
+        // 한도 줄을 기다리는 사이 탈퇴가 지운 번호도 같음
+        if (row == null || row.closedAt() != null || !row.expiresAt().isAfter(now)) {
             throw expired();
         }
 

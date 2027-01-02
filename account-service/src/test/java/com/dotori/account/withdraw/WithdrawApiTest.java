@@ -208,6 +208,30 @@ class WithdrawApiTest {
         assertThat(withdraw(me)).isEqualTo(204);
     }
 
+    /** 인증번호를 확인하려고 기다리는 사이 탈퇴가 그 번호를 지움 → 500이 아니라 「다시 받기」(401 VERIFY_EXPIRED). */
+    @Test
+    void codeRemovedWhileVerifyWaitsIsExpired() throws Exception {
+        User me = signup(ME);
+        later();
+        String verifyId = code(ME);
+        try (var c = PG.getPostgresDatabase().getConnection(); var pool = Executors.newSingleThreadExecutor()) {
+            c.setAutoCommit(false);
+            try (var s = c.createStatement()) {
+                s.execute("SELECT 1 FROM account.phone_guard FOR UPDATE");
+                var verify = pool.submit(() -> call(post("/v1/auth/phone/verify"), null, Map.of("verifyId", verifyId, "code", "000000")));
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (count("pg_stat_activity WHERE wait_event_type = 'Lock'") == 0) {
+                    assertThat(System.nanoTime()).isLessThan(until);
+                    Thread.sleep(20);
+                }
+                s.execute("DELETE FROM account.phone_code");   // 탈퇴가 하는 일
+                c.commit();
+                expect(verify.get(10, TimeUnit.SECONDS), 401, "VERIFY_EXPIRED");
+            }
+        }
+        assertThat(withdraw(me)).isEqualTo(204);
+    }
+
     /** 로그인 · 갱신 · 동의 · 탈퇴가 한꺼번에 와도 서로 막히지 않고, 끝나면 살아 있는 표와 동의가 없다. */
     @RepeatedTest(15)
     void racingRequestsLeaveNothingAlive() throws Exception {
