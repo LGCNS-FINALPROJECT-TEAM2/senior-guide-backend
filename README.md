@@ -46,6 +46,8 @@ AI 답을 8초 안에 못 받으면 `WAIT`(`AI_TIMEOUT`, 3초 뒤 다시)를 주
 
 휴대폰 가입 · 로그인(`/v1/auth/phone/signup` · `/login`)은 출입증(RS256 JWT, `sub` = 계정 번호 · 15분)과 새로 받기 표(30일, DB에는 HMAC만)를 줍니다. 서명 비밀키 `ACCOUNT_JWT_PRIVATE_KEY`(PKCS#8 PEM 또는 머리줄 없는 base64)가 비면 어느 프로필에서도 계정 서비스가 시작하지 않습니다. 개발에서는 `./gradlew :guide-service:devToken`이 만든 열쇠 쌍을 같이 쓰면 계정 서비스가 준 출입증을 안내 서비스가 그대로 받습니다: `.env.spring`에 `ACCOUNT_JWT_PRIVATE_KEY=` 뒤로 `~/.dotori-dev/dev-jwt-private.b64` 내용을 한 줄로 넣습니다(`GUIDE_JWT_PUBLIC_KEY`는 같은 쌍의 공개키). 비밀키는 저장소와 공개 채널에 올리지 않습니다.
 
+새로 받기 표는 `/v1/auth/refresh`를 부를 때마다 바뀝니다. 같은 표가 10초 안에 다시 오면 방금 준 답을 그대로 주고, 그 뒤에 오면 그 계정의 표를 모두 끊습니다. `/v1/auth/logout`은 그 폰만 끊습니다. 10초 동안 둘 답은 옛 표에서 만든 열쇠로 암호화해 DB에 두므로 새 환경 변수는 없습니다.
+
 ```sh
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/code -H "Content-Type: application/json" -d '{"phoneNumber":"01000000000","appVersion":"0.1.0"}'
 curl -s -X POST http://127.0.0.1:8081/v1/auth/phone/verify -H "Content-Type: application/json" -d '{"verifyId":"<위 응답의 verifyId>","code":"000000"}'

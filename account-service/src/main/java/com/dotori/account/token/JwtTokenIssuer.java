@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -47,15 +48,20 @@ public class JwtTokenIssuer implements TokenIssuer {
 
     @Override
     public Issued issue(String accountId) {
+        return renew(accountId, UUID.randomUUID());
+    }
+
+    @Override
+    public Issued renew(String accountId, UUID sessionId) {
         Instant now = clock.instant();
         String access = sign(accountId, now);
         byte[] b = new byte[32];
         RANDOM.nextBytes(b);
         String refresh = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
         db.sql("""
-                INSERT INTO refresh_token (account_id, token_hash, created_at, expires_at)
-                VALUES (:a, :h, :now, :exp)""")
-                .param("a", accountId).param("h", hasher.refreshHash(refresh))
+                INSERT INTO refresh_token (account_id, session_id, token_hash, created_at, expires_at)
+                VALUES (:a, :s, :h, :now, :exp)""")
+                .param("a", accountId).param("s", sessionId).param("h", hasher.refreshHash(refresh))
                 .param("now", now.atOffset(ZoneOffset.UTC))
                 .param("exp", now.plus(props.refreshTtl()).atOffset(ZoneOffset.UTC))
                 .update();

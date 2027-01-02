@@ -1,0 +1,4 @@
+# 시험에서는 답 비우기를 저절로 돌리지 않고 직접 부른다(시험 DB를 먼저 끄면 종료가 30초씩 늦어짐).
+dotori:
+  token:
+    reply-clean-interval: 1h

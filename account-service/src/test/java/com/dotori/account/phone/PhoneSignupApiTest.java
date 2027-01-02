@@ -140,6 +140,11 @@ class PhoneSignupApiTest {
             }
             return real.issue(accountId);
         }
+
+        @Override
+        public Issued renew(String accountId, java.util.UUID sessionId) {
+            return real.renew(accountId, sessionId);
+        }
     }
 
     @TestConfiguration
@@ -374,7 +379,7 @@ class PhoneSignupApiTest {
 
     JwtTokenIssuer jwtIssuerWithKey(String key) {
         return new JwtTokenIssuer(new com.dotori.account.token.TokenProperties("dotori-account",
-                Duration.ofMinutes(15), Duration.ofDays(30), key), hasher, db, clock);
+                Duration.ofMinutes(15), Duration.ofDays(30), Duration.ofSeconds(10), key), hasher, db, clock);
     }
 
     interface Call {

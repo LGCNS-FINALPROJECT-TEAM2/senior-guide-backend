@@ -35,6 +35,8 @@ dotori:
     issuer: dotori-account
     access-ttl: 15m            # C1 AuthTokenResponse.expiresIn 900
     refresh-ttl: 30d
+    refresh-reuse-grace: 10s   # C4 refresh_reuse_grace 10000. 응답을 잃고 다시 보낸 것으로 보는 시간
+    reply-clean-interval: 10s  # 유예가 끝난 답(암호화해 둔 새 표 쌍)을 비우는 간격
     # 서명 비밀키(PKCS#8 PEM, 또는 머리줄 없는 base64). 비면 어느 프로필이든 서버가 안 뜸
     private-key: ${ACCOUNT_JWT_PRIVATE_KEY:}
   sms:

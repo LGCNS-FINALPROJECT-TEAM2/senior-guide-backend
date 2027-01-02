@@ -53,6 +53,14 @@ public class PhoneHasher {
         return hmac("refresh|" + refreshToken);
     }
 
+    /**
+     * 유예 동안 둘 답을 잠글 열쇠(32바이트). 옛 표 원문을 섞으므로 DB만 새도, DB와 서버 열쇠가 같이 새도
+     * 그 표를 가진 폰의 요청 없이는 풀 수 없다. 열쇠를 따로 보관하지 않아도 된다.
+     */
+    public byte[] replyKey(String refreshToken) {
+        return HexFormat.of().parseHex(hmac("refresh-reply|" + refreshToken));
+    }
+
     /** 걸리는 시간이 값에 따라 달라지지 않게 비교(맞은 글자 수를 시간으로 알아내지 못하게). */
     public static boolean sameHash(String a, String b) {
         return MessageDigest.isEqual(a.getBytes(StandardCharsets.US_ASCII), b.getBytes(StandardCharsets.US_ASCII));
